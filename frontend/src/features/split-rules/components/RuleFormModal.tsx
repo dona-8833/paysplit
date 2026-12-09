@@ -1,15 +1,18 @@
-import type { FormEvent } from "react"
+import { useRef, type FormEvent } from "react"
+
+import { LockedAction } from "@/components/common/LockedAction"
 
 import { Button } from "@/components/ui/button"
 import { Modal, ModalActions, TextureHeader } from "@/components/ui/modal"
 import { useDestinations } from "@/features/destinations/store"
+import { useCapability } from "@/features/onboarding/hooks"
 import { INITIAL_SETUP_DATA, validateStep, type SetupData, type SetupErrors } from "@/features/onboarding/setup/setup"
 import { RuleFields } from "@/features/onboarding/setup/SetupSteps"
 import { useSetupForm } from "@/features/onboarding/setup/useSetupForm"
 import { formatNaira, parseAmountInput } from "@/lib/format"
 import { slugify } from "@/lib/store"
 import { useProfile } from "@/lib/profile"
-import { monthlyAmount, summarise, type RuleDestinationType, type SplitRule } from "../data"
+import { monthlyAmount, summarise, type RuleDestinationType, type RuleStatus, type SplitRule } from "../data"
 import { destinationOptions } from "../destinations"
 import { saveRule, useSplitRules } from "../store"
 
@@ -50,6 +53,9 @@ export function RuleFormModal({ open, ...props }: RuleFormModalProps) {
 
 function RuleForm({ onClose, rule, draft }: Omit<RuleFormModalProps, "open">) {
   const destinations = useDestinations()
+  const canActivate = useCapability("activate_split_rule").allowed
+  /** Which submit button was pressed: activate ("active") or save as draft ("paused"). */
+  const intent = useRef<RuleStatus | null>(null)
   const rules = useSplitRules()
   const salary = useProfile().monthlySalary
   const { data, errors, setErrors, update } = useSetupForm(() => initialData(rule, draft))
@@ -70,12 +76,15 @@ function RuleForm({ onClose, rule, draft }: Omit<RuleFormModalProps, "open">) {
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    // Enter submits too: activate only when the server allows it, else keep a draft (paused).
+    const status: RuleStatus = intent.current ?? (canActivate ? "active" : "paused")
+    intent.current = null
     const found = validate()
     setErrors(found)
     if (Object.keys(found).length > 0) return
     saveRule({
       id: rule?.id ?? slugify(data.ruleName, rules.map((entry) => entry.id)),
-      status: "active",
+      status,
       createdAt: new Date().toISOString(),
       ...rule,
       name: data.ruleName.trim(),
@@ -106,9 +115,36 @@ function RuleForm({ onClose, rule, draft }: Omit<RuleFormModalProps, "open">) {
           />
         </div>
         <ModalActions divider="medium">
-          <Button type="submit" variant="brand" size="xl">
-            {rule ? "Save Changes" : "Activate Split Rule"}
-          </Button>
+          {rule ? (
+            <Button type="submit" variant="brand" size="xl">
+              Save Changes
+            </Button>
+          ) : (
+            <div className="flex w-full flex-col-reverse gap-3 sm:flex-row sm:items-start">
+              {!canActivate && (
+                <Button
+                  type="submit"
+                  variant="light-outline"
+                  size="xl"
+                  className="sm:flex-1"
+                  onClick={() => (intent.current = "paused")}
+                >
+                  Save as Draft
+                </Button>
+              )}
+              <LockedAction action="activate_split_rule" className="sm:flex-1">
+                <Button
+                  type="submit"
+                  variant="brand"
+                  size="xl"
+                  className="w-full"
+                  onClick={() => (intent.current = "active")}
+                >
+                  Activate Split Rule
+                </Button>
+              </LockedAction>
+            </div>
+          )}
         </ModalActions>
       </form>
     </Modal>

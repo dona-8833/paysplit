@@ -1,5 +1,7 @@
 import { cn } from "cn"
 
+import { LockedAction } from "@/components/common/LockedAction"
+
 import { TableEmpty } from "@/components/common/TablePanel"
 import { TableCheckbox } from "@/components/ui/table-checkbox"
 import { formatTableDate } from "@/features/transactions/format"
@@ -84,16 +86,31 @@ export function RulesTable({ labelledBy, rows, total, salary, destinations, sele
                   {paused ? formatNaira(0) : formatNaira(monthlyAmount(rule, salary))}
                 </span>
                 <span role="cell" className="flex items-center justify-end gap-[6px]">
-                  <button
-                    type="button"
-                    aria-label={`${paused ? "Resume" : "Pause"} ${rule.name}`}
-                    aria-pressed={paused}
-                    title={paused ? "Resume rule" : "Pause rule"}
-                    onClick={() => onTogglePaused(rule)}
-                    className={cn(actionClass, paused && "bg-[#e9f5fe] hover:bg-[#d9eefd]")}
-                  >
-                    <img src="/images/split-rules/pause.svg" alt="" width={16} height={16} className="block size-4" />
-                  </button>
+                  {paused ? (
+                    // Resuming activates the rule, which needs the activate_split_rule capability.
+                    <LockedAction action="activate_split_rule" display="compact">
+                      <button
+                        type="button"
+                        aria-label={`Resume ${rule.name}`}
+                        aria-pressed
+                        onClick={() => onTogglePaused(rule)}
+                        className={cn(actionClass, "bg-[#e9f5fe] hover:bg-[#d9eefd]")}
+                      >
+                        <img src="/images/split-rules/pause.svg" alt="" width={16} height={16} className="block size-4" />
+                      </button>
+                    </LockedAction>
+                  ) : (
+                    <button
+                      type="button"
+                      aria-label={`Pause ${rule.name}`}
+                      aria-pressed={false}
+                      title="Pause rule"
+                      onClick={() => onTogglePaused(rule)}
+                      className={actionClass}
+                    >
+                      <img src="/images/split-rules/pause.svg" alt="" width={16} height={16} className="block size-4" />
+                    </button>
+                  )}
                   <button type="button" aria-label={`Edit ${rule.name}`} onClick={() => onEdit(rule)} className={actionClass}>
                     <img src="/images/destinations/edit-row.svg" alt="" width={16} height={16} className="block size-4" />
                   </button>

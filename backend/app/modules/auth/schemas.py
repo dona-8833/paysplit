@@ -1,1 +1,87 @@
-"""Authentication request and response schemas."""
+from pydantic import BaseModel, EmailStr, Field, field_validator, model_validator
+
+from app.modules.users.schemas import UserOut
+
+
+class RegisterRequest(BaseModel):
+    first_name: str = Field(min_length=1, max_length=50)
+    last_name: str = Field(min_length=1, max_length=50)
+    email: EmailStr
+    password: str = Field(min_length=10, max_length=128)
+    confirm_password: str
+
+    @field_validator("email", mode="before")
+    @classmethod
+    def normalize_email(cls, value: object) -> object:
+        return value.strip().lower() if isinstance(value, str) else value
+
+    @field_validator("first_name", "last_name", mode="before")
+    @classmethod
+    def trim_name(cls, value: object) -> object:
+        return value.strip() if isinstance(value, str) else value
+
+    @field_validator("password", "confirm_password", mode="before")
+    @classmethod
+    def trim_password(cls, value: object) -> object:
+        return value.strip() if isinstance(value, str) else value
+
+    @model_validator(mode="after")
+    def validate_password(self) -> "RegisterRequest":
+        fields: dict[str, str] = {}
+        if not any(char.isalpha() for char in self.password):
+            fields["password"] = "Password must contain at least one letter."
+        elif not any(char.isdigit() for char in self.password):
+            fields["password"] = "Password must contain at least one number."
+        if self.password.lower() == str(self.email).lower():
+            fields["password"] = "Password must not equal the email."
+        if self.confirm_password != self.password:
+            fields["confirm_password"] = "Passwords do not match."
+        if fields:
+            from pydantic_core import PydanticCustomError
+
+            raise PydanticCustomError(
+                "auth_validation", "Invalid registration fields", {"fields": fields}
+            )
+        return self
+
+
+class EmailCodeRequest(BaseModel):
+    email: EmailStr
+    code: str = Field(pattern=r"^\d{6}$")
+
+
+class LoginRequest(BaseModel):
+    email: EmailStr
+    # No strength rules here: those apply when a password is set, not when it's checked.
+    password: str = Field(min_length=1, max_length=128)
+
+    @field_validator("email", mode="before")
+    @classmethod
+    def normalize_email(cls, value: object) -> object:
+        return value.strip().lower() if isinstance(value, str) else value
+
+    @field_validator("password", mode="before")
+    @classmethod
+    def trim_password(cls, value: object) -> object:
+        # Registration trims passwords before hashing, so login must compare the same way.
+        return value.strip() if isinstance(value, str) else value
+
+
+class EmailRequest(BaseModel):
+    email: EmailStr
+
+
+class RegisterResponse(BaseModel):
+    email: EmailStr
+    verification: str
+
+
+class VerifyResponse(BaseModel):
+    access_token: str
+    token_type: str
+    expires_in: int
+    user: UserOut
+
+
+# Login and refresh answer exactly like verify-email: a fresh access token plus the user.
+SessionResponse = VerifyResponse

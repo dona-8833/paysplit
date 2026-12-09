@@ -1,14 +1,31 @@
-import { useRef, type ClipboardEvent, type KeyboardEvent } from "react"
+import { useRef, type ClipboardEvent, type KeyboardEvent, type Ref } from "react"
 import { cn } from "cn"
 
 type OtpInputProps = {
   value: string[]
   onChange: (value: string[]) => void
   label?: string
+  /** Marks every box invalid (red border, aria-invalid). */
+  invalid?: boolean
+  /** Id of the message describing the error or hint, announced with each box. */
+  describedBy?: string
+  disabled?: boolean
+  autoFocus?: boolean
+  /** Ref to the group, e.g. to move focus back to the first box. */
+  ref?: Ref<HTMLDivElement>
 }
 
 /** Segmented one-digit-per-box verification code field. */
-export function OtpInput({ value, onChange, label = "Verification code" }: OtpInputProps) {
+export function OtpInput({
+  value,
+  onChange,
+  label = "Verification code",
+  invalid = false,
+  describedBy,
+  disabled = false,
+  autoFocus = false,
+  ref,
+}: OtpInputProps) {
   const refs = useRef<Array<HTMLInputElement | null>>([])
 
   function setDigit(index: number, digit: string) {
@@ -42,7 +59,7 @@ export function OtpInput({ value, onChange, label = "Verification code" }: OtpIn
   }
 
   return (
-    <div role="group" aria-label={label} className="flex w-full items-start gap-[10px] px-0 sm:px-[42px]">
+    <div ref={ref} role="group" aria-label={label} className="flex w-full items-start gap-[10px] px-0 sm:px-[42px]">
       {value.map((digit, index) => (
         <input
           key={index}
@@ -53,7 +70,11 @@ export function OtpInput({ value, onChange, label = "Verification code" }: OtpIn
           inputMode="numeric"
           autoComplete={index === 0 ? "one-time-code" : "off"}
           maxLength={1}
-          aria-label={`Digit ${index + 1}`}
+          aria-label={`Digit ${index + 1} of ${value.length}`}
+          aria-invalid={invalid || undefined}
+          aria-describedby={describedBy}
+          disabled={disabled}
+          autoFocus={autoFocus && index === 0}
           onChange={(event) => {
             const nextDigit = event.target.value.replace(/\D/g, "").slice(-1)
             setDigit(index, nextDigit)
@@ -64,7 +85,8 @@ export function OtpInput({ value, onChange, label = "Verification code" }: OtpIn
           onFocus={(event) => event.target.select()}
           className={cn(
             "h-[60px] w-full min-w-0 flex-1 rounded-[10px] border border-[#dde3e8] bg-[#fff] p-3 text-center font-dm-sans text-2xl leading-6 font-medium text-[#102d40] outline-none transition-colors",
-            "focus:border-blue-500",
+            "focus:border-blue-500 disabled:opacity-60",
+            invalid && "border-destructive focus:border-destructive",
           )}
         />
       ))}

@@ -1,1 +1,262 @@
-"""Authentication business logic."""
+import hmac
+from datetime import timedelta
+from uuid import UUID, uuid4
+
+from sqlalchemy import select, update
+from sqlalchemy.orm import Session
+
+from app.core.config import get_settings
+from app.core.exceptions import AppError
+from app.core.security import (
+    create_access_token,
+    generate_code,
+    hash_code,
+    hash_password,
+    new_refresh_token,
+    refresh_hash,
+    utc_now,
+    verify_password,
+)
+from app.modules.audit.service import record
+from app.modules.auth.models import AuthToken, RefreshSession
+from app.modules.auth.schemas import RegisterRequest
+from app.modules.notifications.service import queue_email
+from app.modules.users.models import User
+from app.modules.users.repository import get_by_email, get_by_id
+
+
+def register(
+    session: Session, data: RegisterRequest, ip: str
+) -> tuple[User, AuthToken | None, str | None]:
+    user = get_by_email(session, str(data.email).lower())
+    duplicate = user is not None
+    if user is None:
+        user = User(
+            email=str(data.email).lower(),
+            first_name=data.first_name,
+            last_name=data.last_name,
+            password_hash=hash_password(data.password),
+        )
+        session.add(user)
+        try:
+            session.flush()
+        except Exception:
+            session.rollback()
+            user = get_by_email(session, str(data.email).lower())
+            duplicate = True
+    if user.email_verified_at is not None:
+        record(session, "auth.registration_duplicate", user.id, ip)
+        notification = queue_email(
+            session, user, f"account_exists:{user.id}:{utc_now():%Y-%m-%d-%H}", "account_exists"
+        )
+        return user, None, "exists" if notification else None
+    if duplicate:
+        user.first_name, user.last_name, user.password_hash = (
+            data.first_name,
+            data.last_name,
+            hash_password(data.password),
+        )
+    session.execute(
+        update(AuthToken)
+        .where(
+            AuthToken.user_id == user.id,
+            AuthToken.purpose == "verify_email",
+            AuthToken.used_at.is_(None),
+            AuthToken.invalidated_at.is_(None),
+        )
+        .values(invalidated_at=utc_now())
+    )
+    code = generate_code()
+    token = AuthToken(
+        user_id=user.id,
+        purpose="verify_email",
+        token_hash=hash_code(user.id, "verify_email", code),
+        expires_at=utc_now() + timedelta(minutes=get_settings().email_code_ttl_minutes),
+    )
+    session.add(token)
+    session.flush()
+    notification = queue_email(session, user, f"verify_email:{token.id}", "verify_email")
+    record(session, "auth.registration_duplicate" if duplicate else "auth.registered", user.id, ip)
+    return user, token, code if notification else None
+
+
+def verify(session: Session, email: str, code: str, ip: str) -> tuple[User, str, int, str]:
+    user = get_by_email(session, email.lower())
+    token = (
+        session.scalar(
+            select(AuthToken)
+            .where(
+                AuthToken.user_id == (user.id if user else UUID(int=0)),
+                AuthToken.purpose == "verify_email",
+                AuthToken.used_at.is_(None),
+                AuthToken.invalidated_at.is_(None),
+            )
+            .order_by(AuthToken.created_at.desc())
+        )
+        if user
+        else None
+    )
+    now = utc_now()
+    valid = bool(
+        user
+        and user.email_verified_at is None
+        and token
+        and token.expires_at > now
+        and hmac.compare_digest(token.token_hash, hash_code(user.id, "verify_email", code))
+    )
+    if not valid:
+        if token and user and user.email_verified_at is None and token.expires_at > now:
+            token.failed_attempts += 1
+            if token.failed_attempts >= 5:
+                token.invalidated_at = now
+        record(session, "auth.verification_failed", user.id if user else None, ip)
+        raise AppError(
+            "INVALID_OR_EXPIRED_CODE", "The verification code is invalid or expired.", 400
+        )
+    user.email_verified_at = now
+    token.used_at = now
+    record(session, "auth.email_verified", user.id, ip)
+    access, expires, refresh = issue_session(session, user, ip)
+    return user, access, expires, refresh
+
+
+def resend(session: Session, user: User) -> tuple[AuthToken, str]:
+    session.execute(
+        update(AuthToken)
+        .where(
+            AuthToken.user_id == user.id,
+            AuthToken.purpose == "verify_email",
+            AuthToken.used_at.is_(None),
+            AuthToken.invalidated_at.is_(None),
+        )
+        .values(invalidated_at=utc_now())
+    )
+    code = generate_code()
+    token = AuthToken(
+        user_id=user.id,
+        purpose="verify_email",
+        token_hash=hash_code(user.id, "verify_email", code),
+        expires_at=utc_now() + timedelta(minutes=get_settings().email_code_ttl_minutes),
+    )
+    session.add(token)
+    session.flush()
+    queue_email(session, user, f"verify_email:{token.id}", "verify_email")
+    record(session, "auth.verification_resent", user.id)
+    return token, code
+
+
+# --- Sessions: login, refresh rotation, logout -------------------------------------------------
+
+INVALID_CREDENTIALS = ("INVALID_CREDENTIALS", "The email or password is incorrect.", 401)
+INVALID_REFRESH = ("INVALID_REFRESH_TOKEN", "Your session has ended. Please sign in again.", 401)
+
+_dummy_hash: str | None = None
+
+
+def _equalise_timing(password: str) -> None:
+    """Spend the same Argon2 time for unknown emails, so timing doesn't reveal accounts."""
+    global _dummy_hash
+    if _dummy_hash is None:
+        _dummy_hash = hash_password("paysplit-timing-equaliser")
+    verify_password(password, _dummy_hash)
+
+
+def issue_session(
+    session: Session,
+    user: User,
+    ip: str | None,
+    user_agent: str | None = None,
+    family_id: UUID | None = None,
+) -> tuple[str, int, str]:
+    """New access token, plus a refresh token stored only as a hash: (access, ttl, refresh)."""
+    access, expires = create_access_token(user.id, user.token_version)
+    refresh = new_refresh_token()
+    session.add(
+        RefreshSession(
+            principal_type="user",
+            principal_id=user.id,
+            token_hash=refresh_hash(refresh),
+            family_id=family_id or uuid4(),
+            expires_at=utc_now() + timedelta(days=get_settings().refresh_token_ttl_days),
+            ip=ip,
+            user_agent=(user_agent or "")[:512] or None,
+        )
+    )
+    return access, expires, refresh
+
+
+def login(
+    session: Session, email: str, password: str, ip: str, user_agent: str | None
+) -> tuple[User, str, int, str]:
+    user = get_by_email(session, email.lower())
+    if user is None:
+        _equalise_timing(password)
+        record(session, "auth.login_failed", None, ip, {"reason": "unknown_email"})
+        raise AppError(*INVALID_CREDENTIALS)
+    if not verify_password(password, user.password_hash):
+        record(session, "auth.login_failed", user.id, ip, {"reason": "bad_password"})
+        raise AppError(*INVALID_CREDENTIALS)
+    # Past this point the password was right, so naming the account's state reveals nothing new.
+    if user.status != "active":
+        record(session, "auth.login_failed", user.id, ip, {"reason": f"account_{user.status}"})
+        raise AppError("ACCOUNT_DISABLED", "This account is not active. Contact support.", 403)
+    if user.email_verified_at is None:
+        record(session, "auth.login_failed", user.id, ip, {"reason": "email_not_verified"})
+        raise AppError("EMAIL_NOT_VERIFIED", "Verify your email to sign in.", 403)
+    access, expires, refresh = issue_session(session, user, ip, user_agent)
+    record(session, "auth.login_succeeded", user.id, ip)
+    return user, access, expires, refresh
+
+
+def _find_refresh(session: Session, token: str | None) -> RefreshSession | None:
+    if not token:
+        return None
+    return session.scalar(
+        select(RefreshSession).where(
+            RefreshSession.token_hash == refresh_hash(token),
+            RefreshSession.principal_type == "user",
+        )
+    )
+
+
+def _revoke_family(session: Session, family_id: UUID) -> None:
+    session.execute(
+        update(RefreshSession)
+        .where(RefreshSession.family_id == family_id, RefreshSession.revoked_at.is_(None))
+        .values(revoked_at=utc_now())
+    )
+
+
+def refresh(
+    session: Session, token: str | None, ip: str, user_agent: str | None
+) -> tuple[User, str, int, str]:
+    """
+    Rotates the refresh token: the presented one is revoked and a new one issued in the same family.
+    Presenting an already-revoked token means it was copied, so the whole family is revoked.
+    """
+    current = _find_refresh(session, token)
+    if current is None:
+        raise AppError(*INVALID_REFRESH)
+    now = utc_now()
+    if current.revoked_at is not None:
+        _revoke_family(session, current.family_id)
+        record(session, "auth.refresh_reuse_detected", current.principal_id, ip)
+        raise AppError(*INVALID_REFRESH)
+    if current.expires_at <= now:
+        raise AppError(*INVALID_REFRESH)
+    user = get_by_id(session, current.principal_id)
+    if user is None or user.status != "active" or user.email_verified_at is None:
+        _revoke_family(session, current.family_id)
+        raise AppError(*INVALID_REFRESH)
+    current.revoked_at = now
+    access, expires, new_token = issue_session(session, user, ip, user_agent, current.family_id)
+    return user, access, expires, new_token
+
+
+def logout(session: Session, token: str | None, ip: str) -> None:
+    """Ends this device's session. Idempotent: an unknown or already-ended session is fine."""
+    current = _find_refresh(session, token)
+    if current is None:
+        return
+    _revoke_family(session, current.family_id)
+    record(session, "auth.logged_out", current.principal_id, ip)

@@ -1,0 +1,64 @@
+from fastapi.testclient import TestClient
+
+from app.core.config import Settings
+from app.main import create_app
+
+FRONTEND = "http://localhost:5173"
+
+
+def make_client(frontend_origin: str = FRONTEND) -> TestClient:
+    settings = Settings(DATABASE_URL="sqlite://", frontend_origin=frontend_origin)
+    return TestClient(create_app(settings))
+
+
+def test_preflight_allows_the_frontend_with_credentials() -> None:
+    response = make_client().options(
+        "/api/v1/auth/register",
+        headers={
+            "Origin": FRONTEND,
+            "Access-Control-Request-Method": "POST",
+            "Access-Control-Request-Headers": "content-type,authorization",
+        },
+    )
+
+    assert response.status_code == 200
+    assert response.headers["access-control-allow-origin"] == FRONTEND
+    assert response.headers["access-control-allow-credentials"] == "true"
+    assert "POST" in response.headers["access-control-allow-methods"]
+    allowed_headers = response.headers["access-control-allow-headers"].lower()
+    assert "authorization" in allowed_headers and "content-type" in allowed_headers
+
+
+def test_error_responses_carry_cors_headers_and_expose_retry_after() -> None:
+    response = make_client().get("/api/v1/auth/me", headers={"Origin": FRONTEND})
+
+    assert response.status_code == 401
+    assert response.headers["access-control-allow-origin"] == FRONTEND
+    assert response.headers["access-control-allow-credentials"] == "true"
+    assert "retry-after" in response.headers["access-control-expose-headers"].lower()
+
+
+def test_other_origins_are_not_allowed() -> None:
+    client = make_client()
+
+    preflight = client.options(
+        "/api/v1/auth/register",
+        headers={"Origin": "https://evil.example", "Access-Control-Request-Method": "POST"},
+    )
+    simple = client.get("/api/v1/auth/me", headers={"Origin": "https://evil.example"})
+
+    assert preflight.status_code == 400
+    assert "access-control-allow-origin" not in preflight.headers
+    assert "access-control-allow-origin" not in simple.headers
+
+
+def test_several_origins_can_be_configured() -> None:
+    settings = Settings(
+        DATABASE_URL="sqlite://", frontend_origin=" http://localhost:5173/ , https://app.example "
+    )
+    assert settings.cors_origins == ["http://localhost:5173", "https://app.example"]
+
+    response = make_client(settings.frontend_origin).get(
+        "/api/v1/auth/me", headers={"Origin": "https://app.example"}
+    )
+    assert response.headers["access-control-allow-origin"] == "https://app.example"

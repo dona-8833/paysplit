@@ -3,10 +3,12 @@ import { renderToStaticMarkup } from "react-dom/server"
 import { MemoryRouter } from "react-router"
 import { afterEach, describe, expect, it } from "vitest"
 
+import { withQueryClient } from "@/test/render"
+
 import { resetProfile, setNotification, updateProfile } from "@/lib/profile"
 import { SettingsPage } from "./SettingsPage"
 
-const render = () => renderToStaticMarkup(createElement(MemoryRouter, null, createElement(SettingsPage)))
+const render = () => renderToStaticMarkup(withQueryClient(createElement(MemoryRouter, null, createElement(SettingsPage))))
 
 afterEach(resetProfile)
 
@@ -16,7 +18,9 @@ describe("settings page", () => {
     expect(markup).toContain("Paul Clarke")
     expect(markup).toContain("USER0842196")
     expect(markup).toContain("January 2024")
-    expect(markup).toContain("1029384756")
+    // Account details come from the server once the salary account exists; no placeholder number.
+    expect(markup).not.toContain("1029384756")
+    expect(markup).toContain('aria-label="Loading account details"')
     expect(markup).toContain("Dec Trip Fund")
     expect(markup).toContain('value="Talent Nation"')
     expect(markup).toContain("Last updated 24.04.2024")

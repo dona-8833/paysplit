@@ -10,7 +10,34 @@ class Settings(BaseSettings):
     app_name: str = "PaySplit API"
     environment: str = "development"
     database_url: str = Field(min_length=1, validation_alias="DATABASE_URL")
-    frontend_origin: str = "http://localhost:5173"
+    # Browser origins allowed to call the API with credentials. Comma-separated for several,
+    # e.g. "http://localhost:5173,https://app.paysplit.example".
+    frontend_origin: str = "http://localhost:5173,http://127.0.0.1:5173"
+    jwt_secret: str = Field(
+        default="development-jwt-secret-change-me", min_length=1, validation_alias="JWT_SECRET"
+    )
+    token_hmac_secret: str = Field(
+        default="development-token-hmac-secret-change-me",
+        min_length=1,
+        validation_alias="TOKEN_HMAC_SECRET",
+    )
+    email_code_ttl_minutes: int = 15
+    access_token_ttl_minutes: int = 15
+    refresh_token_ttl_days: int = 30
+    cookie_secure: bool = False
+    # Brevo transactional email API key (starts with "xkeysib-"). Empty: emails are skipped.
+    brevo_api_key: str = ""
+    # Must be a sender (or domain) verified in your Brevo account.
+    email_from: str = "PaySplit <noreply@example.com>"
+
+    @property
+    def cors_origins(self) -> list[str]:
+        """FRONTEND_ORIGIN split into exact origins (no trailing slash, no wildcards)."""
+        return [
+            origin.strip().rstrip("/")
+            for origin in self.frontend_origin.split(",")
+            if origin.strip()
+        ]
 
     model_config = SettingsConfigDict(
         env_file=BACKEND_DIR / ".env",

@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from "react"
+import { useQueryClient } from "@tanstack/react-query"
 import { Link, useNavigate } from "react-router"
 
 import { SuccessBadge } from "@/components/common/SuccessBadge"
 import { Button } from "@/components/ui/button"
 import { Modal, ModalActions, ModalTitle } from "@/components/ui/modal"
 import { useCamera } from "@/hooks/useCamera"
-import { completeOnboardingStep } from "@/lib/onboarding-progress"
 import { StepCard } from "../components/KycFields"
+import { invalidateOnboarding } from "../hooks"
 import { useKyc } from "../kyc"
 
 function CameraVideo({ stream, className }: { stream: MediaStream; className: string }) {
@@ -24,9 +25,9 @@ function IdentityApprovedModal() {
       <div className="flex w-full flex-col items-center gap-5 p-6">
         <SuccessBadge height={226} offsetY={7.6} />
         <div className="flex w-full max-w-[367px] flex-col items-center gap-2 text-center">
-          <ModalTitle className="text-2xl leading-[1.1] tracking-[-0.96px] text-[#232323]">Identity Approved</ModalTitle>
+          <ModalTitle className="text-2xl leading-[1.1] tracking-[-0.96px] text-[#232323]">Liveness Check Sent</ModalTitle>
           <p className="max-w-[330px] text-base leading-normal text-[#6c6c6c]">
-            Your BVN and liveness check have been authenticated by the provider.
+            We&apos;re checking your details. Your onboarding progress updates as soon as the check is done.
           </p>
         </div>
       </div>
@@ -44,6 +45,7 @@ export function LivenessStep() {
   const { stream, status } = useCamera()
   const captureRef = useRef<HTMLVideoElement>(null)
   const [approved, setApproved] = useState(false)
+  const queryClient = useQueryClient()
 
   function takeShot() {
     const video = captureRef.current
@@ -54,7 +56,8 @@ export function LivenessStep() {
       canvas.getContext("2d")?.drawImage(video, 0, 0)
       update({ selfie: canvas.toDataURL("image/jpeg", 0.9) })
     }
-    completeOnboardingStep("kyc")
+    // Progress comes from the server; refresh it rather than marking the step done locally.
+    void invalidateOnboarding(queryClient)
     setApproved(true)
   }
 

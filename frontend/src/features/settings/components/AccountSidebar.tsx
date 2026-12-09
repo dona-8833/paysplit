@@ -1,28 +1,19 @@
-import { AccountDetailsCard } from "@/components/common/AccountDetailsCard"
 import { WalletStack } from "@/components/common/WalletStack"
-import { DEMO_USER, SUPPORT_EMAIL } from "@/config/constants"
+import { SUPPORT_EMAIL } from "@/config/constants"
 import { walletBalance } from "@/features/destinations/data"
 import { walletStyle } from "@/features/destinations/format"
 import { useDestinations } from "@/features/destinations/store"
-import { fullName, useProfile } from "@/lib/profile"
+import { SalaryAccountDetails } from "@/features/salary-account/SalaryAccountDetails"
 import { SettingsPanel, SettingsSection } from "./SettingsSection"
 
 /** Salary account details, wallets and support, under the profile card. */
 export function AccountSidebar() {
-  const profile = useProfile()
   const { wallets } = useDestinations()
 
   return (
     <SettingsPanel>
-      <SettingsSection title="Account Details" cardClassName="p-0">
-        <AccountDetailsCard
-          className="border-0"
-          accountNumber={DEMO_USER.account.number}
-          details={[
-            { label: "Account Name:", value: fullName(profile) },
-            { label: "Bank Name:", value: DEMO_USER.account.bankName },
-          ]}
-        />
+      <SettingsSection title="Account Details" cardClassName="px-[15px] py-[14px]">
+        <SalaryAccountDetails />
       </SettingsSection>
 
       <section aria-labelledby="settings-wallets" className="flex flex-col">

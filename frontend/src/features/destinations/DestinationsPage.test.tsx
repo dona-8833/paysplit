@@ -3,6 +3,8 @@ import { renderToStaticMarkup } from "react-dom/server"
 import { MemoryRouter, Route, Routes } from "react-router"
 import { afterEach, describe, expect, it } from "vitest"
 
+import { withQueryClient } from "@/test/render"
+
 import { BeneficiaryDetailPage } from "./BeneficiaryDetailPage"
 import { INITIAL_WALLETS } from "./data"
 import { DestinationsPage } from "./DestinationsPage"
@@ -11,7 +13,8 @@ import { WalletDetailPage } from "./WalletDetailPage"
 
 function render(url: string) {
   return renderToStaticMarkup(
-    createElement(
+    withQueryClient(
+      createElement(
       MemoryRouter,
       { initialEntries: [url] },
       createElement(
@@ -20,6 +23,7 @@ function render(url: string) {
         createElement(Route, { path: "/wallet", element: createElement(DestinationsPage) }),
         createElement(Route, { path: "/wallet/:walletId", element: createElement(WalletDetailPage) }),
         createElement(Route, { path: "/wallet/beneficiaries/:beneficiaryId", element: createElement(BeneficiaryDetailPage) }),
+      ),
       ),
     ),
   )

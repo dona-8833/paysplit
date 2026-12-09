@@ -1,65 +1,78 @@
-import { useState, type FormEvent } from "react"
+import { useId } from "react"
 import { Link, useNavigate } from "react-router"
 
 import { Button } from "@/components/ui/button"
 import { Modal, ModalActions, ModalHeader } from "@/components/ui/modal"
 import { TextField } from "@/components/ui/text-field"
-import { isEmailOrPhone, type SignupState } from "../schemas"
 
-type SignupErrors = { firstName?: string; lastName?: string; contact?: string }
+import { FormAlert } from "../components/FormAlert"
+import { PasswordChecklist } from "../components/PasswordChecklist"
+import { useSignupForm } from "./useSignupForm"
 
 export function SignupModal() {
   const navigate = useNavigate()
-  const [errors, setErrors] = useState<SignupErrors>({})
-
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    const data = new FormData(event.currentTarget)
-    const firstName = String(data.get("firstName") ?? "").trim()
-    const lastName = String(data.get("lastName") ?? "").trim()
-    const contact = String(data.get("contact") ?? "").trim()
-    const nextErrors: SignupErrors = {
-      firstName: firstName ? undefined : "Enter your first name",
-      lastName: lastName ? undefined : "Enter your last name",
-      contact: isEmailOrPhone(contact) ? undefined : "Enter a valid email or phone number",
-    }
-    setErrors(nextErrors)
-    if (Object.values(nextErrors).some(Boolean)) return
-    navigate("/verify-email", { state: { firstName, contact } satisfies SignupState })
-  }
+  const rulesId = useId()
+  const { form, onSubmit, formError, pending, passwordRules } = useSignupForm()
+  const {
+    register,
+    formState: { errors },
+  } = form
 
   return (
     <Modal onClose={() => navigate("/")}>
-      <ModalHeader title="Create an account" description="Enter your email to create account" />
-      <form noValidate onSubmit={handleSubmit} className="flex w-full flex-col items-center">
+      <ModalHeader title="Create an account" description="Enter your details to create your account" />
+      <form noValidate onSubmit={onSubmit} aria-busy={pending} className="flex w-full flex-col items-center">
         <div className="flex w-full flex-col gap-4 px-6">
           <div className="flex w-full flex-col gap-4 sm:flex-row">
             <TextField
               label="First Name"
-              name="firstName"
               autoComplete="given-name"
               placeholder="Enter first name"
-              error={errors.firstName}
+              error={errors.first_name?.message}
+              {...register("first_name")}
             />
             <TextField
               label="Last Name"
-              name="lastName"
               autoComplete="family-name"
               placeholder="Enter last name"
-              error={errors.lastName}
+              error={errors.last_name?.message}
+              {...register("last_name")}
             />
           </div>
           <TextField
-            label="Email or phone number"
-            name="contact"
+            label="Email"
+            type="email"
             autoComplete="email"
-            placeholder="Enter your email/phone number"
-            error={errors.contact}
+            inputMode="email"
+            placeholder="Enter your email"
+            error={errors.email?.message}
+            {...register("email")}
           />
+          <div className="flex w-full flex-col gap-2">
+            <TextField
+              label="Password"
+              autoComplete="new-password"
+              placeholder="Create a password"
+              revealable
+              aria-describedby={rulesId}
+              error={errors.password?.message}
+              {...register("password")}
+            />
+            <PasswordChecklist id={rulesId} rules={passwordRules} />
+          </div>
+          <TextField
+            label="Confirm Password"
+            autoComplete="new-password"
+            placeholder="Re-enter your password"
+            revealable
+            error={errors.confirm_password?.message}
+            {...register("confirm_password")}
+          />
+          <FormAlert message={formError} />
         </div>
         <ModalActions>
-          <Button type="submit" variant="brand" size="xl">
-            Confirm
+          <Button type="submit" variant="brand" size="xl" disabled={pending}>
+            {pending ? "Creating account…" : "Confirm"}
           </Button>
           <p className="w-full text-center text-base leading-normal text-[#6c6c6c]">
             Already have an account?{"  "}

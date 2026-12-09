@@ -3,7 +3,9 @@ import { Link, useLocation, useNavigate } from "react-router"
 import { Button } from "@/components/ui/button"
 import { Modal, ModalActions, ModalHeader } from "@/components/ui/modal"
 import { SuccessBadge } from "@/components/common/SuccessBadge"
-import type { SignupState } from "../schemas"
+import { stepPath } from "@/features/onboarding/step-routes"
+import { useMe } from "../hooks"
+import type { WelcomeState } from "../schemas"
 
 const NEXT_STEPS = [
   { step: "Step 1", title: "Profile & Identity Verification", detail: "Biometric liveness" },
@@ -12,7 +14,10 @@ const NEXT_STEPS = [
 
 export function WelcomeModal() {
   const navigate = useNavigate()
-  const { firstName } = (useLocation().state ?? {}) as SignupState
+  const { firstName } = (useLocation().state ?? {}) as WelcomeState
+  // FR-02: "Continue setup" resumes at the server's next step (the /auth/me summary verify-email seeded).
+  const nextStep = useMe().data?.onboarding?.next_step
+  const continueTo = nextStep ? stepPath(nextStep) : "/kyc"
 
   return (
     <Modal width={803} onClose={() => navigate("/dashboard")}>
@@ -53,7 +58,7 @@ export function WelcomeModal() {
           <Link to="/dashboard">Go to Dashboard</Link>
         </Button>
         <Button asChild variant="brand" size="xl" className="sm:flex-1">
-          <Link to="/kyc">Continue to KYC</Link>
+          <Link to={continueTo}>Continue setup</Link>
         </Button>
       </ModalActions>
     </Modal>

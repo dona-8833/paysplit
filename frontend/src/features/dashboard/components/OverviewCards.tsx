@@ -1,6 +1,7 @@
 import { useState } from "react"
 import { Link } from "react-router"
 
+import { LockedAction } from "@/components/common/LockedAction"
 import { StatCard } from "@/components/common/StatCard"
 import { formatNaira } from "@/lib/format"
 import type { DashboardData } from "../data"
@@ -39,12 +40,12 @@ export function OverviewCards({ data }: OverviewCardsProps) {
           </button>
         </div>
         <p className="mt-[10px] flex flex-wrap items-center gap-x-[13px] text-sm leading-5 text-[#555653]">
-          <span>
-            {data.account.maskedNumber} {data.account.name}
-          </span>
-          <Link to="/settings" className="text-blue-500 hover:underline">
-            View Account Details
-          </Link>
+          <span>No account number yet</span>
+          <LockedAction action="view_salary_account" display="compact">
+            <Link to="/salary-account" className="text-blue-500 hover:underline">
+              View Account Details
+            </Link>
+          </LockedAction>
         </p>
       </div>
 

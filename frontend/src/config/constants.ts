@@ -9,11 +9,6 @@ export const DEMO_USER = {
   fullName: "Paul Clarke",
   tier: "Tier 1",
   avatarUrl: "/images/app/avatar-paul.png",
-  account: {
-    number: "1029384756",
-    maskedNumber: "*****2345",
-    bankName: "Providus Bank / PaySplit",
-  },
 };
 
 /** Where "Contact support" sends email. Placeholder until the support address is confirmed. */

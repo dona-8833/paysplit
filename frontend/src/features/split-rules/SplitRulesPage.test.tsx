@@ -3,11 +3,13 @@ import { renderToStaticMarkup } from "react-dom/server"
 import { MemoryRouter } from "react-router"
 import { afterEach, describe, expect, it } from "vitest"
 
+import { withQueryClient } from "@/test/render"
+
 import { SplitRulesPage } from "./SplitRulesPage"
 import { resetRules, toggleRulePaused } from "./store"
 
 const render = (url = "/split-rules") =>
-  renderToStaticMarkup(createElement(MemoryRouter, { initialEntries: [url] }, createElement(SplitRulesPage)))
+  renderToStaticMarkup(withQueryClient(createElement(MemoryRouter, { initialEntries: [url] }, createElement(SplitRulesPage))))
 
 afterEach(resetRules)
 

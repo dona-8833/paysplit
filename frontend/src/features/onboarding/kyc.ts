@@ -1,5 +1,7 @@
 import { useOutletContext } from "react-router"
 
+import type { StepKey } from "./types"
+
 export const COUNTRIES = [
   { name: "Nigeria", dialCode: "+234" },
   { name: "Ghana", dialCode: "+233" },
@@ -40,12 +42,15 @@ export const INITIAL_KYC_DATA: KycData = {
 /** The three stages shown in the stepper, in order. */
 export const KYC_STAGES = ["Profile Basics", "Identity Verification", "Biometrics Liveness"] as const
 
-/** Routed steps under /kyc, each mapped to the stage it belongs to. */
+/** Server onboarding step behind each stage, in stage order. */
+export const KYC_STAGE_KEYS = ["profile", "identity", "liveness"] as const satisfies readonly StepKey[]
+
+/** Routed steps under /kyc, each mapped to the stage (and server step) it belongs to. */
 export const KYC_STEPS = [
-  { path: "profile", stage: 0 },
-  { path: "identity", stage: 1 },
-  { path: "identity/verify", stage: 1 },
-  { path: "liveness", stage: 2 },
+  { path: "profile", stage: 0, key: "profile" },
+  { path: "identity", stage: 1, key: "identity" },
+  { path: "identity/verify", stage: 1, key: "identity" },
+  { path: "liveness", stage: 2, key: "liveness" },
 ] as const
 
 export type KycContext = {

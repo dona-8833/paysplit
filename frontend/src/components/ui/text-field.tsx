@@ -26,6 +26,7 @@ export function TextField({
   className,
   containerClassName,
   leadingSelect,
+  "aria-describedby": describedBy,
   ...props
 }: TextFieldProps) {
   const generatedId = useId()
@@ -75,7 +76,7 @@ export function TextField({
           id={inputId}
           type={inputType}
           aria-invalid={error ? true : undefined}
-          aria-describedby={error ? errorId : undefined}
+          aria-describedby={[error ? errorId : null, describedBy].filter(Boolean).join(" ") || undefined}
           className={cn(
             "min-w-0 flex-1 bg-transparent text-base leading-6 text-ink-900 outline-none placeholder:text-ink-500",
             className,

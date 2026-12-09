@@ -1,0 +1,1 @@
+Your PaySplit verification code is {{ code }}. This code expires in 15 minutes.

@@ -1,11 +1,18 @@
 import { useState } from "react"
 import { cn } from "cn"
-import { Link, Outlet, useLocation } from "react-router"
+import { Lock } from "lucide-react"
+import { Link, Navigate, Outlet, useLocation } from "react-router"
 
 import { PageHeader } from "@/components/layout/AppShell"
-import { INITIAL_KYC_DATA, KYC_STAGES, KYC_STEPS, type KycContext, type KycData } from "../kyc"
+import { Button } from "@/components/ui/button"
+import { STEP_STATUS_LABELS, blockingReasonText, unlockPhrase } from "../copy"
+import { useOnboarding } from "../hooks"
+import { INITIAL_KYC_DATA, KYC_STAGES, KYC_STAGE_KEYS, KYC_STEPS, type KycContext, type KycData } from "../kyc"
+import { stepPath } from "../step-routes"
+import { findStep, isActionable, unlockingStep } from "../steps"
+import type { Onboarding, OnboardingStep } from "../types"
 
-function KycStepper({ currentStage }: { currentStage: number }) {
+function KycStepper({ currentStage, onboarding }: { currentStage: number; onboarding: Onboarding }) {
   return (
     <aside className="flex w-full shrink-0 flex-col gap-[50px] rounded-[20px] bg-gradient-to-b from-[#eaf6ff] to-[rgb(234_246_255/0)] p-[10px] pb-8 lg:w-[492px]">
       <div className="flex h-40 w-full items-center justify-center rounded-[20px]">
@@ -19,33 +26,35 @@ function KycStepper({ currentStage }: { currentStage: number }) {
       </div>
       <ol aria-label="KYC progress" className="flex w-full flex-col items-center gap-6 px-10">
         {KYC_STAGES.map((label, index) => {
-          const state = index < currentStage ? "done" : index === currentStage ? "current" : "upcoming"
-          const icon =
-            state === "done"
-              ? "/images/app/tick-circle-done.svg"
-              : state === "current"
-                ? "/images/app/tick-circle-bold.svg"
-                : "/images/app/tick-circle.svg"
+          const status = findStep(onboarding, KYC_STAGE_KEYS[index])?.status ?? "not_started"
+          const current = index === currentStage
+          const done = status === "complete"
+          const icon = done
+            ? "/images/app/tick-circle-done.svg"
+            : current
+              ? "/images/app/tick-circle-bold.svg"
+              : "/images/app/tick-circle.svg"
           return (
             <li
               key={label}
-              aria-current={state === "current" ? "step" : undefined}
+              aria-current={current ? "step" : undefined}
               className={cn(
                 "flex w-full flex-col items-center justify-center gap-2 overflow-clip",
-                state === "upcoming" && (index === currentStage + 1 ? "opacity-50" : "opacity-40"),
+                !current && !done && "opacity-50",
               )}
             >
               <img src={icon} alt="" width={27.3} height={27.3} className="block size-[27.3px]" />
               <span
                 className={cn(
-                  "truncate text-xl",
-                  state === "current" && "font-medium text-blue-500",
-                  state === "done" && "font-medium text-[rgb(0_0_0/43%)]",
-                  state === "upcoming" && "text-[#000]",
+                  "flex items-center gap-2 truncate text-xl",
+                  current && "font-medium text-blue-500",
+                  !current && done && "font-medium text-[rgb(0_0_0/43%)]",
+                  !current && !done && "text-[#000]",
                 )}
               >
+                {status === "locked" && <Lock aria-hidden="true" className="size-4 shrink-0" />}
                 {label}
-                {state === "done" && <span className="sr-only"> (completed)</span>}
+                <span className="sr-only"> ({STEP_STATUS_LABELS[status]})</span>
               </span>
             </li>
           )
@@ -74,19 +83,78 @@ function StepNav({ previous, next }: { previous?: string; next: string }) {
         </span>
       )}
       <Link to={next} className={cn(linkBase, "text-blue-500 hover:underline")}>
-        Skip step
+        Next step
         <img src="/images/app/arrow-right.svg" alt="" width={18} height={18} className="block size-[18px]" />
       </Link>
     </div>
   )
 }
 
-/** "Complete KYC" page: progress stepper on the left, the routed step on the right. */
+/** Where "continue" goes from a settled step: the server's next step, else the dashboard. */
+function continuePath(onboarding: Onboarding) {
+  return onboarding.next_step ? stepPath(onboarding.next_step) : "/dashboard"
+}
+
+/**
+ * Shown in place of a step's form when the server says it is done, under review or locked,
+ * so completed steps are reviewed rather than resubmitted.
+ */
+function StepStatusPanel({ step, onboarding }: { step: OnboardingStep; onboarding: Onboarding }) {
+  const reason = blockingReasonText(onboarding, step.blocking_reason)
+  const before = step.status === "locked" ? unlockingStep(onboarding, step.key) : undefined
+  const next = continuePath(onboarding)
+
+  const content = {
+    complete: {
+      title: `${step.title}: done`,
+      body: "You've completed this step. There's nothing to resubmit.",
+      action: next === stepPath(step.key) ? null : { label: "Continue", to: next },
+    },
+    pending_review: {
+      title: `${step.title}: in review`,
+      body: reason ?? "We're reviewing what you sent. We'll let you know when it's done.",
+      action: { label: "Back to dashboard", to: "/dashboard" },
+    },
+    locked: {
+      title: `${step.title} is locked`,
+      body: before
+        ? `${unlockPhrase(before.key)} first to unlock this step.`
+        : (reason ?? "This step isn't available yet."),
+      action: before ? { label: `Go to ${before.title}`, to: stepPath(before.key) } : null,
+    },
+  }[step.status as "complete" | "pending_review" | "locked"]
+
+  return (
+    <div role="status" className="flex flex-col items-start gap-3 rounded-[20px] bg-[#fff] p-6 font-inter">
+      <h2 className="flex items-center gap-2 text-lg leading-6 font-semibold text-ink-900">
+        {step.status === "locked" && <Lock aria-hidden="true" className="size-4" />}
+        {content.title}
+      </h2>
+      <p className="text-sm leading-5 text-ink-700">{content.body}</p>
+      {content.action && (
+        <Button asChild variant="brand">
+          <Link to={content.action.to}>{content.action.label}</Link>
+        </Button>
+      )}
+    </div>
+  )
+}
+
+/** /kyc lands on the first KYC step the user can still act on (FR-02: resume where they left off). */
+export function KycIndexRedirect() {
+  const onboarding = useOnboarding()
+  if (!onboarding.data) return null
+  const open = KYC_STAGE_KEYS.find((key) => isActionable(findStep(onboarding.data, key)))
+  return <Navigate to={stepPath(open ?? "profile")} replace />
+}
+
+/** "Complete KYC" page: server-driven stepper on the left, the routed step on the right. */
 export function KycLayout() {
   const { pathname } = useLocation()
+  const onboarding = useOnboarding()
   const [data, setData] = useState<KycData>(INITIAL_KYC_DATA)
-  const stepPath = pathname.replace(/^\/kyc\/?/, "")
-  const index = Math.max(0, KYC_STEPS.findIndex((step) => step.path === stepPath))
+  const routePath = pathname.replace(/^\/kyc\/?/, "")
+  const index = Math.max(0, KYC_STEPS.findIndex((step) => step.path === routePath))
   const step = KYC_STEPS[index]
   // International IDs are reviewed from the uploaded document, so they skip the BVN code step.
   const previousStep =
@@ -99,6 +167,32 @@ export function KycLayout() {
     update: (patch) => setData((current) => ({ ...current, ...patch })),
   }
 
+  const serverStep = findStep(onboarding.data, step.key)
+  const isIndex = routePath === ""
+
+  let body
+  if (onboarding.isPending) {
+    body = (
+      <div role="status" aria-label="Loading your progress" className="flex flex-col gap-3 p-6">
+        <span className="h-5 w-48 animate-pulse rounded bg-[#e9ecef]" />
+        <span className="h-4 w-72 animate-pulse rounded bg-[#e9ecef]" />
+      </div>
+    )
+  } else if (onboarding.isError) {
+    body = (
+      <div role="alert" className="flex flex-col items-start gap-3 p-6 font-inter">
+        <p className="text-sm text-ink-700">We couldn&apos;t load your progress. Please try again.</p>
+        <Button type="button" variant="brand" onClick={() => void onboarding.refetch()}>
+          Try again
+        </Button>
+      </div>
+    )
+  } else if (!isIndex && serverStep && !isActionable(serverStep)) {
+    body = <StepStatusPanel step={serverStep} onboarding={onboarding.data} />
+  } else {
+    body = <Outlet context={context} />
+  }
+
   return (
     <>
       <PageHeader
@@ -107,13 +201,13 @@ export function KycLayout() {
       />
       <div className="w-[calc(100%-2rem)] max-w-[1400px] rounded-[32px] border border-[#e4e4e4] bg-[#fff] px-4 pt-4 pb-5 md:w-[calc(100%-40px)]">
         <div className="flex w-full flex-col gap-4 overflow-clip rounded-[20px] lg:flex-row">
-          <KycStepper currentStage={step.stage} />
+          {onboarding.data && <KycStepper currentStage={step.stage} onboarding={onboarding.data} />}
           <section className="flex min-w-0 flex-1 flex-col gap-4 overflow-clip rounded-[24px] border border-[#e4e4e4] bg-[#f9f9f9] p-2">
             <StepNav
               previous={previousStep ? `/kyc/${previousStep}` : undefined}
               next={nextStep ? `/kyc/${nextStep}` : "/setup"}
             />
-            <Outlet context={context} />
+            {body}
           </section>
         </div>
       </div>

@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react"
 import { Navigate, useParams } from "react-router"
 
+import { LockedAction } from "@/components/common/LockedAction"
 import { StatCard } from "@/components/common/StatCard"
 import { FilterTabs, TableFooter, TablePanel, TableSearch } from "@/components/common/TablePanel"
 import { ProgressBar } from "@/components/ui/progress-bar"
@@ -71,14 +72,16 @@ function WalletDetail({ wallet }: { wallet: Wallet }) {
               <img src="/images/destinations/edit.svg" alt="" width={16} height={16} className="block size-4" />
               Edit Wallet
             </button>
-            <button
-              type="button"
-              onClick={() => setMoving(true)}
-              className="flex h-[37px] items-center gap-2 rounded-[12px] bg-blue-500 px-[14px] text-sm leading-5 text-[#fff] transition-colors hover:bg-blue-600"
-            >
-              <img src="/images/destinations/move.svg" alt="" width={16} height={16} className="block size-4" />
-              Move
-            </button>
+            <LockedAction action="move_wallet_to_salary" display="compact">
+              <button
+                type="button"
+                onClick={() => setMoving(true)}
+                className="flex h-[37px] items-center gap-2 rounded-[12px] bg-blue-500 px-[14px] text-sm leading-5 text-[#fff] transition-colors hover:bg-blue-600"
+              >
+                <img src="/images/destinations/move.svg" alt="" width={16} height={16} className="block size-4" />
+                Move
+              </button>
+            </LockedAction>
           </>
         }
       />

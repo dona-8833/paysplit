@@ -86,8 +86,12 @@ export function CashFlowChart({ cashFlow }: CashFlowChartProps) {
             <span className="text-[32px] leading-[39px] font-semibold text-[#171918]">
               {cashFlow.total ? formatNaira(cashFlow.total) : "₦0.0"}
             </span>
-            <span className="text-xs leading-[15px] text-[#11b01e]">+{cashFlow.changePercent}%</span>
-            <span className="-ml-1 text-xs leading-[15px] text-[#555653]">from last month</span>
+            {cashFlow.total > 0 && (
+              <>
+                <span className="text-xs leading-[15px] text-[#11b01e]">+{cashFlow.changePercent}%</span>
+                <span className="-ml-1 text-xs leading-[15px] text-[#555653]">from last month</span>
+              </>
+            )}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-x-6 gap-y-3">

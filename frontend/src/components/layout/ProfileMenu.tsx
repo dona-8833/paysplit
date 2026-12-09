@@ -2,9 +2,9 @@ import { useState } from "react"
 import { Link, useNavigate } from "react-router"
 
 import { Button } from "@/components/ui/button"
-import { CopyButton } from "@/components/common/CopyButton"
 import { CornerDialog, CornerDialogClose, CornerDialogTitle } from "@/components/ui/corner-dialog"
-import { DEMO_USER } from "@/config/constants"
+import { useLogout } from "@/features/auth/hooks"
+import { SalaryAccountDetails } from "@/features/salary-account/SalaryAccountDetails"
 import { fullName, useProfile } from "@/lib/profile"
 
 function Divider() {
@@ -20,7 +20,7 @@ type ProfileMenuProps = {
 export function ProfileMenu({ open, onClose }: ProfileMenuProps) {
   const navigate = useNavigate()
   const [confirmingSignOut, setConfirmingSignOut] = useState(false)
-  const { account } = DEMO_USER
+  const logout = useLogout()
   const profile = useProfile()
   const name = fullName(profile)
 
@@ -43,8 +43,19 @@ export function ProfileMenu({ open, onClose }: ProfileMenuProps) {
           <Button variant="light-outline" size="xl" onClick={() => setConfirmingSignOut(false)}>
             Cancel
           </Button>
-          <Button variant="brand" size="xl" onClick={() => navigate("/")}>
-            Sign out
+          <Button
+            variant="brand"
+            size="xl"
+            disabled={logout.isPending}
+            onClick={() => {
+              // mutateAsync settles even if this menu unmounts as the guard reacts to sign-out.
+              void logout.mutateAsync().then(() => {
+                close()
+                navigate("/", { replace: true })
+              })
+            }}
+          >
+            {logout.isPending ? "Signing out…" : "Sign out"}
           </Button>
         </div>
       </CornerDialog>
@@ -73,19 +84,7 @@ export function ProfileMenu({ open, onClose }: ProfileMenuProps) {
         </CornerDialogClose>
       </div>
       <Divider />
-      <dl className="flex flex-col px-6 pt-5 pb-[25px]">
-        <div className="flex items-start justify-between gap-3">
-          <div className="flex flex-col gap-1">
-            <dt className="text-sm leading-5 text-[#8d8d8d]">Account Number:</dt>
-            <dd className="text-[28px] leading-9 font-medium tracking-[0.3px] text-[#000]">{account.number}</dd>
-          </div>
-          <CopyButton value={account.number} label="account number" />
-        </div>
-        <dt className="mt-3 text-sm leading-5 text-[#8d8d8d]">Account Name:</dt>
-        <dd className="mt-[3px] text-base leading-5 text-[#000]">{name}</dd>
-        <dt className="mt-[13px] text-sm leading-5 text-[#8d8d8d]">Bank Name:</dt>
-        <dd className="mt-[3px] text-base leading-5 text-[#000]">{account.bankName}</dd>
-      </dl>
+      <SalaryAccountDetails className="px-6 pt-5 pb-[25px]" />
       <Divider />
       <div className="grid grid-cols-2 gap-3 p-6">
         <Button variant="light-outline" size="xl" onClick={() => setConfirmingSignOut(true)}>

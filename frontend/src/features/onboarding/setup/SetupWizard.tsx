@@ -1,9 +1,11 @@
 import { useState, type FormEvent } from "react"
+import { useQueryClient } from "@tanstack/react-query"
 import { useNavigate } from "react-router"
 
 import { Button } from "@/components/ui/button"
 import { Modal, ModalActions, TextureHeader } from "@/components/ui/modal"
-import { completeOnboardingStep } from "@/lib/onboarding-progress"
+import { invalidateOnboarding, useOnboarding } from "../hooks"
+import { findStep } from "../steps"
 import { INITIAL_SETUP_DATA, SETUP_STEPS, validateStep } from "./setup"
 import { SetupStepper } from "./SetupStepper"
 import { useSetupForm } from "./useSetupForm"
@@ -14,7 +16,12 @@ const STEP_FIELDS = [IncomeFields, WalletFields, RecipientFields, RuleFields]
 /** "Configure your Salary Partitions": income, first wallet, first recipient and first split rule. */
 export function SetupWizard() {
   const navigate = useNavigate()
-  const [step, setStep] = useState(0)
+  const queryClient = useQueryClient()
+  const onboarding = useOnboarding()
+  // The income step sets the salary date; once the server has it, start from the next step.
+  const incomeDone = findStep(onboarding.data, "salary_date")?.status === "complete"
+  const [chosenStep, setStep] = useState<number | null>(null)
+  const step = chosenStep ?? (incomeDone ? 1 : 0)
   const { data, errors, setErrors, update } = useSetupForm(INITIAL_SETUP_DATA)
   const Fields = STEP_FIELDS[step]
   const isLast = step === SETUP_STEPS.length - 1
@@ -30,7 +37,7 @@ export function SetupWizard() {
     setErrors(stepErrors)
     if (Object.keys(stepErrors).length > 0) return
     if (isLast) {
-      completeOnboardingStep("setup")
+      void invalidateOnboarding(queryClient)
       navigate("/dashboard")
     } else goTo(step + 1)
   }
@@ -49,12 +56,12 @@ export function SetupWizard() {
           <Fields data={data} update={update} errors={errors} />
         </div>
         <ModalActions divider="medium" inset={false} className="flex-col sm:flex-row">
-          {step === 0 && (
+          {step === 0 && !incomeDone && (
             <Button type="button" variant="light-outline" size="xl" className="sm:flex-1" onClick={() => goTo(1)}>
               Skip
             </Button>
           )}
-          {step > 0 && !isLast && (
+          {step > (incomeDone ? 1 : 0) && !isLast && (
             <Button
               type="button"
               variant="light-outline"
