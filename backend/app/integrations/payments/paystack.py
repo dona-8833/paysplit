@@ -1,0 +1,1 @@
+"""Paystack payment adapter placeholder."""

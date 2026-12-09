@@ -1,0 +1,17 @@
+<svg width="16" height="16" viewBox="577 180 16 16" fill="none" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g clip-path="url(#clip0_6170_43282)">
+<g clip-path="url(#clip49_6170_43282)">
+<path d="M585.012 182.698C583.081 182.698 581.512 184.267 581.512 186.198V187.883C581.512 188.239 581.36 188.782 581.179 189.085L580.508 190.199C580.094 190.888 580.38 191.652 581.138 191.908C583.652 192.748 586.365 192.748 588.879 191.908C589.585 191.675 589.894 190.841 589.509 190.199L588.838 189.085C588.663 188.782 588.512 188.239 588.512 187.883V186.198C588.512 184.273 586.937 182.698 585.012 182.698Z" stroke-width="1.5" stroke-miterlimit="10" stroke-linecap="round" stroke="white"></path>
+<path d="M586.091 182.867C585.91 182.814 585.723 182.773 585.531 182.75C584.971 182.68 584.434 182.721 583.933 182.867C584.102 182.435 584.522 182.132 585.012 182.132C585.502 182.132 585.922 182.435 586.091 182.867Z" stroke-width="1.5" stroke-miterlimit="10" stroke-linecap="round" stroke-linejoin="round" stroke="white"></path>
+<path d="M586.762 192.118C586.762 193.081 585.974 193.868 585.012 193.868C584.533 193.868 584.09 193.67 583.775 193.355C583.46 193.04 583.262 192.597 583.262 192.118" stroke-width="1.5" stroke-miterlimit="10" stroke="white"></path>
+</g>
+</g>
+<defs>
+<clipPath id="clip0_6170_43282">
+<rect width="1440" height="1379" fill="white"></rect>
+</clipPath>
+<clipPath id="clip49_6170_43282">
+<rect width="1440" height="341" fill="white" transform="translate(0 63)"></rect>
+</clipPath>
+</defs>
+</svg>

@@ -1,0 +1,1 @@
+"""Notification preference persistence models."""

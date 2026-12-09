@@ -1,0 +1,36 @@
+import { cn } from "cn"
+
+import { CopyButton } from "./CopyButton"
+
+type AccountDetailsCardProps = {
+  accountNumber: string
+  /** Label / value pairs under the number, e.g. Account Name and Bank Name. */
+  details: { label: string; value: string }[]
+  className?: string
+}
+
+/** Large account number with a copy button, then the account's details (Figma "Account Details" card). */
+export function AccountDetailsCard({ accountNumber, details, className }: AccountDetailsCardProps) {
+  return (
+    <dl
+      className={cn(
+        "flex flex-col gap-[13px] rounded-[20px] border border-[#e4e4e4] bg-[#fff] px-[15px] pt-[14px] pb-[15px] font-dm-sans",
+        className,
+      )}
+    >
+      <div className="flex items-start justify-between gap-3">
+        <div className="flex min-w-0 flex-col gap-1">
+          <dt className="text-sm leading-5 font-light text-[#8d8d8d]">Account Number:</dt>
+          <dd className="text-[40px] leading-[48px] font-medium tracking-[0.3px] break-all text-[#000]">{accountNumber}</dd>
+        </div>
+        <CopyButton value={accountNumber} label="account number" icon="/images/destinations/copy.svg" />
+      </div>
+      {details.map(({ label, value }) => (
+        <div key={label} className="flex flex-col gap-[3px]">
+          <dt className="text-sm leading-5 font-light text-[#8d8d8d]">{label}</dt>
+          <dd className="text-base leading-[22px] text-[#000]">{value}</dd>
+        </div>
+      ))}
+    </dl>
+  )
+}

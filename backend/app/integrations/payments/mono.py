@@ -1,0 +1,1 @@
+"""Mono payment adapter placeholder."""

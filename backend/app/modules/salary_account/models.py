@@ -1,0 +1,1 @@
+"""Salary account persistence models."""

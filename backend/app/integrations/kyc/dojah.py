@@ -1,0 +1,1 @@
+"""Dojah KYC adapter placeholder."""

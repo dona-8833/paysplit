@@ -1,0 +1,73 @@
+import { useRef, type ClipboardEvent, type KeyboardEvent } from "react"
+import { cn } from "cn"
+
+type OtpInputProps = {
+  value: string[]
+  onChange: (value: string[]) => void
+  label?: string
+}
+
+/** Segmented one-digit-per-box verification code field. */
+export function OtpInput({ value, onChange, label = "Verification code" }: OtpInputProps) {
+  const refs = useRef<Array<HTMLInputElement | null>>([])
+
+  function setDigit(index: number, digit: string) {
+    const next = [...value]
+    next[index] = digit
+    onChange(next)
+  }
+
+  function focus(index: number) {
+    refs.current[Math.max(0, Math.min(value.length - 1, index))]?.focus()
+  }
+
+  function handleKeyDown(index: number, event: KeyboardEvent<HTMLInputElement>) {
+    if (event.key === "Backspace" && !value[index]) {
+      event.preventDefault()
+      setDigit(index - 1, "")
+      focus(index - 1)
+    } else if (event.key === "ArrowLeft") {
+      focus(index - 1)
+    } else if (event.key === "ArrowRight") {
+      focus(index + 1)
+    }
+  }
+
+  function handlePaste(event: ClipboardEvent<HTMLInputElement>) {
+    const digits = event.clipboardData.getData("text").replace(/\D/g, "").slice(0, value.length)
+    if (!digits) return
+    event.preventDefault()
+    onChange(value.map((current, index) => digits[index] ?? current))
+    focus(digits.length)
+  }
+
+  return (
+    <div role="group" aria-label={label} className="flex w-full items-start gap-[10px] px-0 sm:px-[42px]">
+      {value.map((digit, index) => (
+        <input
+          key={index}
+          ref={(element) => {
+            refs.current[index] = element
+          }}
+          value={digit}
+          inputMode="numeric"
+          autoComplete={index === 0 ? "one-time-code" : "off"}
+          maxLength={1}
+          aria-label={`Digit ${index + 1}`}
+          onChange={(event) => {
+            const nextDigit = event.target.value.replace(/\D/g, "").slice(-1)
+            setDigit(index, nextDigit)
+            if (nextDigit) focus(index + 1)
+          }}
+          onKeyDown={(event) => handleKeyDown(index, event)}
+          onPaste={handlePaste}
+          onFocus={(event) => event.target.select()}
+          className={cn(
+            "h-[60px] w-full min-w-0 flex-1 rounded-[10px] border border-[#dde3e8] bg-[#fff] p-3 text-center font-dm-sans text-2xl leading-6 font-medium text-[#102d40] outline-none transition-colors",
+            "focus:border-blue-500",
+          )}
+        />
+      ))}
+    </div>
+  )
+}

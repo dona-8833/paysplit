@@ -1,0 +1,1 @@
+"""Didit KYC adapter placeholder."""

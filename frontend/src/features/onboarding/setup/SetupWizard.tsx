@@ -1,0 +1,75 @@
+import { useState, type FormEvent } from "react"
+import { useNavigate } from "react-router"
+
+import { Button } from "@/components/ui/button"
+import { Modal, ModalActions, TextureHeader } from "@/components/ui/modal"
+import { completeOnboardingStep } from "@/lib/onboarding-progress"
+import { INITIAL_SETUP_DATA, SETUP_STEPS, validateStep } from "./setup"
+import { SetupStepper } from "./SetupStepper"
+import { useSetupForm } from "./useSetupForm"
+import { IncomeFields, RecipientFields, RuleFields, WalletFields } from "./SetupSteps"
+
+const STEP_FIELDS = [IncomeFields, WalletFields, RecipientFields, RuleFields]
+
+/** "Configure your Salary Partitions": income, first wallet, first recipient and first split rule. */
+export function SetupWizard() {
+  const navigate = useNavigate()
+  const [step, setStep] = useState(0)
+  const { data, errors, setErrors, update } = useSetupForm(INITIAL_SETUP_DATA)
+  const Fields = STEP_FIELDS[step]
+  const isLast = step === SETUP_STEPS.length - 1
+
+  function goTo(next: number) {
+    setErrors({})
+    setStep(next)
+  }
+
+  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const stepErrors = validateStep(step, data)
+    setErrors(stepErrors)
+    if (Object.keys(stepErrors).length > 0) return
+    if (isLast) {
+      completeOnboardingStep("setup")
+      navigate("/dashboard")
+    } else goTo(step + 1)
+  }
+
+  const submitLabel = isLast ? "Complete Setup & Launch Dashboard" : step === 2 ? "Create Split Rule" : "Next"
+
+  return (
+    <Modal width={678} onClose={() => navigate("/dashboard")}>
+      <TextureHeader
+        title="Configure your Salary Partitions"
+        description={`Complete ${SETUP_STEPS.length} steps to activate automated payroll distribution.`}
+      />
+      <form noValidate onSubmit={handleSubmit} className="flex w-full flex-col">
+        <div className="flex w-full flex-col gap-5 px-6 pb-6">
+          <SetupStepper current={step} />
+          <Fields data={data} update={update} errors={errors} />
+        </div>
+        <ModalActions divider="medium" inset={false} className="flex-col sm:flex-row">
+          {step === 0 && (
+            <Button type="button" variant="light-outline" size="xl" className="sm:flex-1" onClick={() => goTo(1)}>
+              Skip
+            </Button>
+          )}
+          {step > 0 && !isLast && (
+            <Button
+              type="button"
+              variant="light-outline"
+              size="xl"
+              className="sm:flex-1"
+              onClick={() => goTo(step - 1)}
+            >
+              Go Back
+            </Button>
+          )}
+          <Button type="submit" variant="brand" size="xl" className="sm:flex-1">
+            {submitLabel}
+          </Button>
+        </ModalActions>
+      </form>
+    </Modal>
+  )
+}

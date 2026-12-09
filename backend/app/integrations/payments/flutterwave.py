@@ -1,0 +1,1 @@
+"""Flutterwave payment adapter placeholder."""
