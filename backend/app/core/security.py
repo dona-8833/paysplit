@@ -1,14 +1,13 @@
 """Password, token-code, and JWT helpers used by authentication."""
 
-import base64
 import hashlib
 import hmac
-import json
 import secrets
 import time
 from datetime import UTC, datetime
 from uuid import UUID
 
+import jwt
 from argon2 import PasswordHasher
 from argon2.exceptions import VerificationError
 
@@ -37,52 +36,47 @@ def hash_code(user_id: UUID, purpose: str, code: str) -> str:
     return hmac.new(get_settings().token_hmac_secret.encode(), message, hashlib.sha256).hexdigest()
 
 
+# Access tokens are short-lived HS256 JWTs. The refresh token is not a JWT: it's an opaque random
+# string stored only as a hash, so it can be revoked.
+JWT_ALGORITHM = "HS256"
+JWT_AUDIENCE = "paysplit-user"
+JWT_ISSUER = "paysplit-api"
+# Tolerates small clock differences between servers when checking exp/iat.
+JWT_LEEWAY_SECONDS = 10
+_REQUIRED_CLAIMS = ["sub", "aud", "iss", "iat", "exp", "tv"]
+
+
 def create_access_token(user_id: UUID, token_version: int) -> tuple[str, int]:
+    """A signed access token for the user, and its lifetime in seconds."""
     settings = get_settings()
+    ttl = settings.access_token_ttl_minutes * 60
     now = int(time.time())
-    expires = now + settings.access_token_ttl_minutes * 60
-    header = {"alg": "HS256", "typ": "JWT"}
     payload = {
         "sub": str(user_id),
-        "aud": "paysplit-user",
+        "aud": JWT_AUDIENCE,
+        "iss": JWT_ISSUER,
         "iat": now,
-        "exp": expires,
+        "exp": now + ttl,
+        # The user's token_version: bumping it on the user revokes every access token at once.
         "tv": token_version,
     }
-
-    def enc(value: object) -> str:
-        return (
-            base64.urlsafe_b64encode(json.dumps(value, separators=(",", ":")).encode())
-            .rstrip(b"=")
-            .decode()
-        )
-
-    body = f"{enc(header)}.{enc(payload)}"
-    signature = hmac.new(settings.jwt_secret.encode(), body.encode(), hashlib.sha256).digest()
-    return (
-        f"{body}.{base64.urlsafe_b64encode(signature).rstrip(b'=').decode()}",
-        settings.access_token_ttl_minutes * 60,
-    )
+    return jwt.encode(payload, settings.jwt_secret, algorithm=JWT_ALGORITHM), ttl
 
 
 def decode_access_token(token: str) -> dict[str, object] | None:
+    """The token's claims if its signature, audience, issuer and expiry check out, else None."""
     try:
-        header, payload, signature = token.split(".")
-        body = f"{header}.{payload}"
-        expected = (
-            base64.urlsafe_b64encode(
-                hmac.new(get_settings().jwt_secret.encode(), body.encode(), hashlib.sha256).digest()
-            )
-            .rstrip(b"=")
-            .decode()
+        return jwt.decode(
+            token,
+            get_settings().jwt_secret,
+            # Pinned: the token header never picks the algorithm (no "none", no RS/HS mixups).
+            algorithms=[JWT_ALGORITHM],
+            audience=JWT_AUDIENCE,
+            issuer=JWT_ISSUER,
+            leeway=JWT_LEEWAY_SECONDS,
+            options={"require": _REQUIRED_CLAIMS},
         )
-        if not hmac.compare_digest(signature, expected):
-            return None
-        decoded = json.loads(base64.urlsafe_b64decode(payload + "=" * (-len(payload) % 4)))
-        if decoded.get("aud") != "paysplit-user" or int(decoded["exp"]) < int(time.time()):
-            return None
-        return decoded
-    except (ValueError, KeyError, TypeError, json.JSONDecodeError, ValueError):
+    except jwt.InvalidTokenError:
         return None
 
 

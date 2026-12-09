@@ -1,9 +1,16 @@
 from pathlib import Path
 
-from pydantic import Field, ValidationError
+from pydantic import Field, ValidationError, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 BACKEND_DIR = Path(__file__).resolve().parents[2]
+
+# Environments allowed to run on the built-in development secrets.
+DEVELOPMENT_ENVIRONMENTS = {"development", "test", "local"}
+DEFAULT_JWT_SECRET = "development-jwt-secret-change-me"
+DEFAULT_TOKEN_HMAC_SECRET = "development-token-hmac-secret-change-me"
+# 32 bytes matches the HS256 key size; shorter keys are easier to brute-force from a token.
+MIN_SECRET_LENGTH = 32
 
 
 class Settings(BaseSettings):
@@ -13,11 +20,9 @@ class Settings(BaseSettings):
     # Browser origins allowed to call the API with credentials. Comma-separated for several,
     # e.g. "http://localhost:5173,https://app.paysplit.example".
     frontend_origin: str = "http://localhost:5173,http://127.0.0.1:5173"
-    jwt_secret: str = Field(
-        default="development-jwt-secret-change-me", min_length=1, validation_alias="JWT_SECRET"
-    )
+    jwt_secret: str = Field(default=DEFAULT_JWT_SECRET, min_length=1, validation_alias="JWT_SECRET")
     token_hmac_secret: str = Field(
-        default="development-token-hmac-secret-change-me",
+        default=DEFAULT_TOKEN_HMAC_SECRET,
         min_length=1,
         validation_alias="TOKEN_HMAC_SECRET",
     )
@@ -29,6 +34,25 @@ class Settings(BaseSettings):
     brevo_api_key: str = ""
     # Must be a sender (or domain) verified in your Brevo account.
     email_from: str = "PaySplit <noreply@example.com>"
+
+    @model_validator(mode="after")
+    def require_real_secrets(self) -> "Settings":
+        """Outside development, refuse to start on default or short signing secrets."""
+        if self.environment.lower() in DEVELOPMENT_ENVIRONMENTS:
+            return self
+        problems = [
+            f"{name} must be set to a random value of at least {MIN_SECRET_LENGTH} characters"
+            for name, value, default in (
+                ("JWT_SECRET", self.jwt_secret, DEFAULT_JWT_SECRET),
+                ("TOKEN_HMAC_SECRET", self.token_hmac_secret, DEFAULT_TOKEN_HMAC_SECRET),
+            )
+            if value == default or len(value) < MIN_SECRET_LENGTH
+        ]
+        if problems:
+            raise ValueError(
+                f"Unsafe secrets for ENVIRONMENT={self.environment}: " + "; ".join(problems)
+            )
+        return self
 
     @property
     def cors_origins(self) -> list[str]:
