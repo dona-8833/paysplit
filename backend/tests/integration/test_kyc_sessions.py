@@ -38,7 +38,7 @@ def user(db_session: Session) -> User:
     return row
 
 
-def start(db_session: Session, user: User, method: str = "bvn") -> KycVerification:
+def start(db_session: Session, user: User, method: str = "document") -> KycVerification:
     row = asyncio.run(service.create(db_session, user, method))
     db_session.commit()
     return row
@@ -105,17 +105,25 @@ def test_a_session_in_review_blocks_a_new_one(db_session: Session, user: User) -
     assert error.value.code == "VERIFICATION_IN_PROGRESS"
 
 
-def test_switching_method_mid_flow_is_refused_but_allowed_before_starting(
+def test_a_verification_started_with_a_retired_method_is_continued(
     db_session: Session, user: User
 ) -> None:
-    first = start(db_session, user, "bvn")
-    switched = start(db_session, user, "nin")  # never started: replaced
-    assert switched.id != first.id and switched.method == "nin"
+    # Nigeria used to offer "bvn"/"nin"; an open one carries on under "document", never blocked.
+    first = start(db_session, user)
+    first.method = "bvn"
+    db_session.commit()
+    provider_says(first, "In Progress")
 
-    provider_says(switched, "In Progress")
+    again = start(db_session, user, "document")
+
+    assert again.id == first.id and again.method == "document"
+    assert statuses(db_session, user) == ["in_progress"]
+
+
+def test_unsupported_methods_are_refused(db_session: Session, user: User) -> None:
     with pytest.raises(AppError) as error:
         start(db_session, user, "bvn")
-    assert error.value.code == "VERIFICATION_IN_PROGRESS"
+    assert error.value.code == "VALIDATION_ERROR"
 
 
 def test_a_changed_workflow_gets_a_fresh_session(db_session: Session, user: User) -> None:
@@ -166,13 +174,16 @@ def test_provider_returning_the_same_stale_session_reuses_its_row(
     assert statuses(db_session, user) == ["in_progress"]
 
 
-def test_switching_method_when_the_provider_keeps_the_session_updates_it(
+def test_a_legacy_session_returned_by_the_provider_takes_the_current_method(
     db_session: Session, user: User, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    first = start(db_session, user, "bvn")
+    first = start(db_session, user)
+    first.method = "nin"
+    first.created_at = datetime.now(UTC) - timedelta(minutes=31)
+    db_session.commit()
     provider_reuses_sessions(monkeypatch, first)
 
-    again = start(db_session, user, "nin")
+    again = start(db_session, user)
 
-    assert again.id == first.id and again.method == "nin"
+    assert again.id == first.id and again.method == "document"
     assert statuses(db_session, user) == ["in_progress"]

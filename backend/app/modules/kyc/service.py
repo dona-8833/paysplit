@@ -195,11 +195,19 @@ def _started(row: KycVerification) -> bool:
     return row.provider_status not in UNSTARTED_PROVIDER_STATUSES
 
 
-def _reusable(row: KycVerification, method: str, workflow: str) -> bool:
+def _same_method(row: KycVerification, method: str, offered: set[str]) -> bool:
+    """Same method, or one the country no longer offers (e.g. "bvn" before Nigeria moved to ID
+    documents): such a verification is continued under the current method, never blocked."""
+    return row.method == method or row.method not in offered
+
+
+def _reusable(row: KycVerification, method: str, workflow: str, offered: set[str]) -> bool:
     """Whether the open session's link is still the right one to send the user back to."""
     if row.overall_status not in ("in_progress", "action_required"):
         return False
-    if row.method != method or row.workflow_id != workflow or not row.provider_session_url:
+    if not _same_method(row, method, offered):
+        return False
+    if row.workflow_id != workflow or not row.provider_session_url:
         return False
     if (row.next_action_code or "CONTINUE_VERIFICATION") not in REUSE_ACTIONS:
         return False
@@ -287,6 +295,8 @@ async def create(session: Session, user: User, method: str) -> KycVerification:
     superseded by a fresh session, so nobody is stuck with a dead link.
     """
     workflow = workflow_for(user.country_code or "", method)
+    jurisdiction = enabled_jurisdiction(user.country_code or "")
+    offered = {item.key for item in jurisdiction.methods} if jurisdiction else set()
     open_row = session.scalar(
         select(KycVerification).where(
             KycVerification.user_id == user.id,
@@ -303,9 +313,11 @@ async def create(session: Session, user: User, method: str) -> KycVerification:
                 409,
                 details={"next_action": "WAIT_FOR_REVIEW"},
             )
-        if _reusable(open_row, method, workflow):
+        if _reusable(open_row, method, workflow, offered):
+            open_row.method = method
+            session.flush()
             return open_row
-        if open_row.method != method and _started(open_row):
+        if not _same_method(open_row, method, offered) and _started(open_row):
             raise AppError(
                 "VERIFICATION_IN_PROGRESS",
                 "Another verification is already in progress.",

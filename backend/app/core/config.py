@@ -44,6 +44,9 @@ class Settings(BaseSettings):
     didit_api_key: str = ""
     didit_webhook_secret: str = ""
     didit_webhook_secret_previous: str = ""
+    #: Nigeria's Didit workflow (ID document scan, liveness, face match).
+    didit_workflow_id_ng: str = ""
+    #: Older per-method settings, still read as a fallback for didit_workflow_id_ng.
     didit_workflow_id_ng_bvn: str = ""
     didit_workflow_id_ng_nin: str = ""
     kyc_return_url: str = "http://localhost:5173/onboarding/kyc/return"

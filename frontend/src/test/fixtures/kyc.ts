@@ -10,6 +10,18 @@ export const NIGERIA_CONFIG: KycConfig = {
   ],
 }
 
+/** What the backend offers today: one Didit document-scan workflow. */
+export const DOCUMENT_CONFIG: KycConfig = {
+  liveness_required: true,
+  methods: [
+    {
+      key: "document",
+      label: "Government ID",
+      description: "Scan your national ID card, international passport or driver's licence.",
+    },
+  ],
+}
+
 export function makeProfile(overrides: Partial<ProfileOut> = {}): ProfileOut {
   return {
     first_name: "Ada",

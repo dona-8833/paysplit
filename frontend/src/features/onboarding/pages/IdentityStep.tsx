@@ -1,4 +1,5 @@
 import { useState } from "react"
+import { IdCard } from "lucide-react"
 import { Link, useNavigate } from "react-router"
 
 import { Button } from "@/components/ui/button"
@@ -6,21 +7,17 @@ import { ChoiceCards, type ChoiceOption } from "@/components/ui/choice-cards"
 import { StepCard } from "../components/KycFields"
 import { KycStatusView } from "../components/KycStatusCard"
 import { useKycConfig, useKycStatus } from "../hooks"
+import { methodCopy } from "../kyc-methods"
 import { hasOpenSession, livenessPath } from "../kyc-status"
 import type { KycMethod } from "../kyc-types"
 
-/** Our one-line copy for the methods we know; other methods use the server's description. */
-const METHOD_COPY: Record<string, { short: string; detail: string }> = {
-  bvn: { short: "BVN", detail: "You'll enter your 11-digit BVN in the next step" },
-  nin: { short: "NIN", detail: "You'll enter your 11-digit NIN in the next step" },
-}
-
 function methodOption(method: KycMethod): ChoiceOption<string> {
-  const copy = METHOD_COPY[method.key]
+  const copy = methodCopy(method.key, method.label, method.description)
+  const short = copy.isDocument ? null : copy.name
   return {
     value: method.key,
-    title: copy ? `${method.label} (${copy.short})` : method.label,
-    detail: copy?.detail ?? method.description,
+    title: short ? `${method.label} (${short})` : method.label,
+    detail: copy.detail || method.description,
   }
 }
 
@@ -68,6 +65,7 @@ export function IdentityStep() {
   }
 
   const methods = config.data.methods
+  const only = methods.length === 1 ? methods[0] : null
   if (methods.length === 0) {
     return (
       <div role="status" className="flex flex-col items-start gap-3 rounded-[20px] bg-[#fff] p-6 font-inter">
@@ -83,6 +81,10 @@ export function IdentityStep() {
   }
 
   function handleSubmit() {
+    if (only) {
+      navigate(livenessPath(only.key))
+      return
+    }
     if (!methods.some((option) => option.key === method)) {
       setError("Choose the ID you want to verify with")
       return
@@ -96,10 +98,23 @@ export function IdentityStep() {
       {current.overall_status !== "not_started" && <KycStatusView status={current} hideAction compact />}
       <StepCard
         title="Identity Verification"
-        description="Choose the ID you'll verify with. You'll enter the number securely with our verification partner, Didit, in the next step."
+        description={
+          only
+            ? "Have your government ID with you. Our verification partner, Didit, will scan it in the next step."
+            : "Choose the ID you'll verify with. You'll enter the number securely with our verification partner, Didit, in the next step."
+        }
         submitLabel="Continue"
         onSubmit={handleSubmit}
       >
+        {only ? (
+          <div className="flex items-start gap-3 rounded-[14px] border border-[#eaeaea] p-4 font-dm-sans text-sm">
+            <IdCard aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-blue-500" />
+            <div className="flex flex-col">
+              <span className="leading-[1.55] font-medium text-[#131316]">{only.label}</span>
+              <span className="leading-[1.4] text-[#888]">{methodCopy(only.key, only.label, only.description).detail}</span>
+            </div>
+          </div>
+        ) : (
         <div className="flex w-full flex-col gap-1.5" aria-describedby={error ? errorId : undefined}>
           <ChoiceCards
             name="kyc-method"
@@ -118,6 +133,7 @@ export function IdentityStep() {
             </p>
           )}
         </div>
+        )}
       </StepCard>
     </div>
   )

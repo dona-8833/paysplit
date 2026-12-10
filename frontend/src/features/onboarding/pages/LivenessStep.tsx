@@ -1,5 +1,5 @@
 import { useRef, useState, type ReactNode } from "react"
-import { CameraOff, Glasses, ScanFace, ShieldCheck, Sun, Timer } from "lucide-react"
+import { CameraOff, Glasses, IdCard, ScanFace, ShieldCheck, Sun, Timer } from "lucide-react"
 import { Navigate, useNavigate, useSearchParams } from "react-router"
 
 import { useCameraCheck, type CameraAccess } from "@/hooks/useCamera"
@@ -9,9 +9,8 @@ import { StepCard } from "../components/KycFields"
 import { KycStatusView } from "../components/KycStatusCard"
 import { KYC_RETURN_PATH } from "../didit"
 import { newIdempotencyKey, useKycConfig, useKycStatus, useStartKycSession } from "../hooks"
+import { methodCopy } from "../kyc-methods"
 import { hasOpenSession } from "../kyc-status"
-
-const METHOD_NAMES: Record<string, string> = { bvn: "BVN", nin: "NIN" }
 
 /** What to do about each camera problem, in our own words, before Didit opens. */
 const CAMERA_HELP: Record<Exclude<CameraAccess, "granted">, { title: string; body: string }> = {
@@ -67,7 +66,9 @@ export function LivenessStep() {
   const attemptKey = useRef<string | null>(null)
 
   const method = params.get("method") ?? (hasOpenSession(status.data) ? status.data?.method : null) ?? null
-  const methodName = method ? (METHOD_NAMES[method] ?? config.data?.methods.find((m) => m.key === method)?.label ?? "ID number") : ""
+  const offered = config.data?.methods.find((m) => m.key === method)
+  const copy = methodCopy(method ?? "", offered?.label, offered?.description)
+  const methodName = copy.isDocument ? "ID document" : copy.name
 
   if (!method) return <Navigate to="/kyc/identity" replace />
 
@@ -102,7 +103,11 @@ export function LivenessStep() {
       {resuming && status.data && <KycStatusView status={status.data} hideAction compact />}
       <StepCard
         title="Verify with Didit"
-        description={`Our verification partner, Didit, will check your ${methodName} and take a short selfie video. It takes about 2 minutes.`}
+        description={
+          copy.isDocument
+            ? "Our verification partner, Didit, will scan your ID document and take a short selfie video. It takes about 2 minutes."
+            : `Our verification partner, Didit, will check your ${methodName} and take a short selfie video. It takes about 2 minutes.`
+        }
         submitLabel={busy ? "Opening verification…" : resuming ? "Continue verification" : "Start verification"}
         submitDisabled={busy}
         onSubmit={() => void handleStart()}
@@ -134,10 +139,17 @@ export function LivenessStep() {
         }
       >
         <ol aria-label="What to expect" className="flex flex-col gap-4">
-          <Instruction icon={<ShieldCheck className="size-4" />}>
-            First, enter your {methodName} in Didit&apos;s secure form. PaySplit doesn&apos;t store the number: we keep
-            only the last 4 digits to show you.
-          </Instruction>
+          {copy.isDocument ? (
+            <Instruction icon={<IdCard className="size-4" />}>
+              First, take photos of your ID document: a national ID card, international passport or driver&apos;s licence.
+              PaySplit doesn&apos;t store your document: we keep only the last 4 characters of the ID number to show you.
+            </Instruction>
+          ) : (
+            <Instruction icon={<ShieldCheck className="size-4" />}>
+              First, enter your {methodName} in Didit&apos;s secure form. PaySplit doesn&apos;t store the number: we keep
+              only the last 4 digits to show you.
+            </Instruction>
+          )}
           <Instruction icon={<ScanFace className="size-4" />}>
             Then record a short selfie video. Keep your face centred in the frame.
           </Instruction>

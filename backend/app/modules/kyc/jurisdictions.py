@@ -33,16 +33,12 @@ def jurisdictions() -> tuple[Jurisdiction, ...]:
             "NG",
             (
                 VerificationMethod(
-                    "bvn",
-                    "Bank Verification Number",
-                    "Verify your identity with BVN.",
-                    settings.didit_workflow_id_ng_bvn,
-                ),
-                VerificationMethod(
-                    "nin",
-                    "National Identification Number",
-                    "Verify your identity with NIN.",
-                    settings.didit_workflow_id_ng_nin,
+                    "document",
+                    "Government ID",
+                    "Scan your national ID card, international passport or driver's licence.",
+                    settings.didit_workflow_id_ng
+                    or settings.didit_workflow_id_ng_bvn
+                    or settings.didit_workflow_id_ng_nin,
                 ),
             ),
             settings.kyc_provider,

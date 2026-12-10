@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { clearAccessToken, setAccessToken } from "@/lib/api-client"
-import { COUNTRIES, NIGERIA_CONFIG, makeKycStatus, makeProfile } from "@/test/fixtures/kyc"
+import { COUNTRIES, DOCUMENT_CONFIG, NIGERIA_CONFIG, makeKycStatus, makeProfile } from "@/test/fixtures/kyc"
 import { makeOnboarding } from "@/test/fixtures/onboarding"
 import { apiErrorBody, jsonResponse, mockFetch, renderRoutes } from "@/test/render"
 
@@ -141,6 +141,18 @@ describe("identity method (FR-04)", () => {
     expect(router.state.location.search).toBe("?method=bvn")
   })
 
+  it("skips the choice when only the ID document is offered", async () => {
+    serve({ ...baseRoutes, "GET /kyc/config": ok(DOCUMENT_CONFIG) })
+    const { router } = renderAt("/kyc/identity", <IdentityStep />)
+    expect(await screen.findByText("Government ID")).toBeInTheDocument()
+    expect(screen.getByText("National ID card, international passport or driver's licence")).toBeInTheDocument()
+    expect(screen.queryByRole("radio")).not.toBeInTheDocument()
+
+    await userEvent.setup().click(screen.getByRole("button", { name: "Continue" }))
+    await waitFor(() => expect(router.state.location.pathname).toBe("/kyc/liveness"))
+    expect(router.state.location.search).toBe("?method=document")
+  })
+
   it("continues an open verification instead of starting over", async () => {
     serve({
       ...baseRoutes,
@@ -172,6 +184,15 @@ function stubCamera(getUserMedia: () => Promise<MediaStream>) {
 const fakeStream = () => ({ getTracks: () => [{ stop: vi.fn() }] }) as unknown as MediaStream
 
 describe("verify with Didit (FR-04)", () => {
+  it("explains the document scan when verifying with an ID document", async () => {
+    serve({ ...baseRoutes, "GET /kyc/config": ok(DOCUMENT_CONFIG) })
+    renderAt("/kyc/liveness?method=document", <LivenessStep />)
+    expect(await screen.findByText(/will scan your ID document and take a short selfie video/)).toBeInTheDocument()
+    expect(screen.getByText(/take photos of your ID document/)).toBeInTheDocument()
+    expect(screen.getByText(/processes your ID document, photos and a video of your face/)).toBeInTheDocument()
+    expect(screen.queryByText(/BVN|NIN/)).not.toBeInTheDocument()
+  })
+
   it("explains camera problems before opening Didit", async () => {
     stubCamera(() => Promise.reject(new DOMException("no", "NotFoundError")))
     const fetchMock = serve(baseRoutes)

@@ -6,6 +6,7 @@ import { StatusBadge } from "@/components/common/StatusBadge"
 import { Button } from "@/components/ui/button"
 
 import { useKycStatus } from "../hooks"
+import { methodCopy } from "../kyc-methods"
 import { KYC_STATUS_BADGES, kycStatusAction, kycStatusMessage } from "../kyc-status"
 import type { KycStatusOut } from "../kyc-types"
 import type { KycStatus } from "../types"
@@ -23,8 +24,6 @@ export function KycStatusBadge({ status, className }: { status: KycStatus; class
   )
 }
 
-const METHOD_NAMES: Record<string, string> = { bvn: "BVN", nin: "NIN" }
-
 type KycStatusViewProps = {
   status: KycStatusOut
   /** Hide the action button, e.g. on the screen that action would open. */
@@ -36,7 +35,7 @@ type KycStatusViewProps = {
 /** The verification status, the server's next step and, when there is one, a button for it. */
 export function KycStatusView({ status, hideAction, compact, className }: KycStatusViewProps) {
   const action = hideAction ? null : kycStatusAction(status)
-  const methodName = status.method ? (METHOD_NAMES[status.method] ?? status.method.toUpperCase()) : "ID number"
+  const methodName = methodCopy(status.method).idLabel
   return (
     <div
       className={cn(
