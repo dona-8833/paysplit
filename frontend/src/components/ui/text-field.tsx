@@ -44,6 +44,7 @@ export function TextField({
         {label}
       </label>
       <div
+        data-slot="text-field-control"
         className={cn(
           "flex h-[60px] w-full items-center gap-2 overflow-clip rounded-[12px] border border-ink-300 bg-[#fff] px-[14px] py-[10px] shadow-ui-xs transition-colors",
           "focus-within:border-blue-500 focus-within:ring-3 focus-within:ring-blue-500/20",

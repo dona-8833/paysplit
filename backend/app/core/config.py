@@ -1,4 +1,5 @@
 from pathlib import Path
+from typing import Literal
 
 from pydantic import Field, ValidationError, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -30,10 +31,21 @@ class Settings(BaseSettings):
     access_token_ttl_minutes: int = 15
     refresh_token_ttl_days: int = 30
     cookie_secure: bool = False
+    # SameSite for the refresh cookie. "lax" when the frontend and API share a site (or a proxy
+    # puts them on one); "none" when they're on different sites, e.g. Vercel calling Render.
+    # "none" needs COOKIE_SECURE=true and also marks the cookie Partitioned.
+    cookie_samesite: Literal["lax", "strict", "none"] = "lax"
     # Brevo transactional email API key (starts with "xkeysib-"). Empty: emails are skipped.
     brevo_api_key: str = ""
     # Must be a sender (or domain) verified in your Brevo account.
     email_from: str = "PaySplit <noreply@example.com>"
+
+    @model_validator(mode="after")
+    def cross_site_cookies_need_https(self) -> "Settings":
+        # Browsers drop SameSite=None cookies that aren't Secure, so fail at startup instead.
+        if self.cookie_samesite == "none" and not self.cookie_secure:
+            raise ValueError("COOKIE_SAMESITE=none requires COOKIE_SECURE=true")
+        return self
 
     @model_validator(mode="after")
     def require_real_secrets(self) -> "Settings":

@@ -2,6 +2,7 @@
 
 from datetime import timedelta
 
+import pytest
 from conftest import ManualClock
 from fakes.email import FakeEmailClient
 from fastapi.testclient import TestClient
@@ -245,3 +246,46 @@ def test_login_trims_the_password_like_registration_does(
 ) -> None:
     signed_up(client, fake_email_client)
     assert login(client, password=f"  {PASSWORD} ").status_code == 200
+
+
+def test_cross_site_mode_sets_a_partitioned_samesite_none_cookie(
+    client: TestClient, fake_email_client: FakeEmailClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    signed_up(client, fake_email_client)
+    monkeypatch.setenv("COOKIE_SAMESITE", "none")
+    monkeypatch.setenv("COOKIE_SECURE", "true")
+
+    response = login(client)
+
+    cookie = response.headers["set-cookie"].lower()
+    assert "samesite=none" in cookie
+    assert "secure" in cookie
+    assert "partitioned" in cookie
+    assert "httponly" in cookie
+
+
+def test_cross_site_mode_requires_an_origin_on_cookie_routes(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("COOKIE_SAMESITE", "none")
+    monkeypatch.setenv("COOKIE_SECURE", "true")
+
+    for path in ("/refresh", "/logout"):
+        response = client.post(f"{AUTH}{path}")
+        assert response.status_code == 403
+        assert error_code(response) == "ORIGIN_NOT_ALLOWED"
+    assert client.post(f"{AUTH}/logout", headers=FRONTEND).status_code == 204
+
+
+def test_samesite_none_without_secure_is_refused_at_startup(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from pydantic import ValidationError
+
+    from app.core.config import Settings
+
+    monkeypatch.setenv("DATABASE_URL", "sqlite://")
+    monkeypatch.setenv("COOKIE_SAMESITE", "none")
+    monkeypatch.setenv("COOKIE_SECURE", "false")
+    with pytest.raises(ValidationError, match="COOKIE_SECURE"):
+        Settings(_env_file=None)

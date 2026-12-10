@@ -32,36 +32,57 @@ REFRESH_COOKIE = "ps_refresh"
 REFRESH_COOKIE_PATH = "/api/v1/auth"
 
 
-def set_refresh_cookie(response: Response, token: str) -> None:
+def _cookie_options() -> dict[str, object]:
     settings = get_settings()
+    return {
+        "path": REFRESH_COOKIE_PATH,
+        "secure": settings.cookie_secure,
+        "httponly": True,
+        "samesite": settings.cookie_samesite,
+    }
+
+
+def _partition_if_cross_site(response: Response) -> None:
+    """
+    Cross-site cookies are marked Partitioned (CHIPS): kept per frontend site, so browsers that
+    block ordinary third-party cookies still keep this one. Added by hand because Starlette's
+    `partitioned=` option needs Python 3.14.
+    """
+    if get_settings().cookie_samesite != "none":
+        return
+    for index in range(len(response.raw_headers) - 1, -1, -1):
+        name, value = response.raw_headers[index]
+        if name == b"set-cookie" and value.startswith(f"{REFRESH_COOKIE}=".encode()):
+            response.raw_headers[index] = (name, value + b"; Partitioned")
+            return
+
+
+def set_refresh_cookie(response: Response, token: str) -> None:
     response.set_cookie(
         REFRESH_COOKIE,
         token,
-        httponly=True,
-        secure=settings.cookie_secure,
-        samesite="lax",
-        path=REFRESH_COOKIE_PATH,
-        max_age=settings.refresh_token_ttl_days * 86400,
+        max_age=get_settings().refresh_token_ttl_days * 86400,
+        **_cookie_options(),  # type: ignore[arg-type]
     )
+    _partition_if_cross_site(response)
 
 
 def clear_refresh_cookie(response: Response) -> None:
-    response.delete_cookie(
-        REFRESH_COOKIE,
-        path=REFRESH_COOKIE_PATH,
-        secure=get_settings().cookie_secure,
-        httponly=True,
-        samesite="lax",
-    )
+    response.delete_cookie(REFRESH_COOKIE, **_cookie_options())  # type: ignore[arg-type]
+    _partition_if_cross_site(response)
 
 
 def require_allowed_origin(request: Request) -> None:
     """
-    Cookie-authenticated routes refuse cross-site callers. SameSite=Lax already keeps the cookie
-    off cross-site POSTs; this also blocks same-site origins that aren't the frontend.
+    Cookie-authenticated routes only answer the frontend. With SameSite=Lax the browser already
+    keeps the cookie off other sites' POSTs; with SameSite=None it doesn't, so the Origin header
+    (which browsers always send on cross-site POSTs) becomes the CSRF check and is then required.
     """
+    settings = get_settings()
     origin = request.headers.get("origin")
-    if origin is not None and origin not in get_settings().cors_origins:
+    if origin is None and settings.cookie_samesite == "none":
+        raise AppError("ORIGIN_NOT_ALLOWED", "This request isn't allowed from this site.", 403)
+    if origin is not None and origin not in settings.cors_origins:
         raise AppError("ORIGIN_NOT_ALLOWED", "This request isn't allowed from this site.", 403)
 
 

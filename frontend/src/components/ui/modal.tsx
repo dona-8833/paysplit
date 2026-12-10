@@ -24,7 +24,8 @@ export function Modal({ open = true, onClose, title, width = 540, className, chi
     <Dialog.Root open={open} onOpenChange={(next) => !next && onClose()}>
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 z-50 bg-[rgb(0_0_0/40%)] backdrop-blur-[6px] data-[state=open]:animate-in data-[state=open]:fade-in-0" />
-        <div className="fixed inset-0 z-50 grid grid-cols-[minmax(0,1fr)] place-items-center p-6 sm:p-4">
+        {/* Phones: wide side margins so the card reads as a dialog, not a full screen. */}
+        <div className="fixed inset-0 z-50 grid grid-cols-[minmax(0,1fr)] place-items-center px-8 py-10 sm:p-4">
           <Dialog.Content
             ref={contentRef}
             aria-describedby={undefined}
@@ -39,9 +40,12 @@ export function Modal({ open = true, onClose, title, width = 540, className, chi
             style={{ maxWidth: width }}
             className={cn(
               "relative isolate flex w-full flex-col items-center rounded-[20px] bg-[#fff] font-inter text-ink-900 shadow-ui-xl outline-none",
-              // Never taller than the screen (minus the gutter): long forms scroll inside the card,
-              // and the scroll doesn't spill over to the page behind it.
-              "max-h-[calc(100dvh-3rem)] overflow-x-hidden overflow-y-auto overscroll-contain sm:max-h-[calc(100dvh-2rem)]",
+              // Capped height (80% of a phone screen): long forms scroll inside the card, and the
+              // scroll doesn't spill over to the page behind it.
+              "max-h-[80dvh] overflow-x-hidden overflow-y-auto overscroll-contain sm:max-h-[calc(100dvh-2rem)]",
+              // Compact controls on phones: 48px fields and buttons instead of 60px (text stays 16px
+              // so iOS doesn't zoom into inputs).
+              "max-sm:[&_[data-slot=text-field-control]]:h-12 max-sm:[&_[data-slot=button][data-size=xl]]:h-12",
               "data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95",
               className,
             )}
@@ -90,13 +94,15 @@ export function ModalHeader({
   children,
 }: ModalHeaderProps) {
   return (
-    <div className="relative flex w-full flex-col items-center pb-5">
-      <div className="flex w-full flex-col items-center gap-4 px-6 pt-6">
+    <div className="relative flex w-full flex-col items-center pb-4 sm:pb-5">
+      <div className="flex w-full flex-col items-center gap-3 px-5 pt-5 sm:gap-4 sm:px-6 sm:pt-6">
         {showIcon && (
-          <img src="/images/auth/paysplit-icon.svg" alt="" width={48} height={48} className="block size-12" />
+          <img src="/images/auth/paysplit-icon.svg" alt="" width={48} height={48} className="block size-10 sm:size-12" />
         )}
         <div className="flex w-full flex-col items-center gap-1 text-center break-words">
-          <Dialog.Title className={cn("w-full text-2xl leading-7 font-medium text-black", titleClassName)}>
+          <Dialog.Title
+            className={cn("w-full text-xl leading-7 font-medium text-black sm:text-2xl", titleClassName)}
+          >
             {title}
           </Dialog.Title>
           {description && (
@@ -128,7 +134,7 @@ type ModalActionsProps = {
 
 export function ModalActions({ divider = "default", inset = true, className, children }: ModalActionsProps) {
   return (
-    <div className={cn("flex w-full flex-col items-start", inset && "pt-8")}>
+    <div className={cn("flex w-full flex-col items-start", inset && "pt-6 sm:pt-8")}>
       <div className="relative h-[25px] w-full" aria-hidden="true">
         <img
           src={DIVIDERS[divider]}
@@ -136,7 +142,9 @@ export function ModalActions({ divider = "default", inset = true, className, chi
           className="absolute inset-0 block size-full max-w-none"
         />
       </div>
-      <div className={cn("flex w-full flex-col items-center gap-3 px-6 pb-6", className)}>{children}</div>
+      <div className={cn("flex w-full flex-col items-center gap-3 px-5 pb-5 sm:px-6 sm:pb-6", className)}>
+        {children}
+      </div>
     </div>
   )
 }
