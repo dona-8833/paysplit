@@ -73,7 +73,8 @@ function NotificationCard({ messages }: NotificationCardProps) {
 }
 
 type DashboardHeroProps = {
-  firstName: string
+  /** Null until the signed-in user has loaded: the greeting then leaves the name out. */
+  firstName: string | null
   notifications: string[]
   onExport: () => void
 }
@@ -91,7 +92,8 @@ export function DashboardHero({ firstName, notifications, onExport }: DashboardH
       <div className="relative mx-auto flex h-full w-full max-w-[1440px] flex-wrap content-end items-end justify-between gap-x-6 gap-y-4 px-4 pb-5 md:px-9">
         <div className="flex flex-col gap-[13px] pb-px">
           <h1 className="font-arimo text-[30px] leading-9 text-[#fff] sm:text-[37px] sm:leading-[43px]">
-            {greeting(now)}, {firstName}!
+            {greeting(now)}
+            {firstName && `, ${firstName}`}!
           </h1>
           <p className="text-base leading-5 text-[#c1c1c1]">
             <span className="font-medium text-[#fff]">{weekday},</span> {rest}

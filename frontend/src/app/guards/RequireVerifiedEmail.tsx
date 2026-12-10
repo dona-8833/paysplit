@@ -24,13 +24,9 @@ export function RequireVerifiedEmail({ children }: RequireVerifiedEmailProps) {
     if (unauthorized) clearAccessToken()
   }, [unauthorized])
 
-  if (me.isPending || unauthorized) {
-    return (
-      <p role="status" className="w-full px-4 py-16 text-center text-sm text-ink-600">
-        Checking your account…
-      </p>
-    )
-  }
+  // While the account loads (including a reload's background session check), show the page:
+  // its own data waits for the token, and unverified users are redirected once we know.
+  if (me.isPending || unauthorized) return <>{children ?? <Outlet />}</>
 
   if (me.isError) {
     return (

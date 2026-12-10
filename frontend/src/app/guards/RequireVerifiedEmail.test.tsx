@@ -44,7 +44,8 @@ describe("onboarding guards", () => {
     )
     renderGuarded()
 
-    expect(screen.getByRole("status")).toHaveTextContent("Checking your session…")
+    // No blocking "checking" screen: the page renders while the session is checked in the background.
+    expect(screen.getByText("Profile setup")).toBeInTheDocument()
     const location = await screen.findByTestId("location")
     expect(location).toHaveAttribute("data-pathname", "/login")
     expect(JSON.parse(location.textContent ?? "{}")).toEqual({ from: "/kyc/profile" })

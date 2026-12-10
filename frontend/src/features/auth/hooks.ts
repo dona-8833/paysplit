@@ -82,3 +82,8 @@ export function useMe() {
   const token = useAccessToken()
   return useQuery({ queryKey: authMeKey, queryFn: getMe, enabled: Boolean(token) })
 }
+
+/** The signed-in user's first name, or null until it has loaded (never placeholder data). */
+export function useFirstName() {
+  return useMe().data?.first_name ?? null
+}

@@ -3,6 +3,7 @@ import { cn } from "cn"
 import { Link, NavLink, Outlet, useLocation } from "react-router"
 import { ArrowLeftRight, LayoutDashboard, Split, Wallet, type LucideIcon } from "lucide-react"
 
+import { useFirstName } from "@/features/auth/hooks"
 import { useProfile } from "@/lib/profile"
 import { ProfileMenu } from "./ProfileMenu"
 
@@ -67,6 +68,7 @@ function TopBar() {
   const sectionActive = useSectionActive()
   const [profileOpen, setProfileOpen] = useState(false)
   const profile = useProfile()
+  const firstName = useFirstName()
 
   return (
     <header className="sticky top-0 z-30 flex h-[63px] w-full shrink-0 items-center justify-between gap-3 overflow-x-auto border-b border-[#e4e4e4] bg-[#fff] px-4 font-inter md:px-9">
@@ -111,12 +113,12 @@ function TopBar() {
           type="button"
           aria-haspopup="dialog"
           aria-expanded={profileOpen}
-          aria-label={`Profile menu for ${profile.firstName}`}
+          aria-label={firstName ? `Profile menu for ${firstName}` : "Profile menu"}
           onClick={() => setProfileOpen(true)}
           className="flex h-10 items-center gap-2 rounded-[12px] border border-[#e4e4e4] px-2 text-sm text-[#171918] hover:bg-[#f5f5f5] min-[400px]:px-3"
         >
           <img src={profile.avatarUrl} alt="" width={23} height={23} className="block size-[23px] rounded-full object-cover" />
-          <span className="hidden min-[400px]:inline">{profile.firstName}</span>
+          {firstName && <span className="hidden min-[400px]:inline">{firstName}</span>}
         </button>
         <ProfileMenu open={profileOpen} onClose={() => setProfileOpen(false)} />
       </div>

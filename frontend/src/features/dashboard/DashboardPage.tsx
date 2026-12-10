@@ -1,4 +1,4 @@
-import { useProfile } from "@/lib/profile"
+import { useFirstName } from "@/features/auth/hooks"
 import { downloadCsv } from "@/lib/csv"
 import { KYC_STATUS_TEXT, unlockPhrase } from "@/features/onboarding/copy"
 import { useOnboarding } from "@/features/onboarding/hooks"
@@ -41,14 +41,14 @@ function notificationMessages(onboarding: Onboarding | undefined): string[] {
  * what's left. Figures stay empty until the accounts and splits APIs are wired (no placeholder numbers).
  */
 export function DashboardPage() {
-  const profile = useProfile()
+  const firstName = useFirstName()
   const onboarding = useOnboarding()
   const data = EMPTY_DASHBOARD
 
   return (
     <div className="flex w-full flex-col items-center">
       <DashboardHero
-        firstName={profile.firstName}
+        firstName={firstName}
         notifications={notificationMessages(onboarding.data)}
         onExport={() => downloadActivityCsv(data.activities)}
       />

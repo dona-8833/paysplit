@@ -11,9 +11,10 @@ type RequireAuthProps = {
 }
 
 /**
- * Lets signed-in users through. After a reload the access token is gone from memory, so it first
- * asks the server to restore the session from the refresh cookie; only then, if there's still no
- * token, it sends people to log in (and back here afterwards).
+ * Lets signed-in users through. After a reload the access token is gone from memory, so it asks
+ * the server to restore the session from the refresh cookie in the background and renders the
+ * page meanwhile (its data requests wait for the token). Only if that check finds no session does
+ * it send people to log in (and back here afterwards).
  */
 export function RequireAuth({ children }: RequireAuthProps) {
   const token = useAccessToken()
@@ -24,14 +25,7 @@ export function RequireAuth({ children }: RequireAuthProps) {
     if (!token && !checked) void restoreSession()
   }, [token, checked])
 
-  if (token) return <>{children ?? <Outlet />}</>
-  if (!checked) {
-    return (
-      <p role="status" className="w-full px-4 py-16 text-center text-sm text-ink-600">
-        Checking your session…
-      </p>
-    )
-  }
+  if (token || !checked) return <>{children ?? <Outlet />}</>
   const state: LoginState = { from: `${location.pathname}${location.search}` }
   return <Navigate to="/login" replace state={state} />
 }
