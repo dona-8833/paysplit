@@ -1,5 +1,3 @@
-import hashlib
-import hmac
 import json
 from datetime import UTC, datetime
 from uuid import UUID
@@ -7,6 +5,7 @@ from uuid import UUID
 import httpx
 
 from app.core.config import get_settings
+from app.integrations.kyc import didit_webhook
 from app.integrations.kyc.base import (
     NormalizedDecision,
     ProviderError,
@@ -72,23 +71,8 @@ class DiditKycProvider:
         return self._decision(response.json())
 
     async def verify_webhook(self, headers: dict[str, str], raw_body: bytes, now: datetime) -> bool:
-        timestamp = headers.get("x-timestamp")
-        if not timestamp or abs(now.timestamp() - float(timestamp)) > 300:
-            return False
         secrets = [self.settings.didit_webhook_secret, self.settings.didit_webhook_secret_previous]
-        compact = json.dumps(
-            json.loads(raw_body), sort_keys=True, separators=(",", ":"), ensure_ascii=False
-        ).encode()
-        for secret in secrets:
-            if not secret:
-                continue
-            v2 = hmac.new(secret.encode(), compact, hashlib.sha256).hexdigest()
-            raw = hmac.new(secret.encode(), raw_body, hashlib.sha256).hexdigest()
-            if hmac.compare_digest(headers.get("x-signature-v2", ""), v2) or hmac.compare_digest(
-                headers.get("x-signature", ""), raw
-            ):
-                return True
-        return False
+        return didit_webhook.verify(headers, raw_body, secrets, now)
 
     def parse_webhook(self, raw_body: bytes) -> dict[str, object]:
         body = json.loads(raw_body)
@@ -101,6 +85,7 @@ class DiditKycProvider:
                 "status",
                 "vendor_data",
                 "created_at",
+                "timestamp",
             )
         }
 
@@ -118,12 +103,93 @@ class DiditKycProvider:
         }.get(status_raw, "pending_review")
 
     def _decision(self, body: dict[str, object]) -> NormalizedDecision:
-        return NormalizedDecision(
-            str(body.get("status", "")),
-            "passed" if body.get("id_verifications") else "not_started",
-            "passed" if body.get("liveness_checks") else "not_started",
-            "unknown",
-            None,
-            None,
-            datetime.now(UTC),
-        )
+        return normalize_decision(body)
+
+
+#: Per-feature statuses in a V3 decision, mapped to our part statuses.
+_FEATURE_STATUSES = {
+    "approved": "passed",
+    "declined": "failed",
+    "in review": "pending_review",
+    "not finished": "in_progress",
+    "in progress": "in_progress",
+    "not started": "not_started",
+}
+
+#: Where an identity check reports: document scan, government database (BVN/NIN), NFC chip.
+_IDENTITY_FEATURES = ("id_verifications", "database_validations", "nfc_verifications")
+#: Where the "is this the same, live person" checks report.
+_LIVENESS_FEATURES = ("liveness_checks", "face_matches")
+
+#: Keys that may hold the ID number in id_verifications[] or database_validations[].screened_data.
+_ID_NUMBER_KEYS = ("personal_number", "document_number", "id_number", "bvn", "nin")
+
+
+def _items(body: dict[str, object], features: tuple[str, ...]) -> list[dict[str, object]]:
+    found: list[dict[str, object]] = []
+    for feature in features:
+        value = body.get(feature)
+        if isinstance(value, list):
+            found.extend(item for item in value if isinstance(item, dict))
+    return found
+
+
+def _part_status(items: list[dict[str, object]]) -> str:
+    """Combine every instance of a check: a failure fails, a review waits, all approved pass."""
+    if not items:
+        return "not_started"
+    statuses = [
+        _FEATURE_STATUSES.get(str(item.get("status", "")).lower(), "in_progress") for item in items
+    ]
+    for status in ("failed", "pending_review", "in_progress", "not_started"):
+        if status in statuses:
+            return status
+    return "passed"
+
+
+def _id_number(identity: list[dict[str, object]]) -> str | None:
+    """The verified ID number, if Didit sent one. Only its last 4 digits and an HMAC are kept."""
+    for item in identity:
+        sources = [item]
+        screened = item.get("screened_data")
+        if isinstance(screened, dict):
+            sources.insert(0, screened)
+        for source in sources:
+            for key in _ID_NUMBER_KEYS:
+                value = source.get(key)
+                if isinstance(value, (str, int)) and str(value).strip():
+                    return str(value).strip()
+    return None
+
+
+def _first_warning(items: list[dict[str, object]]) -> str | None:
+    """A warning code (e.g. "LOW_FACE_MATCH_SIMILARITY") explaining a decline; no personal data."""
+    for item in items:
+        warnings = item.get("warnings")
+        if isinstance(warnings, list):
+            for warning in warnings:
+                if isinstance(warning, dict) and isinstance(warning.get("risk"), str):
+                    return str(warning["risk"])
+    return None
+
+
+def normalize_decision(body: dict[str, object]) -> NormalizedDecision:
+    """Read a V3 decision (GET /v3/session/{id}/decision/ or a webhook's `decision`).
+
+    V3 reports each feature as a plural array (a workflow may run a check more than once), so
+    identity combines id_verifications[], database_validations[] and nfc_verifications[], and
+    liveness combines liveness_checks[] and face_matches[]. The legacy singular keys are not read.
+    """
+    status = str(body.get("status", ""))
+    identity = _items(body, _IDENTITY_FEATURES)
+    liveness = _items(body, _LIVENESS_FEATURES)
+    reason = _first_warning(identity + liveness) if status == "Declined" else None
+    return NormalizedDecision(
+        status,
+        _part_status(identity),
+        _part_status(liveness),
+        "unknown",
+        _id_number(identity),
+        reason,
+        datetime.now(UTC),
+    )

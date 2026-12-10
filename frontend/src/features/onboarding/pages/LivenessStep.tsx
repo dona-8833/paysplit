@@ -107,7 +107,13 @@ export function LivenessStep() {
         submitDisabled={busy}
         onSubmit={() => void handleStart()}
         footer={
-          <div aria-live="polite" className="flex flex-col gap-3">
+          <div className="flex flex-col gap-3">
+            <p className="text-sm leading-5 text-ink-600">
+              By choosing {resuming ? "Continue" : "Start"} verification, you agree that Didit, our verification
+              partner, processes your {methodName}, photos and a video of your face to verify your identity for
+              PaySplit.
+            </p>
+            <div aria-live="polite" className="flex flex-col gap-3">
             {cameraProblem && (
               <div role="alert" className="flex items-start gap-3 rounded-[12px] border border-[#f3d2c1] bg-[#fdf3ee] p-4">
                 <CameraOff aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-[#9a4512]" />
@@ -123,6 +129,7 @@ export function LivenessStep() {
                 {startErrorMessage(start.error)}
               </p>
             )}
+            </div>
           </div>
         }
       >

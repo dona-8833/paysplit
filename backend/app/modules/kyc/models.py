@@ -31,7 +31,7 @@ class KycVerification(Base):
             name="ck_kyc_liveness_status",
         ),
         CheckConstraint(
-            "overall_status IN ('not_started','in_progress','pending_review','action_required','approved','rejected','reverification_required')",  # noqa: E501
+            "overall_status IN ('not_started','in_progress','pending_review','action_required','approved','rejected','reverification_required','superseded')",  # noqa: E501
             name="ck_kyc_overall_status",
         ),
         CheckConstraint(

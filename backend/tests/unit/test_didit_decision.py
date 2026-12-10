@@ -1,0 +1,55 @@
+from app.integrations.kyc.didit import normalize_decision
+from app.modules.kyc.state import map_provider_status
+
+
+def item(status: str, **extra: object) -> dict[str, object]:
+    return {"node_id": "n", "status": status, **extra}
+
+
+def test_bvn_workflow_approval_reads_database_validations_and_face_checks() -> None:
+    decision = normalize_decision(
+        {
+            "status": "Approved",
+            "database_validations": [item("Approved", screened_data={"bvn": "22234918239"})],
+            "liveness_checks": [item("Approved")],
+            "face_matches": [item("Approved")],
+        }
+    )
+    assert (decision.identity_status_raw, decision.liveness_status_raw) == ("passed", "passed")
+    assert decision.id_number == "22234918239"
+    # Our state machine now approves it (before, identity stayed "not_started": stuck in review).
+    assert map_provider_status("Approved", "passed", "passed").overall_status == "approved"
+
+
+def test_a_declined_instance_fails_the_part_even_if_another_passed() -> None:
+    decision = normalize_decision(
+        {
+            "status": "Declined",
+            "id_verifications": [item("Approved", document_number="A123")],
+            "face_matches": [
+                item("Declined", warnings=[{"risk": "LOW_FACE_MATCH_SIMILARITY"}]),
+                item("Approved"),
+            ],
+        }
+    )
+    assert decision.identity_status_raw == "passed"
+    assert decision.liveness_status_raw == "failed"
+    assert decision.reason_raw == "LOW_FACE_MATCH_SIMILARITY"
+
+
+def test_review_waits_and_missing_checks_are_not_started() -> None:
+    decision = normalize_decision(
+        {"status": "In Review", "database_validations": [item("In Review")]}
+    )
+    assert decision.identity_status_raw == "pending_review"
+    assert decision.liveness_status_raw == "not_started"
+    # Approved overall but no liveness evidence: held for review, never auto-approved.
+    assert (
+        map_provider_status("Approved", "passed", "not_started").overall_status == "pending_review"
+    )
+
+
+def test_legacy_singular_keys_are_ignored() -> None:
+    decision = normalize_decision({"status": "Approved", "id_verification": item("Approved")})
+    assert decision.identity_status_raw == "not_started"
+    assert decision.id_number is None

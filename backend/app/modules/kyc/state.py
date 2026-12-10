@@ -20,7 +20,14 @@ class StateResult:
     reason: str | None
 
 
+#: A verification replaced by a newer one. Closed for good: later provider updates are ignored, so
+#: it can never reopen next to its replacement (one open verification per user).
+SUPERSEDED = "superseded"
+
+
 def can_transition(current: str, incoming: str) -> bool:
+    if current == SUPERSEDED:
+        return False
     if current == incoming:
         return True
     if current == "approved":

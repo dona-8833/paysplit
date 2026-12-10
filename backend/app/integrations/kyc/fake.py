@@ -1,10 +1,9 @@
-import hashlib
-import hmac
 import json
 from datetime import UTC, datetime
 from uuid import UUID, uuid4
 
 from app.core.config import get_settings
+from app.integrations.kyc import didit_webhook
 from app.integrations.kyc.base import NormalizedDecision, ProviderSession
 
 
@@ -39,12 +38,8 @@ class FakeKycProvider:
         )
 
     async def verify_webhook(self, headers: dict[str, str], raw_body: bytes, now: datetime) -> bool:
-        timestamp = headers.get("x-timestamp")
-        if not timestamp or abs(now.timestamp() - float(timestamp)) > 300:
-            return False
         secret = get_settings().didit_webhook_secret or "fake-webhook-secret"
-        signature = hmac.new(secret.encode(), raw_body, hashlib.sha256).hexdigest()
-        return hmac.compare_digest(headers.get("x-signature", ""), signature)
+        return didit_webhook.verify(headers, raw_body, [secret], now)
 
     def parse_webhook(self, raw_body: bytes) -> dict[str, object]:
         body = json.loads(raw_body)
@@ -57,15 +52,15 @@ class FakeKycProvider:
                 "status",
                 "vendor_data",
                 "created_at",
+                "timestamp",
             )
         }
 
     def sign_webhook(
         self, payload: dict[str, object], secret: str = "fake-webhook-secret"
     ) -> dict[str, str]:
-        raw = json.dumps(payload, separators=(",", ":")).encode()
-        signature = hmac.new(secret.encode(), raw, hashlib.sha256).hexdigest()
-        return {"X-Signature": signature, "X-Timestamp": str(int(datetime.now(UTC).timestamp()))}
+        """Didit-style signature headers for `payload`; send `didit_webhook.raw_body(payload)`."""
+        return didit_webhook.sign(payload, secret)
 
     def map_status(self, status_raw: str) -> str:
         return {

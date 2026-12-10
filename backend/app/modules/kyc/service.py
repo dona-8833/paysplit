@@ -1,6 +1,6 @@
 import hashlib
 import hmac
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -8,16 +8,21 @@ from sqlalchemy.orm import Session
 from app.core.config import get_settings
 from app.core.exceptions import AppError
 from app.core.security import utc_now
-from app.integrations.kyc.base import KycProvider, NormalizedDecision
+from app.integrations.kyc.base import KycProvider, NormalizedDecision, ProviderError
 from app.integrations.kyc.didit import DiditKycProvider
 from app.integrations.kyc.fake import FakeKycProvider
 from app.modules.audit.service import record
 from app.modules.kyc.jurisdictions import enabled_jurisdiction
 from app.modules.kyc.models import KycEvent, KycVerification
-from app.modules.kyc.state import can_transition, map_provider_status
+from app.modules.kyc.state import SUPERSEDED, can_transition, map_provider_status
 from app.modules.users.models import User
 
 _fake = FakeKycProvider()
+
+
+def _aware(moment: datetime) -> datetime:
+    """Stored times are UTC; some drivers (SQLite) return them without a timezone."""
+    return moment if moment.tzinfo else moment.replace(tzinfo=UTC)
 
 
 def provider() -> KycProvider:
@@ -87,7 +92,7 @@ def apply_decision(
     if (
         verification.provider_updated_at
         and decision.updated_at
-        and decision.updated_at <= verification.provider_updated_at
+        and _aware(decision.updated_at) <= _aware(verification.provider_updated_at)
     ):
         session.add(
             KycEvent(
@@ -171,24 +176,103 @@ def apply_decision(
     return verification
 
 
+#: Statuses that count as an open verification (at most one per user, see uq_kyc_open_user).
+OPEN_STATUSES = ("in_progress", "pending_review", "action_required")
+
+#: Next actions that mean "go back to the same session".
+REUSE_ACTIONS = {"CONTINUE_VERIFICATION", "RESUME_VERIFICATION"}
+
+#: Provider statuses where the user hasn't begun the session yet.
+UNSTARTED_PROVIDER_STATUSES = {None, "", "Not Started"}
+
+#: An unstarted session older than this gets a fresh link instead. It may predate a workflow change
+#: (Didit then shows "This check is not ready yet" for good), and starting over costs the user
+#: nothing.
+UNSTARTED_REUSE_WINDOW = timedelta(minutes=30)
+
+
+def _started(row: KycVerification) -> bool:
+    return row.provider_status not in UNSTARTED_PROVIDER_STATUSES
+
+
+def _reusable(row: KycVerification, method: str, workflow: str) -> bool:
+    """Whether the open session's link is still the right one to send the user back to."""
+    if row.overall_status not in ("in_progress", "action_required"):
+        return False
+    if row.method != method or row.workflow_id != workflow or not row.provider_session_url:
+        return False
+    if (row.next_action_code or "CONTINUE_VERIFICATION") not in REUSE_ACTIONS:
+        return False
+    if not _started(row) and row.created_at is not None:
+        return _aware(utc_now()) - _aware(row.created_at) < UNSTARTED_REUSE_WINDOW
+    return True
+
+
+async def _refresh(session: Session, row: KycVerification) -> KycVerification:
+    """Best effort: bring the open row up to date with the provider before deciding on it."""
+    try:
+        decision = await provider().get_decision(row.provider_session_id or "")
+    except (ProviderError, LookupError):
+        return row
+    return apply_decision(session, row, decision, "poll")
+
+
+def _supersede(session: Session, row: KycVerification) -> None:
+    old = row.overall_status
+    row.overall_status = SUPERSEDED
+    row.next_action_code = None
+    row.reason = row.reason or "Replaced by a new verification session."
+    session.add(
+        KycEvent(
+            verification_id=row.id,
+            from_overall=old,
+            to_overall=SUPERSEDED,
+            provider_status=row.provider_status,
+            source="superseded",
+        )
+    )
+    record(session, "kyc.superseded", row.user_id, metadata={"from": old})
+    # Close the old row before the new one is inserted (one open verification per user).
+    session.flush()
+
+
 async def create(session: Session, user: User, method: str) -> KycVerification:
+    """Start a verification, or hand back the open one when its link is still good.
+
+    An open session is first refreshed from the provider. It is reused only while the user can still
+    finish it (same method and workflow, in progress or resubmission requested, and not an untouched
+    link older than UNSTARTED_REUSE_WINDOW). A session in review blocks a new one, and so does one
+    the user is part-way through with another method. Anything else (abandoned, expired, stale) is
+    superseded by a fresh session, so nobody is stuck with a dead link.
+    """
+    workflow = workflow_for(user.country_code or "", method)
     open_row = session.scalar(
         select(KycVerification).where(
             KycVerification.user_id == user.id,
-            KycVerification.overall_status.in_(
-                ["in_progress", "pending_review", "action_required"]
-            ),
+            KycVerification.overall_status.in_(OPEN_STATUSES),
         )
     )
     if open_row:
-        if open_row.method == method:
+        open_row = await _refresh(session, open_row)
+    if open_row and open_row.overall_status in OPEN_STATUSES:
+        if open_row.overall_status == "pending_review":
+            raise AppError(
+                "VERIFICATION_IN_PROGRESS",
+                "Your verification is being reviewed.",
+                409,
+                details={"next_action": "WAIT_FOR_REVIEW"},
+            )
+        if _reusable(open_row, method, workflow):
             return open_row
-        raise AppError(
-            "VERIFICATION_IN_PROGRESS",
-            "Another verification is already in progress.",
-            409,
-            details={"next_action": open_row.next_action_code or "CONTINUE_VERIFICATION"},
-        )
+        if open_row.method != method and _started(open_row):
+            raise AppError(
+                "VERIFICATION_IN_PROGRESS",
+                "Another verification is already in progress.",
+                409,
+                details={"next_action": open_row.next_action_code or "CONTINUE_VERIFICATION"},
+            )
+    else:
+        open_row = None
     approved = session.scalar(
         select(KycVerification.id).where(
             KycVerification.user_id == user.id, KycVerification.overall_status == "approved"
@@ -196,7 +280,6 @@ async def create(session: Session, user: User, method: str) -> KycVerification:
     )
     if approved:
         raise AppError("ALREADY_APPROVED", "Your identity is already verified.", 409)
-    workflow = workflow_for(user.country_code or "", method)
     if not workflow and get_settings().kyc_provider == "didit":
         raise AppError(
             "KYC_PROVIDER_MISCONFIGURED", "Verification is temporarily unavailable.", 503
@@ -219,6 +302,8 @@ async def create(session: Session, user: User, method: str) -> KycVerification:
     created = await provider().create_session(
         user.id, workflow, user.first_name, user.last_name, get_settings().kyc_return_url
     )
+    if open_row:
+        _supersede(session, open_row)
     row = KycVerification(
         user_id=user.id,
         country_code=user.country_code or "",
