@@ -40,6 +40,8 @@ export type SalaryAccount = {
   share_text: string | null
   /** A provider test-mode account (Paystack test mode): no real money can be paid into it. */
   is_test: boolean
+  /** Money in the account, in kobo, from PaySplit's ledger. Null until the account is active. */
+  balance_minor: number | null
   schedule: SalarySchedule
 }
 
@@ -88,6 +90,7 @@ export function toSalaryAccount(raw: Record<string, unknown>): SalaryAccount {
     provisioned_at: str(raw.provisioned_at),
     share_text: str(raw.share_text),
     is_test: raw.is_test === true,
+    balance_minor: typeof raw.balance_minor === "number" ? raw.balance_minor : null,
     schedule: toSchedule(schedule),
   }
 }

@@ -13,6 +13,7 @@ from app.db.session import get_db
 from app.modules.audit.service import record
 from app.modules.ledger.models import LedgerEntry, LedgerJournal
 from app.modules.ledger.service import create_account, post_journal
+from app.modules.salary_account import service as salary_service
 from app.modules.split_rules.service import delete_rules_for, linked_rule_for
 from app.modules.users.eligibility import Action
 from app.modules.users.models import User
@@ -282,7 +283,7 @@ def move_to_salary(
     account = service.salary_account(session, user)
     if account is None or account.status != "active":
         raise AppError("ACTION_RESTRICTED", "Your salary account isn't active.", 403)
-    destination = service.salary_ledger(session, account)
+    destination = salary_service.ledger_for(session, account)
     journal = post_journal(
         session,
         service.MOVE_KIND,

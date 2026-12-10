@@ -26,3 +26,5 @@ class SalaryAccountOut(BaseModel):
     share_text: str | None
     schedule: SalaryScheduleOut
     is_test: bool = False
+    #: Money in the salary account, in kobo, from the ledger. None until the account is active.
+    balance_minor: int | None = None

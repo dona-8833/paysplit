@@ -3,6 +3,7 @@ import { Link } from "react-router"
 
 import { CopyButton } from "@/components/common/CopyButton"
 import { LockedAction } from "@/components/common/LockedAction"
+import { formatNaira } from "@/lib/format"
 
 import { useSalaryAccount } from "../hooks"
 import { ExpectedSalary } from "./SalarySchedule"
@@ -10,10 +11,12 @@ import { TestAccountBadge, TestModeHint } from "./TestMode"
 import { SalaryAccountView } from "./SalaryAccountView"
 
 /** Dashboard "Salary Account Balance": the balance and account once active, otherwise its state and next step. */
-export function DashboardSalaryAccount({ balance }: { balance: string }) {
+export function DashboardSalaryAccount() {
   const [showBalance, setShowBalance] = useState(true)
   const account = useSalaryAccount()
   const active = account.data?.status === "active" ? account.data : null
+  // The balance comes from the salary account itself (kobo in PaySplit's ledger).
+  const balance = formatNaira((active?.balance_minor ?? 0) / 100)
 
   return (
     <div className="flex flex-col xl:pt-[39px]">

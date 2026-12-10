@@ -2,11 +2,12 @@
 
 import logging
 import re
+import secrets
 from datetime import UTC, date, datetime
 from zoneinfo import ZoneInfo
 
 from sqlalchemy import func, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, object_session
 
 from app.core.config import get_settings
 from app.core.exceptions import AppError
@@ -18,6 +19,8 @@ from app.integrations.payments.base import (
 )
 from app.integrations.payments.fake import FakePaymentsProvider
 from app.integrations.payments.paystack import PaystackProvider
+from app.modules.ledger.models import LedgerAccount
+from app.modules.ledger.service import create_account
 from app.modules.salary_account.models import SalaryAccount, SalaryPayment
 from app.modules.salary_account.schedule import compute
 from app.modules.users.models import User
@@ -37,13 +40,62 @@ class ProviderNotConfigured(ProviderError):
     pass
 
 
+INTERNAL_BANK_NAME = "PaySplit"
+INTERNAL_BANK_CODE = "000"
+
+
 def provider() -> PaymentsProvider:
     name = get_settings().payments_provider
-    if name == "fake":
+    if name in {"fake", "internal"}:
         return _fake
     if name == "paystack":
         return PaystackProvider()
     raise ProviderNotConfigured(f"Payments provider {name} is not available")
+
+
+def ledger_for(session: Session, account: SalaryAccount) -> LedgerAccount:
+    """The salary account's balance, kept in the ledger (created with the account)."""
+    if account.ledger_account_id:
+        existing = session.get(LedgerAccount, account.ledger_account_id)
+        if existing:
+            return existing
+    created = create_account(session, f"salary:{account.id}", "salary", account.user_id)
+    account.ledger_account_id = created.id
+    session.flush()
+    return created
+
+
+def balance_minor(session: Session, account: SalaryAccount | None) -> int | None:
+    if account is None or account.status != "active" or not account.ledger_account_id:
+        return None if account is None or account.status != "active" else 0
+    ledger = session.get(LedgerAccount, account.ledger_account_id)
+    return ledger.balance_minor if ledger else 0
+
+
+def _new_account_number(session: Session) -> str:
+    """A random 10-digit account number no other PaySplit account has."""
+    while True:
+        number = "90" + "".join(secrets.choice("0123456789") for _ in range(8))
+        taken = session.scalar(
+            select(SalaryAccount.id).where(SalaryAccount.account_number == number)
+        )
+        if taken is None:
+            return number
+
+
+def _open_internally(session: Session, account: SalaryAccount, user: User) -> None:
+    """PaySplit's own account: a random number, the user's name, and a ledger balance at zero."""
+    account.provider_customer_ref = f"internal:{user.id}"
+    account.provider_account_ref = account.provider_account_ref or f"internal:{account.id}"
+    account.account_number = account.account_number or _new_account_number(session)
+    account.account_name = f"{user.first_name} {user.last_name}".strip()
+    account.bank_name = INTERNAL_BANK_NAME
+    account.bank_code = INTERNAL_BANK_CODE
+    account.status = "active"
+    account.provisioned_at = datetime.now(UTC)
+    account.failure_code = account.failure_message = None
+    account.is_test = False
+    ledger_for(session, account)
 
 
 def required_fields() -> list[dict[str, object]]:
@@ -93,6 +145,10 @@ def _apply(account: SalaryAccount, result: DedicatedAccount) -> None:
         account.bank_code = result.bank_code
         account.provisioned_at = datetime.now(UTC)
         account.failure_code = account.failure_message = None
+        session = object_session(account)
+        if session is not None:
+            session.flush()
+            ledger_for(session, account)
     elif result.status == "failed":
         _fail(account, "PROVIDER_REJECTED", "We couldn't open your salary account.")
     else:
@@ -184,6 +240,11 @@ async def provision(account: SalaryAccount, user: User, fields: dict[str, str]) 
     missing = missing_profile(user)
     if missing:
         _fail(account, PROFILE_INCOMPLETE, _profile_message(missing))
+        return
+    session = object_session(account)
+    if get_settings().payments_provider == "internal" and session is not None:
+        session.flush()  # the account needs its id for the ledger code
+        _open_internally(session, account, user)
         return
     try:
         payments = provider()
@@ -329,5 +390,6 @@ def account_out(session: Session, user: User, account: SalaryAccount | None) -> 
         "provisioned_at": account.provisioned_at if account else None,
         "share_text": share_text(account) if account else None,
         "is_test": account.is_test if account else False,
+        "balance_minor": balance_minor(session, account),
         "schedule": schedule(session, user),
     }

@@ -175,3 +175,35 @@ def test_missing_phone_is_caught_before_calling_the_provider(
         "code": "COMPLETE_PROFILE",
         "message": "Add your phone number to finish creating your salary account.",
     }
+
+
+def test_without_a_gateway_paysplit_issues_the_account_and_keeps_its_balance(
+    api: TestClient, db_session: Session, user: User, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from app.modules.ledger.models import LedgerAccount
+
+    monkeypatch.setenv("PAYMENTS_PROVIDER", "internal")
+    approve(db_session, user)
+    asyncio.run(service.start_queued(db_session, db_session.get(User, user.id)))  # type: ignore[arg-type]
+
+    body = api.get("/api/v1/salary-account").json()
+    assert body["status"] == "active"
+    assert body["bank_name"] == "PaySplit"
+    assert body["account_name"] == "Ada Obi"
+    assert len(body["account_number"]) == 10 and body["account_number"].isdigit()
+    assert body["is_test"] is False
+    assert body["balance_minor"] == 0
+
+    row = account(db_session)
+    ledger = db_session.get(LedgerAccount, row.ledger_account_id)
+    assert ledger is not None and ledger.code == f"salary:{row.id}"
+    ledger.balance_minor = 150_000_00
+    db_session.commit()
+    assert api.get("/api/v1/salary-account").json()["balance_minor"] == 150_000_00
+    assert steps(api)["salary_account"]["status"] == "complete"
+
+
+def test_internal_account_numbers_are_unique(db_session: Session) -> None:
+    numbers = {service._new_account_number(db_session) for _ in range(50)}
+    assert len(numbers) == 50
+    assert all(len(number) == 10 and number.startswith("90") for number in numbers)

@@ -9,7 +9,6 @@ from sqlalchemy.orm import Session
 from app.core.config import get_settings
 from app.core.exceptions import AppError
 from app.modules.ledger.models import LedgerAccount, LedgerEntry, LedgerJournal
-from app.modules.ledger.service import create_account
 from app.modules.salary_account.models import SalaryAccount
 from app.modules.split_rules.service import linked_rule_for
 from app.modules.users.eligibility import Action, build_snapshot, evaluate
@@ -170,18 +169,6 @@ def activity(session: Session, wallet: Wallet, cursor: str | None, limit: int) -
 
 def salary_account(session: Session, user: User) -> SalaryAccount | None:
     return session.scalar(select(SalaryAccount).where(SalaryAccount.user_id == user.id))
-
-
-def salary_ledger(session: Session, account: SalaryAccount) -> LedgerAccount:
-    """The salary account's ledger account, created the first time money moves into it."""
-    if account.ledger_account_id:
-        existing = session.get(LedgerAccount, account.ledger_account_id)
-        if existing:
-            return existing
-    created = create_account(session, f"salary:{account.id}", "salary", account.user_id)
-    account.ledger_account_id = created.id
-    session.flush()
-    return created
 
 
 def check_move(

@@ -197,7 +197,8 @@ describe("dashboard components with data", () => {
     setAccessToken("jwt")
     mockApi({
       "/me/onboarding": [200, makeOnboarding({ capabilities: { request_salary_account: ALLOWED, view_salary_account: ALLOWED } })],
-      "/salary-account": [200, makeSalaryAccount()],
+      // The balance comes from the salary account (kobo in PaySplit's ledger), not the placeholder data.
+      "/salary-account": [200, makeSalaryAccount({ balance_minor: 850_000_00 })],
     })
     renderRoute("/", <OverviewCards data={POPULATED_DASHBOARD} />)
     expect(await screen.findByText(/₦850,000/)).toBeInTheDocument()

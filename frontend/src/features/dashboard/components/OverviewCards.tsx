@@ -15,14 +15,13 @@ export function OverviewCards({ data }: OverviewCardsProps) {
   const { splitAllocation, wallets } = data
   // An estimate from the salary day; a split only runs once the salary is confirmed.
   const nextSplit = useSalarySchedule().data?.next_expected_split_date
-  const balance = data.salaryBalance ? formatNaira(data.salaryBalance) : "₦0.00"
 
   return (
     <section
       aria-label="Account overview"
       className="grid w-full gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(0,920px)] xl:items-start"
     >
-      <DashboardSalaryAccount balance={balance} />
+      <DashboardSalaryAccount />
 
       <div className="grid gap-5 sm:grid-cols-3">
         <StatCard

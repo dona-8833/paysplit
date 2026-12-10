@@ -100,3 +100,14 @@ def test_development_may_use_the_built_in_secrets(monkeypatch: pytest.MonkeyPatc
     monkeypatch.setenv("DATABASE_URL", "sqlite://")
     monkeypatch.delenv("JWT_SECRET", raising=False)
     assert Settings(_env_file=None).jwt_secret == DEFAULT_JWT_SECRET
+
+
+def test_production_may_issue_its_own_salary_accounts(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("ENVIRONMENT", "production")
+    monkeypatch.setenv("DATABASE_URL", "sqlite://")
+    monkeypatch.setenv("TOKEN_HMAC_SECRET", "h" * 40)
+    monkeypatch.setenv("JWT_SECRET", "j" * 40)
+    monkeypatch.setenv("KYC_PROVIDER", "didit")
+    monkeypatch.setenv("LIMITS", '{"NG": {"default": {"per_txn_minor": 100000}}}')
+    monkeypatch.setenv("PAYMENTS_PROVIDER", "internal")
+    assert Settings(_env_file=None).payments_provider == "internal"
