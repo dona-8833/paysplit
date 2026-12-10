@@ -7,7 +7,8 @@ import { RequireAuth } from "@/app/guards/RequireAuth"
 import { router } from "@/app/router"
 import { clearAccessToken, setAccessToken } from "@/lib/api-client"
 import { POPULATED_DASHBOARD } from "@/test/fixtures/dashboard"
-import { makeOnboarding } from "@/test/fixtures/onboarding"
+import { ALLOWED, makeOnboarding } from "@/test/fixtures/onboarding"
+import { makeSalaryAccount } from "@/test/fixtures/salary-account"
 import { apiErrorBody, jsonResponse, mockApi, renderRoute } from "@/test/render"
 
 import { OverviewCards } from "./components/OverviewCards"
@@ -86,23 +87,28 @@ describe("dashboard onboarding card", () => {
     mockApi({ "/me/onboarding": [200, makeOnboarding()] })
     renderDashboard()
 
-    expect(await screen.findByText("No account number yet")).toBeInTheDocument()
-    expect(screen.getByText("₦0.00")).toBeInTheDocument()
+    // No account yet: the state and how to unlock it, not a balance.
+    expect(await screen.findByText("Salary account is locked")).toBeInTheDocument()
+    expect(screen.getByText("Verify your identity to set up your salary account.")).toBeInTheDocument()
+    expect(screen.queryByText("₦0.00")).not.toBeInTheDocument()
     expect(screen.getByText("No set rule")).toBeInTheDocument()
     expect(screen.getByText("No activity yet")).toBeInTheDocument()
     expect(screen.getByText("No wallet yet")).toBeInTheDocument()
     expect(screen.queryByText(/from last month/)).not.toBeInTheDocument()
-    await vi.waitFor(() =>
-      expect(screen.getByRole("link", { name: "View Account Details" })).toHaveAttribute("aria-disabled", "true"),
-    )
+    expect(screen.getByRole("link", { name: "How to unlock" })).toHaveAttribute("href", "/kyc/identity")
   })
 })
 
 describe("dashboard components with data", () => {
-  it("render balances and split figures", () => {
-    mockApi({})
+  it("render balances and split figures", async () => {
+    setAccessToken("jwt")
+    mockApi({
+      "/me/onboarding": [200, makeOnboarding({ capabilities: { request_salary_account: ALLOWED, view_salary_account: ALLOWED } })],
+      "/salary-account": [200, makeSalaryAccount()],
+    })
     renderRoute("/", <OverviewCards data={POPULATED_DASHBOARD} />)
-    expect(screen.getByText(/₦850,000/)).toBeInTheDocument()
+    expect(await screen.findByText(/₦850,000/)).toBeInTheDocument()
+    expect(screen.getByText("0123456789 · PaySplit Bank")).toBeInTheDocument()
     expect(screen.getByText("6 Split running")).toBeInTheDocument()
     expect(screen.getByText("72% of Salary")).toBeInTheDocument()
   })

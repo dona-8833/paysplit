@@ -1,9 +1,7 @@
-import { useState } from "react"
-import { Link } from "react-router"
-
-import { LockedAction } from "@/components/common/LockedAction"
 import { StatCard } from "@/components/common/StatCard"
-import { formatNaira } from "@/lib/format"
+import { DashboardSalaryAccount } from "@/features/salary-account/components/DashboardSalaryAccount"
+import { useSalarySchedule } from "@/features/salary-account/hooks"
+import { formatDate, formatNaira } from "@/lib/format"
 import type { DashboardData } from "../data"
 
 /** "₦0.0" is how the design shows an amount that has no data yet. */
@@ -14,8 +12,9 @@ function amountOrZero(amount: number | undefined) {
 type OverviewCardsProps = { data: DashboardData }
 
 export function OverviewCards({ data }: OverviewCardsProps) {
-  const [showBalance, setShowBalance] = useState(true)
   const { splitAllocation, wallets } = data
+  // An estimate from the salary day; a split only runs once the salary is confirmed.
+  const nextSplit = useSalarySchedule().data?.next_expected_split_date
   const balance = data.salaryBalance ? formatNaira(data.salaryBalance) : "₦0.00"
 
   return (
@@ -23,31 +22,7 @@ export function OverviewCards({ data }: OverviewCardsProps) {
       aria-label="Account overview"
       className="grid w-full gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(0,920px)] xl:items-start"
     >
-      <div className="flex flex-col xl:pt-[39px]">
-        <h2 className="text-base leading-5 text-[#171918]">Salary Account Balance</h2>
-        <div className="mt-[21px] flex items-center gap-4">
-          <p className="text-[44px] leading-[54px] font-bold text-[#171918]">
-            {showBalance ? balance : "₦*****"}
-          </p>
-          <button
-            type="button"
-            onClick={() => setShowBalance((value) => !value)}
-            aria-label={showBalance ? "Hide balance" : "Show balance"}
-            aria-pressed={!showBalance}
-            className="flex size-10 items-center justify-center rounded-full transition-colors hover:bg-[#eef2f6]"
-          >
-            <img src="/images/auth/eye.svg" alt="" width={24} height={24} className="block size-9" />
-          </button>
-        </div>
-        <p className="mt-[10px] flex flex-wrap items-center gap-x-[13px] text-sm leading-5 text-[#555653]">
-          <span>No account number yet</span>
-          <LockedAction action="view_salary_account" display="compact">
-            <Link to="/salary-account" className="text-blue-500 hover:underline">
-              View Account Details
-            </Link>
-          </LockedAction>
-        </p>
-      </div>
+      <DashboardSalaryAccount balance={balance} />
 
       <div className="grid gap-5 sm:grid-cols-3">
         <StatCard
@@ -82,7 +57,7 @@ export function OverviewCards({ data }: OverviewCardsProps) {
         <StatCard
           title="Expected Next Split Run"
           to="/split-rules"
-          value={data.nextSplitRun ?? "-"}
+          value={nextSplit ? formatDate(nextSplit, { short: true }) : (data.nextSplitRun ?? "-")}
           footer={
             <>
               <span className="truncate">Fund Status:</span>

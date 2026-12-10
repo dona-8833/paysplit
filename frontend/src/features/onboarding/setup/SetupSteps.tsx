@@ -6,7 +6,8 @@ import { ChoiceCards } from "@/components/ui/choice-cards"
 import { SegmentedControl } from "@/components/ui/segmented-control"
 import { SelectField, type SelectOption } from "@/components/ui/select-field"
 import { TextField } from "@/components/ui/text-field"
-import { formatAmountInput, formatNaira, ordinal, parseAmountInput } from "@/lib/format"
+import { SALARY_DAYS, SHORT_MONTH_HELP } from "@/features/salary-account/schedule"
+import { formatAmountInput, formatNaira, parseAmountInput } from "@/lib/format"
 import {
   ACCENT_COLORS,
   BANKS,
@@ -29,7 +30,6 @@ function Row({ children }: { children: ReactNode }) {
   return <div className="flex w-full flex-col items-start gap-5 sm:flex-row">{children}</div>
 }
 
-const PAYDAYS = Array.from({ length: 31 }, (_, index) => ({ value: String(index + 1), label: ordinal(index + 1) }))
 
 type FieldsProps = {
   data: SetupData
@@ -65,11 +65,16 @@ export function IncomeFields({ data, update, errors }: FieldsProps) {
         />
         <SelectField
           label="Expected Payday Day of Month"
-          options={PAYDAYS}
+          options={SALARY_DAYS}
           value={String(data.payday)}
+          aria-describedby="payday-help"
           onChange={(event) => update({ payday: Number(event.target.value) })}
+          error={errors.payday}
         />
       </Row>
+      <p id="payday-help" className="-mt-2 text-sm leading-5 text-ink-600">
+        {SHORT_MONTH_HELP}
+      </p>
     </>
   )
 }

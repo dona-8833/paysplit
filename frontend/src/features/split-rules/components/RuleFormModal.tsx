@@ -4,7 +4,7 @@ import { LockedAction } from "@/components/common/LockedAction"
 
 import { Button } from "@/components/ui/button"
 import { Modal, ModalActions, TextureHeader } from "@/components/ui/modal"
-import { useDestinations } from "@/features/destinations/store"
+import { useBeneficiaries, useWallets } from "@/features/destinations/hooks"
 import { useCapability } from "@/features/onboarding/hooks"
 import { INITIAL_SETUP_DATA, validateStep, type SetupData, type SetupErrors } from "@/features/onboarding/setup/setup"
 import { RuleFields } from "@/features/onboarding/setup/SetupSteps"
@@ -52,7 +52,8 @@ export function RuleFormModal({ open, ...props }: RuleFormModalProps) {
 }
 
 function RuleForm({ onClose, rule, draft }: Omit<RuleFormModalProps, "open">) {
-  const destinations = useDestinations()
+  const wallets = useWallets().data ?? []
+  const beneficiaries = useBeneficiaries().data ?? []
   const canActivate = useCapability("activate_split_rule").allowed
   /** Which submit button was pressed: activate ("active") or save as draft ("paused"). */
   const intent = useRef<RuleStatus | null>(null)
@@ -111,7 +112,7 @@ function RuleForm({ onClose, rule, draft }: Omit<RuleFormModalProps, "open">) {
             update={update}
             errors={errors}
             showHeading={false}
-            destinations={destinationOptions(destinations)}
+            destinations={destinationOptions({ wallets, beneficiaries })}
           />
         </div>
         <ModalActions divider="medium">

@@ -2,26 +2,26 @@ import { cn } from "cn"
 import { Link } from "react-router"
 
 import { CategoryTag } from "@/components/common/CategoryTag"
+import { StatusBadge } from "@/components/common/StatusBadge"
 import { TableEmpty } from "@/components/common/TablePanel"
 import { TableCheckbox } from "@/components/ui/table-checkbox"
 import type { useRowSelection } from "@/hooks/useRowSelection"
-import type { Beneficiary } from "../data"
-import { formatNextSplit, maskAccountNumber } from "../format"
+import { categoryLabel, type BeneficiarySummary } from "../types"
 
 const COLUMNS = "grid grid-cols-[42px_250px_231px_205px_203px_minmax(100px,1fr)_90px] items-center pr-[11px] pl-[14px]"
 
 type BeneficiaryTableProps = {
   labelledBy: string
-  rows: Beneficiary[]
+  rows: BeneficiarySummary[]
   total: number
   selection: ReturnType<typeof useRowSelection>
-  onEdit: (beneficiary: Beneficiary) => void
-  onRemove: (beneficiary: Beneficiary) => void
+  onEdit: (beneficiary: BeneficiarySummary) => void
+  onRemove: (beneficiary: BeneficiarySummary) => void
 }
 
 const actionClass = "flex size-6 items-center justify-center rounded-[6px] transition-colors hover:bg-[#f2f2f2]"
 
-/** Saved recipients with their bank details, category and next split date. */
+/** Saved recipients with their bank, masked account number, category and split rule. */
 export function BeneficiaryTable({ labelledBy, rows, total, selection, onEdit, onRemove }: BeneficiaryTableProps) {
   const ids = rows.map((row) => row.id)
   return (
@@ -41,7 +41,7 @@ export function BeneficiaryTable({ labelledBy, rows, total, selection, onEdit, o
             <span role="columnheader">Bank Name</span>
             <span role="columnheader">Account Number</span>
             <span role="columnheader">Category</span>
-            <span role="columnheader">Next split</span>
+            <span role="columnheader">Split rule</span>
             <span role="columnheader" className="text-right">
               Action
             </span>
@@ -62,21 +62,19 @@ export function BeneficiaryTable({ labelledBy, rows, total, selection, onEdit, o
               </span>
               <span role="cell" className="flex min-w-0 items-center gap-2">
                 <span className="truncate">{person.name}</span>
-                {person.status === "paused" && (
-                  <span className="shrink-0 rounded-full bg-[#f2f2f2] px-[6px] py-0.5 text-xs leading-4 text-[#727272]">Paused</span>
-                )}
+                {!person.verified && <StatusBadge tone="pending" label="Not verified" className="shrink-0" />}
               </span>
               <span role="cell" className="truncate">
-                {person.bankName}
+                {person.bank_name}
               </span>
               <span role="cell" className="tracking-[0.3px]">
-                {maskAccountNumber(person.accountNumber)}
+                {person.account_number_masked}
               </span>
               <span role="cell">
-                <CategoryTag>{person.category}</CategoryTag>
+                <CategoryTag>{categoryLabel(person.category, "beneficiary")}</CategoryTag>
               </span>
-              <span role="cell" className="font-semibold">
-                {person.status === "paused" ? "-" : formatNextSplit(person.nextSplit)}
+              <span role="cell" className="truncate pr-2">
+                {person.linked_rule ? person.linked_rule.name : <span className="text-[#727272]">No rule</span>}
               </span>
               <span role="cell" className="flex items-center justify-end gap-[6px]">
                 <Link to={`/wallet/beneficiaries/${person.id}`} aria-label={`View ${person.name}`} className={actionClass}>

@@ -1,22 +1,29 @@
-import { ConfirmDialog } from "@/components/common/ConfirmDialog"
-import type { Beneficiary } from "../data"
-import { removeBeneficiary } from "../store"
+import { useDeleteBeneficiary } from "../hooks"
+import type { BeneficiarySummary } from "../types"
+import { RemoveDestinationDialog } from "./RemoveDestinationDialog"
 
 type RemoveBeneficiaryModalProps = {
-  beneficiary: Beneficiary | null
+  beneficiary: Pick<BeneficiarySummary, "id" | "name"> | null
   onClose: () => void
+  onRemoved?: () => void
 }
 
-/** Confirms removing a beneficiary and stopping their splits. */
-export function RemoveBeneficiaryModal({ beneficiary, onClose }: RemoveBeneficiaryModalProps) {
+/** Confirms removing a beneficiary; asks about its split rule when it has one. */
+export function RemoveBeneficiaryModal({ beneficiary, onClose, onRemoved }: RemoveBeneficiaryModalProps) {
+  return beneficiary ? <RemoveBeneficiary key={beneficiary.id} beneficiary={beneficiary} onClose={onClose} onRemoved={onRemoved} /> : null
+}
+
+function RemoveBeneficiary({ beneficiary, onClose, onRemoved }: RemoveBeneficiaryModalProps & { beneficiary: Pick<BeneficiarySummary, "id" | "name"> }) {
+  const remove = useDeleteBeneficiary(beneficiary.id)
   return (
-    <ConfirmDialog
-      open={beneficiary !== null}
-      title={`Remove ${beneficiary?.name}?`}
-      description="Splits to this beneficiary will stop. Past transfers stay in your history."
-      confirmLabel="Remove"
-      onConfirm={() => beneficiary && removeBeneficiary(beneficiary.id)}
+    <RemoveDestinationDialog
+      open
+      kind="beneficiary"
+      name={beneficiary.name}
+      remove={(deleteRule) => remove.mutateAsync(deleteRule)}
+      pending={remove.isPending}
       onClose={onClose}
+      onRemoved={() => onRemoved?.()}
     />
   )
 }

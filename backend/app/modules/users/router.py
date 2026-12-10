@@ -8,6 +8,7 @@ from app.api.deps import require_email_verified
 from app.db.session import get_db
 from app.modules.audit.service import record
 from app.modules.kyc.models import KycVerification
+from app.modules.salary_account import service as salary_service
 from app.modules.users import service
 from app.modules.users.eligibility import onboarding
 from app.modules.users.models import User
@@ -18,6 +19,8 @@ from app.modules.users.schemas import (
     OnboardingStepOut,
     ProfileOut,
     ProfileUpdate,
+    SalaryScheduleOut,
+    SalaryScheduleUpdate,
 )
 
 router = APIRouter(prefix="/me", tags=["users"])
@@ -66,6 +69,34 @@ def update_profile(
     record(session, "profile.updated", user.id, metadata={"country_code": country})
     session.commit()
     return profile_out(user)
+
+
+@router.put("/salary-schedule", response_model=SalaryScheduleOut)
+def update_salary_schedule(
+    data: SalaryScheduleUpdate,
+    user: User = Depends(require_email_verified),
+    session: Session = Depends(get_db),
+) -> SalaryScheduleOut:
+    user.expected_salary_day = data.expected_salary_day
+    record(
+        session,
+        "salary_schedule.updated",
+        user.id,
+        metadata={"expected_salary_day": data.expected_salary_day},
+    )
+    session.commit()
+    return salary_schedule_out(session, user)
+
+
+@router.get("/salary-schedule", response_model=SalaryScheduleOut)
+def get_salary_schedule(
+    user: User = Depends(require_email_verified), session: Session = Depends(get_db)
+) -> SalaryScheduleOut:
+    return salary_schedule_out(session, user)
+
+
+def salary_schedule_out(session: Session, user: User) -> SalaryScheduleOut:
+    return SalaryScheduleOut.model_validate(salary_service.schedule(session, user))
 
 
 def onboarding_response(session: Session, user: User) -> OnboardingOut:

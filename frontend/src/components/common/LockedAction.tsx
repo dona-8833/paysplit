@@ -8,13 +8,13 @@ import {
 import { cn } from "cn"
 import { Lock } from "lucide-react"
 import { Tooltip } from "radix-ui"
-import { Link } from "react-router"
 
-import { lockedActionMessage } from "@/features/onboarding/copy"
 import { useCapability } from "@/features/onboarding/hooks"
-import { stepPath } from "@/features/onboarding/step-routes"
 import type { Action } from "@/features/onboarding/types"
+import { describeRestriction } from "@/lib/restrictions"
 import { toast } from "@/lib/toast"
+
+import { RestrictionNotice } from "./RestrictionNotice"
 
 type ControlProps = Pick<
   ComponentProps<"button">,
@@ -47,14 +47,16 @@ export function LockedAction({ action, children, display = "inline", className }
 
   if (capability.allowed) return children
 
-  const message = capability.isLoading
-    ? CHECKING
-    : lockedActionMessage(action, {
-        reason_code: capability.reasonCode,
+  // A denied capability is the same restriction the server would answer with (403 ACTION_RESTRICTED).
+  const restriction = capability.isLoading
+    ? { code: "ACTION_RESTRICTED" as const, message: CHECKING, next: null }
+    : describeRestriction({
+        code: "ACTION_RESTRICTED",
         message: capability.message,
-        unlock_step: capability.unlockStep,
-      })
-  const unlockTo = capability.unlockStep ? stepPath(capability.unlockStep) : null
+        details: { action, reason_code: capability.reasonCode, unlock_step: capability.unlockStep },
+      })!
+  const message = restriction.message
+  const unlockTo = restriction.next?.kind === "unlock" ? restriction.next.to : null
 
   function explain(event: MouseEvent<HTMLButtonElement>) {
     event.preventDefault()
@@ -112,15 +114,7 @@ export function LockedAction({ action, children, display = "inline", className }
   return (
     <div className={cn("flex flex-col gap-1.5", className)}>
       {lockedControl}
-      <p className="flex flex-wrap items-center gap-x-2 font-inter text-sm leading-5 text-ink-600">
-        <Lock aria-hidden="true" className="size-3.5 shrink-0" />
-        <span id={noteId}>{message}</span>
-        {unlockTo && (
-          <Link to={unlockTo} className="font-medium text-blue-500 underline">
-            How to unlock
-          </Link>
-        )}
-      </p>
+      <RestrictionNotice restriction={restriction} id={noteId} />
     </div>
   )
 }

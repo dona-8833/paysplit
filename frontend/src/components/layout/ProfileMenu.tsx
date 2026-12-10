@@ -4,7 +4,7 @@ import { Link, useNavigate } from "react-router"
 import { Button } from "@/components/ui/button"
 import { CornerDialog, CornerDialogClose, CornerDialogTitle } from "@/components/ui/corner-dialog"
 import { useLogout } from "@/features/auth/hooks"
-import { SalaryAccountDetails } from "@/features/salary-account/SalaryAccountDetails"
+import { SalaryAccountView } from "@/features/salary-account/components/SalaryAccountView"
 import { fullName, useProfile } from "@/lib/profile"
 
 function Divider() {
@@ -84,7 +84,7 @@ export function ProfileMenu({ open, onClose }: ProfileMenuProps) {
         </CornerDialogClose>
       </div>
       <Divider />
-      <SalaryAccountDetails className="px-6 pt-5 pb-[25px]" />
+      <SalaryAccountView variant="summary" className="px-6 pt-5 pb-[25px]" />
       <Divider />
       <div className="grid grid-cols-2 gap-3 p-6">
         <Button variant="light-outline" size="xl" onClick={() => setConfirmingSignOut(true)}>

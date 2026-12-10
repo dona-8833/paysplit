@@ -3,6 +3,9 @@ import { downloadCsv } from "@/lib/csv"
 import { KYC_STATUS_TEXT, unlockPhrase } from "@/features/onboarding/copy"
 import { useOnboarding } from "@/features/onboarding/hooks"
 import type { Onboarding } from "@/features/onboarding/types"
+import { useSalaryAccount, useSalarySchedule } from "@/features/salary-account/hooks"
+import type { SalaryAccount, SalarySchedule } from "@/features/salary-account/types"
+import { formatDate, previousMonthName } from "@/lib/format"
 import { CashFlowChart } from "./components/CashFlowChart"
 import { DashboardHero } from "./components/DashboardHero"
 import { OnboardingCard } from "./components/Onboarding"
@@ -26,12 +29,35 @@ function downloadActivityCsv(activities: Activity[]) {
   ])
 }
 
-/** Hero notification slides, from the user's real onboarding state. */
-function notificationMessages(onboarding: Onboarding | undefined): string[] {
+const ACCOUNT_TEXT: Partial<Record<SalaryAccount["status"], string>> = {
+  pending: "Your salary account is being opened. This usually takes a few minutes.",
+  failed: "Your salary account needs attention. Open it to see what to do.",
+  suspended: "Your salary account is suspended. Contact support to restore it.",
+}
+
+/** One line about this month's salary; awaited is never worded as a success. */
+function scheduleText(schedule: SalarySchedule | undefined) {
+  const date = schedule?.next_expected_salary_date
+  if (!schedule || !date) return null
+  if (schedule.cycle_status === "awaited") return `Salary for ${previousMonthName(date)} hasn't arrived yet.`
+  if (schedule.cycle_status === "received") return "Salary received."
+  return `Next expected salary: ${formatDate(date)} (estimate).`
+}
+
+/** Hero notification slides, from the user's real onboarding, account and schedule state. */
+function notificationMessages(
+  onboarding: Onboarding | undefined,
+  account: SalaryAccount | undefined,
+  schedule: SalarySchedule | undefined,
+): string[] {
   if (!onboarding) return ["Loading your updates…"]
-  if (onboarding.is_complete) return ["You're all set. Split updates will appear here."]
   const messages = []
-  if (onboarding.next_step) messages.push(`Next step: ${unlockPhrase(onboarding.next_step).toLowerCase()}.`)
+  const accountText = account && ACCOUNT_TEXT[account.status]
+  if (accountText) messages.push(accountText)
+  const salaryText = scheduleText(schedule)
+  if (salaryText) messages.push(salaryText)
+  if (onboarding.is_complete) return messages.length ? messages : ["You're all set. Split updates will appear here."]
+  if (onboarding.next_step) messages.unshift(`Next step: ${unlockPhrase(onboarding.next_step).toLowerCase()}.`)
   messages.push(KYC_STATUS_TEXT[onboarding.kyc_status])
   return messages
 }
@@ -43,13 +69,15 @@ function notificationMessages(onboarding: Onboarding | undefined): string[] {
 export function DashboardPage() {
   const firstName = useFirstName()
   const onboarding = useOnboarding()
+  const account = useSalaryAccount()
+  const schedule = useSalarySchedule()
   const data = EMPTY_DASHBOARD
 
   return (
     <div className="flex w-full flex-col items-center">
       <DashboardHero
         firstName={firstName}
-        notifications={notificationMessages(onboarding.data)}
+        notifications={notificationMessages(onboarding.data, account.data, schedule.data)}
         onExport={() => downloadActivityCsv(data.activities)}
       />
 

@@ -1,6 +1,17 @@
 import { describe, expect, it } from "vitest"
 
-import { formatAmountInput, formatNaira, greeting, longDateParts, ordinal, parseAmountInput } from "./format"
+import {
+  formatAmountInput,
+  formatDate,
+  formatMinorNaira,
+  formatNaira,
+  greeting,
+  longDateParts,
+  ordinal,
+  parseAmountInput,
+  previousMonthName,
+  timeZoneForCountry,
+} from "./format"
 
 describe("format", () => {
   it("formats naira amounts with grouping", () => {
@@ -30,5 +41,30 @@ describe("dashboard dates", () => {
 
   it("splits the long date into weekday and the rest", () => {
     expect(longDateParts(new Date(2025, 11, 25))).toEqual({ weekday: "Thursday", rest: "December 25th, 2025" })
+  })
+})
+
+describe("money and server dates", () => {
+  it("formats kobo as naira", () => {
+    expect(formatMinorNaira(1_250_050)).toBe("₦12,500.50")
+    expect(formatMinorNaira(0)).toBe("₦0.00")
+  })
+
+  it("uses Lagos time for Nigerian profiles", () => {
+    expect(timeZoneForCountry("NG")).toBe("Africa/Lagos")
+    expect(timeZoneForCountry("ng")).toBe("Africa/Lagos")
+    expect(timeZoneForCountry(null)).toBeUndefined()
+  })
+
+  it("shows a date-only value as that calendar day, and timestamps in the given zone", () => {
+    expect(formatDate("2026-12-28", { locale: "en-GB" })).toBe("28 December 2026")
+    expect(formatDate("2026-12-28", { locale: "en-GB", short: true })).toBe("28 Dec")
+    // 23:30 UTC on the 31st is already 1 January in Lagos.
+    expect(formatDate("2026-12-31T23:30:00Z", { locale: "en-GB", timeZone: "Africa/Lagos" })).toBe("1 January 2027")
+  })
+
+  it("names the month before a date", () => {
+    expect(previousMonthName("2027-01-28", "en-GB")).toBe("December")
+    expect(previousMonthName("2026-03-31", "en-GB")).toBe("February")
   })
 })

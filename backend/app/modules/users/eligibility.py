@@ -12,6 +12,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.modules.kyc.models import KycVerification
+from app.modules.salary_account.models import SalaryAccount
 from app.modules.users.models import User
 
 
@@ -27,6 +28,10 @@ class Action(StrEnum):
     view_salary_account = "view_salary_account"
     run_split_now = "run_split_now"
     start_kyc = "start_kyc"
+    request_salary_account = "request_salary_account"
+    receive_salary = "receive_salary"
+    execute_split = "execute_split"
+    beneficiary_transfer = "beneficiary_transfer"
 
 
 class StepKey(StrEnum):
@@ -91,7 +96,24 @@ _GENERAL_ACTIONS: Final[frozenset[Action]] = frozenset(
     }
 )
 _KYC_ACTIONS: Final[frozenset[Action]] = frozenset(
-    {Action.activate_split_rule, Action.move_wallet_to_salary}
+    {
+        Action.request_salary_account,
+        Action.receive_salary,
+        Action.activate_split_rule,
+        Action.execute_split,
+        Action.run_split_now,
+        Action.beneficiary_transfer,
+        Action.move_wallet_to_salary,
+    }
+)
+_SALARY_ACTIVE_ACTIONS: Final[frozenset[Action]] = frozenset(
+    {
+        Action.view_salary_account,
+        Action.execute_split,
+        Action.run_split_now,
+        Action.beneficiary_transfer,
+        Action.move_wallet_to_salary,
+    }
 )
 
 
@@ -179,7 +201,7 @@ def evaluate(snapshot: EligibilitySnapshot) -> Eligibility:
                     "Complete your profile to continue.",
                     StepKey.profile,
                 )
-        elif action in _KYC_ACTIONS or action in {Action.view_salary_account, Action.run_split_now}:
+        elif action in _KYC_ACTIONS or action == Action.view_salary_account:
             if not snapshot.profile_complete:
                 denial = Denial(
                     ReasonCode.PROFILE_INCOMPLETE,
@@ -188,10 +210,12 @@ def evaluate(snapshot: EligibilitySnapshot) -> Eligibility:
                 )
             elif snapshot.kyc_status != "approved":
                 denial = _kyc_denial(snapshot)
-            elif (
-                action in {Action.view_salary_account, Action.run_split_now}
-                and snapshot.salary_account_status != "active"
-            ):
+            elif action in _SALARY_ACTIVE_ACTIONS and snapshot.salary_account_status != "active":
+                denial = _salary_denial(snapshot.salary_account_status)
+            elif action == Action.receive_salary and snapshot.salary_account_status in {
+                None,
+                "suspended",
+            }:
                 denial = _salary_denial(snapshot.salary_account_status)
         elif action not in _GENERAL_ACTIONS:
             denial = Denial(
@@ -209,6 +233,7 @@ def build_snapshot(session: Session, user: User) -> EligibilitySnapshot:
         .where(KycVerification.user_id == user.id)
         .order_by(KycVerification.created_at.desc())
     )
+    salary_account = session.scalar(select(SalaryAccount).where(SalaryAccount.user_id == user.id))
     return EligibilitySnapshot(
         user_status=user.status,
         email_verified=user.email_verified_at is not None,
@@ -217,6 +242,7 @@ def build_snapshot(session: Session, user: User) -> EligibilitySnapshot:
         kyc_status=verification.overall_status if verification else user.kyc_status,
         identity_status=verification.identity_status if verification else "not_started",
         liveness_status=verification.liveness_status if verification else "not_started",
+        salary_account_status=salary_account.status if salary_account else None,
         expected_salary_day=user.expected_salary_day,
     )
 
@@ -294,7 +320,12 @@ def onboarding(
             else "locked"
             if snapshot.kyc_status != "approved"
             else "not_started",
-            "required_for": [Action.view_salary_account, Action.run_split_now],
+            "required_for": [
+                Action.request_salary_account,
+                Action.view_salary_account,
+                Action.receive_salary,
+                Action.run_split_now,
+            ],
             "blocking_reason": None
             if snapshot.salary_account_status == "active"
             else ReasonCode.SALARY_ACCOUNT_NOT_REQUESTED,

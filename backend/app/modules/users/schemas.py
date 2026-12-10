@@ -61,3 +61,15 @@ class ProfileOut(BaseModel):
     phone_e164: str | None
     phone_masked: str | None
     profile_complete: bool
+
+
+class SalaryScheduleUpdate(BaseModel):
+    expected_salary_day: int = Field(ge=1, le=31)
+
+
+class SalaryScheduleOut(BaseModel):
+    expected_salary_day: int | None
+    next_expected_salary_date: str | None
+    next_expected_split_date: str | None
+    cycle_status: str | None
+    is_estimate: bool

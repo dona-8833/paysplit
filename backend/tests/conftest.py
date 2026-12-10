@@ -13,7 +13,7 @@ from fakes.email import FakeEmailClient
 from fastapi import Depends
 from fastapi.testclient import TestClient
 from sqlalchemy import BigInteger, create_engine, event, text
-from sqlalchemy.dialects.postgresql import CITEXT, INET
+from sqlalchemy.dialects.postgresql import BYTEA, CITEXT, INET
 from sqlalchemy.engine import Engine
 from sqlalchemy.ext.compiler import compiles
 from sqlalchemy.orm import Session, sessionmaker
@@ -26,9 +26,13 @@ from app.main import create_app
 from app.modules.audit.models import AuditLog
 from app.modules.auth import service as auth_service
 from app.modules.auth.models import AuthToken, RefreshSession
+from app.modules.beneficiaries.models import Beneficiary
 from app.modules.kyc.models import KycEvent, KycVerification, WebhookEvent
+from app.modules.ledger.models import LedgerAccount, LedgerEntry, LedgerJournal
 from app.modules.notifications.models import Notification
+from app.modules.salary_account.models import SalaryAccount, SalaryPayment
 from app.modules.users.models import User
+from app.modules.wallets.models import Wallet
 
 
 @compiles(CITEXT, "sqlite")
@@ -39,6 +43,11 @@ def compile_citext_for_sqlite(type_: CITEXT, compiler: Any, **kw: Any) -> str:
 @compiles(INET, "sqlite")
 def compile_inet_for_sqlite(type_: INET, compiler: Any, **kw: Any) -> str:
     return "TEXT"
+
+
+@compiles(BYTEA, "sqlite")
+def compile_bytea_for_sqlite(type_: BYTEA, compiler: Any, **kw: Any) -> str:
+    return "BLOB"
 
 
 @compiles(BigInteger, "sqlite")
@@ -107,6 +116,13 @@ def database(tmp_path: Path) -> Iterator[tuple[Engine, sessionmaker[Session]]]:
         KycVerification.__table__,
         KycEvent.__table__,
         WebhookEvent.__table__,
+        SalaryAccount.__table__,
+        SalaryPayment.__table__,
+        LedgerAccount.__table__,
+        LedgerJournal.__table__,
+        LedgerEntry.__table__,
+        Wallet.__table__,
+        Beneficiary.__table__,
     ]
     Base.metadata.create_all(engine, tables=tables)
     AuditLog.__table__.c.metadata.server_default = audit_default

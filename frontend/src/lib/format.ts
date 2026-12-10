@@ -36,3 +36,51 @@ export function longDateParts(date: Date) {
     rest: `${date.toLocaleDateString("en-US", { month: "long" })} ${ordinal(date.getDate())}, ${date.getFullYear()}`,
   }
 }
+
+/** Kobo (integer minor units) -> "₦12,500.50". */
+export function formatMinorNaira(minor: number) {
+  return new Intl.NumberFormat("en-NG", { style: "currency", currency: "NGN", minimumFractionDigits: 2 }).format(minor / 100)
+}
+
+const COUNTRY_TIME_ZONES: Record<string, string> = { NG: "Africa/Lagos" }
+
+/** The time zone we show times in for a profile country; undefined means the browser's own. */
+export function timeZoneForCountry(countryCode: string | null | undefined) {
+  return countryCode ? COUNTRY_TIME_ZONES[countryCode.toUpperCase()] : undefined
+}
+
+const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/
+
+/**
+ * A server date or timestamp in the user's locale. A date-only value ("2026-12-28") is a calendar
+ * day, not an instant, so it's shown as that day whatever the zone; timestamps use `timeZone`.
+ */
+export function formatDate(
+  value: string,
+  {
+    timeZone,
+    locale,
+    withWeekday = false,
+    short = false,
+  }: { timeZone?: string; locale?: string; withWeekday?: boolean; short?: boolean } = {},
+) {
+  const dateOnly = DATE_ONLY.test(value)
+  const date = new Date(dateOnly ? `${value}T12:00:00Z` : value)
+  if (Number.isNaN(date.getTime())) return value
+  return new Intl.DateTimeFormat(locale, {
+    day: "numeric",
+    month: short ? "short" : "long",
+    ...(short ? {} : { year: "numeric" as const }),
+    ...(withWeekday ? { weekday: "short" as const } : {}),
+    timeZone: dateOnly ? "UTC" : timeZone,
+  }).format(date)
+}
+
+/** "December" for the month before a date-only value ("2027-01-28" -> "December"). */
+export function previousMonthName(value: string, locale?: string) {
+  const date = new Date(`${value}T12:00:00Z`)
+  if (Number.isNaN(date.getTime())) return ""
+  date.setUTCDate(1)
+  date.setUTCMonth(date.getUTCMonth() - 1)
+  return new Intl.DateTimeFormat(locale, { month: "long", timeZone: "UTC" }).format(date)
+}

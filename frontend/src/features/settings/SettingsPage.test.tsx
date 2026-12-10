@@ -20,8 +20,9 @@ describe("settings page", () => {
     expect(markup).toContain("January 2024")
     // Account details come from the server once the salary account exists; no placeholder number.
     expect(markup).not.toContain("1029384756")
-    expect(markup).toContain('aria-label="Loading account details"')
-    expect(markup).toContain("Dec Trip Fund")
+    expect(markup).toContain('aria-label="Loading salary account"')
+    // Wallets come from GET /wallets; nothing is listed before it answers.
+    expect(markup).toContain("No wallets yet.")
     expect(markup).toContain('value="Talent Nation"')
     expect(markup).toContain("Last updated 24.04.2024")
   })

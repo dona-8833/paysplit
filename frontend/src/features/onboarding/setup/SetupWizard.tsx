@@ -4,6 +4,7 @@ import { useNavigate } from "react-router"
 
 import { Button } from "@/components/ui/button"
 import { Modal, ModalActions, TextureHeader } from "@/components/ui/modal"
+import { useUpdateSalarySchedule } from "@/features/salary-account/hooks"
 import { invalidateOnboarding, useOnboarding } from "../hooks"
 import { findStep } from "../steps"
 import { INITIAL_SETUP_DATA, SETUP_STEPS, validateStep } from "./setup"
@@ -23,6 +24,8 @@ export function SetupWizard() {
   const [chosenStep, setStep] = useState<number | null>(null)
   const step = chosenStep ?? (incomeDone ? 1 : 0)
   const { data, errors, setErrors, update } = useSetupForm(INITIAL_SETUP_DATA)
+  // The income step is the onboarding salary_date step: the payday is saved to the server.
+  const saveSalaryDay = useUpdateSalarySchedule()
   const Fields = STEP_FIELDS[step]
   const isLast = step === SETUP_STEPS.length - 1
 
@@ -31,11 +34,19 @@ export function SetupWizard() {
     setStep(next)
   }
 
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const stepErrors = validateStep(step, data)
     setErrors(stepErrors)
     if (Object.keys(stepErrors).length > 0) return
+    if (step === 0) {
+      try {
+        await saveSalaryDay.mutateAsync(data.payday)
+      } catch {
+        setErrors({ payday: "We couldn't save your payday. Please try again." })
+        return
+      }
+    }
     if (isLast) {
       void invalidateOnboarding(queryClient)
       navigate("/dashboard")
@@ -50,7 +61,7 @@ export function SetupWizard() {
         title="Configure your Salary Partitions"
         description={`Complete ${SETUP_STEPS.length} steps to activate automated payroll distribution.`}
       />
-      <form noValidate onSubmit={handleSubmit} className="flex w-full flex-col">
+      <form noValidate onSubmit={(event) => void handleSubmit(event)} className="flex w-full flex-col">
         <div className="flex w-full flex-col gap-5 px-6 pb-6">
           <SetupStepper current={step} />
           <Fields data={data} update={update} errors={errors} />
@@ -72,7 +83,7 @@ export function SetupWizard() {
               Go Back
             </Button>
           )}
-          <Button type="submit" variant="brand" size="xl" className="sm:flex-1">
+          <Button type="submit" variant="brand" size="xl" className="sm:flex-1" disabled={saveSalaryDay.isPending}>
             {submitLabel}
           </Button>
         </ModalActions>

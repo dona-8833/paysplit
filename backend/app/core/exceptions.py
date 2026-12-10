@@ -10,7 +10,7 @@ class AppError(Exception):
         status_code: int,
         fields: dict[str, str] | None = None,
         headers: dict[str, str] | None = None,
-        details: dict[str, str] | None = None,
+        details: dict[str, object] | None = None,
     ) -> None:
         self.code, self.message, self.status_code, self.fields, self.headers, self.details = (
             code,

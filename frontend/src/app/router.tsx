@@ -26,7 +26,7 @@ import { KYC_RETURN_PATH, LEGACY_KYC_RETURN_PATH } from "@/features/onboarding/d
 import { KycReturnPage } from "@/features/onboarding/pages/KycReturnPage"
 import { ProfileBasicsStep } from "@/features/onboarding/pages/ProfileBasicsStep"
 import { SetupWizard } from "@/features/onboarding/setup/SetupWizard"
-import { SalaryAccountPage } from "@/features/salary-account/SalaryAccountPage"
+import { SalaryAccountPage } from "@/features/salary-account/pages/SalaryAccountPage"
 
 /** Every signed-in page: a token (RequireAuth), then a verified email (RequireVerifiedEmail). */
 const signedIn = (
@@ -101,7 +101,8 @@ export const router = createBrowserRouter([
               {
                 path: "/salary-account",
                 element: (
-                  <RequireKyc action="view_salary_account">
+                  // Open once the user may request an account, so they can request it here.
+                  <RequireKyc action="request_salary_account">
                     <SalaryAccountPage />
                   </RequireKyc>
                 ),

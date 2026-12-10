@@ -1,19 +1,19 @@
 import { WalletStack } from "@/components/common/WalletStack"
 import { SUPPORT_EMAIL } from "@/config/constants"
-import { walletBalance } from "@/features/destinations/data"
 import { walletStyle } from "@/features/destinations/format"
-import { useDestinations } from "@/features/destinations/store"
-import { SalaryAccountDetails } from "@/features/salary-account/SalaryAccountDetails"
+import { useWallets } from "@/features/destinations/hooks"
+import { categoryLabel } from "@/features/destinations/types"
+import { SalaryAccountView } from "@/features/salary-account/components/SalaryAccountView"
 import { SettingsPanel, SettingsSection } from "./SettingsSection"
 
 /** Salary account details, wallets and support, under the profile card. */
 export function AccountSidebar() {
-  const { wallets } = useDestinations()
+  const wallets = useWallets().data ?? []
 
   return (
     <SettingsPanel>
       <SettingsSection title="Account Details" cardClassName="px-[15px] py-[14px]">
-        <SalaryAccountDetails />
+        <SalaryAccountView variant="summary" />
       </SettingsSection>
 
       <section aria-labelledby="settings-wallets" className="flex flex-col">
@@ -27,9 +27,10 @@ export function AccountSidebar() {
               wallets={wallets.map((wallet) => ({
                 id: wallet.id,
                 name: wallet.name,
-                category: wallet.category,
-                balance: walletBalance(wallet),
-                ...walletStyle(wallet),
+                category: categoryLabel(wallet.category),
+                // WalletStack shows naira; the API sends kobo.
+                balance: wallet.available_balance_minor / 100,
+                ...walletStyle(wallet.category),
                 to: `/wallet/${wallet.id}`,
               }))}
             />

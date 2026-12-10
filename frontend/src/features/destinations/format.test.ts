@@ -1,45 +1,33 @@
 import { describe, expect, it } from "vitest"
 
-import {
-  formatCreatedDate,
-  formatModifiedDate,
-  formatNextSplit,
-  formatRuleValue,
-  maskAccountNumber,
-  walletStyle,
-} from "./format"
-import { goalPercent, INITIAL_WALLETS, walletBalance } from "./data"
-import { slugify } from "./store"
+import { barPercent, formatCreatedDate, formatRuleValue, ruleLink, walletStyle } from "./format"
+import { categoryLabel } from "./types"
 
 describe("destination formatting", () => {
   it("formats dates as in the design", () => {
     expect(formatCreatedDate("2026-12-23")).toBe("Dec 23 2026")
-    expect(formatModifiedDate("2025-11-21")).toBe("Nov, 21 2025")
-    expect(formatNextSplit("2025-11-25")).toBe("Nov 25th")
   })
 
-  it("formats rule values and masks account numbers", () => {
-    expect(formatRuleValue({ method: "percentage", value: 20, lastModified: "2025-11-21" })).toBe("20%")
-    expect(formatRuleValue({ method: "fixed", value: 75_000, lastModified: "2025-11-21" })).toBe("₦75,000")
-    expect(maskAccountNumber("1029384857")).toBe("*****4857")
+  it("formats rule values from percent or kobo", () => {
+    expect(formatRuleValue({ method: "percentage", value: 20 })).toBe("20%")
+    expect(formatRuleValue({ method: "fixed", value: 7_500_000 })).toBe("₦75,000.00")
   })
 
-  it("picks tile artwork by category", () => {
-    expect(walletStyle({ accent: "Green", category: "Vacation" }).icon).toContain("wallet-vacation")
-    expect(walletStyle({ accent: "Blue", category: "Education" }).icon).toContain("wallet-investment")
-  })
-})
-
-describe("wallet figures", () => {
-  it("derives balance and goal progress", () => {
-    const [trip, emergency, wealth] = INITIAL_WALLETS
-    expect(walletBalance(trip)).toBe(450_000)
-    expect([goalPercent(trip), goalPercent(emergency), goalPercent(wealth)]).toEqual([30, 75, 90])
-    expect(goalPercent({ ...trip, target: null })).toBeNull()
+  it("caps the bar but not the label", () => {
+    expect(barPercent(130)).toBe(100)
+    expect(barPercent(42.6)).toBe(43)
+    expect(barPercent(null)).toBeNull()
   })
 
-  it("makes unique ids from names", () => {
-    expect(slugify("Dec Trip Fund", [])).toBe("dec-trip-fund")
-    expect(slugify("Dec Trip Fund!", ["dec-trip-fund"])).toBe("dec-trip-fund-2")
+  it("picks tile artwork and labels by category", () => {
+    expect(walletStyle("travel").icon).toContain("wallet-vacation")
+    expect(walletStyle("education").icon).toContain("wallet-investment")
+    expect(categoryLabel("emergency")).toBe("Emergency")
+    expect(categoryLabel("utilities", "beneficiary")).toBe("Utilities")
+  })
+
+  it("reconfigures an existing rule instead of creating another", () => {
+    expect(ruleLink("wallet", "w1", null)).toBe("/split-rules?create=wallet:w1")
+    expect(ruleLink("wallet", "w1", { id: "r9" })).toBe("/split-rules?edit=r9")
   })
 })

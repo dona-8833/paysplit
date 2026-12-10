@@ -72,3 +72,31 @@ export function mockApi(routes: Record<string, [number, unknown] | (() => Respon
 export function withQueryClient(node: ReactNode) {
   return <QueryClientProvider client={createQueryClient()}>{node}</QueryClientProvider>
 }
+
+type ServeReply = Response | ((init: RequestInit | undefined, url: URL) => Response | Promise<Response>)
+
+/**
+ * Answers fetches by "METHOD /path-suffix" (query strings ignored); an array replies in turn and its
+ * last entry repeats. Unknown routes get a 404. Returns the fetch mock to inspect calls.
+ */
+export function serveApi(routes: Record<string, ServeReply | ServeReply[]>) {
+  const fetchMock = mockFetch()
+  const counters: Record<string, number> = {}
+  fetchMock.mockImplementation(async (input, init) => {
+    const url = new URL(String(input instanceof Request ? input.url : input))
+    const method = init?.method ?? "GET"
+    // Longest suffix first, so "/wallets/w1/activity" beats "/wallets/w1".
+    const key = Object.keys(routes)
+      .sort((a, b) => b.length - a.length)
+      .find((route) => {
+        const [m, suffix] = route.split(" ")
+        return m === method && url.pathname.endsWith(suffix)
+      })
+    if (!key) return jsonResponse(404, apiErrorBody("NOT_FOUND", "Not found"))
+    const list = ([] as ServeReply[]).concat(routes[key])
+    const reply = list[Math.min(counters[key] ?? 0, list.length - 1)]
+    counters[key] = (counters[key] ?? 0) + 1
+    return typeof reply === "function" ? reply(init, url) : reply.clone()
+  })
+  return fetchMock
+}

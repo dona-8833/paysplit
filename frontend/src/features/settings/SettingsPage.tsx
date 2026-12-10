@@ -1,11 +1,12 @@
 import { PageHeader } from "@/components/layout/AppShell"
 import { KycStatusCard } from "@/features/onboarding/components/KycStatusCard"
+import { ExpectedSalary, SalaryDayForm } from "@/features/salary-account/components/SalarySchedule"
 import { AccountSidebar } from "./components/AccountSidebar"
 import { NotificationSettings } from "./components/NotificationSettings"
 import { ProfileCard } from "./components/ProfileCard"
 import { ProfileForm } from "./components/ProfileForm"
 import { SecuritySection } from "./components/SecuritySection"
-import { SettingsPanel } from "./components/SettingsSection"
+import { SettingsPanel, SettingsSection } from "./components/SettingsSection"
 
 /** Profile, salary details, notification preferences and security. */
 export function SettingsPage() {
@@ -21,6 +22,10 @@ export function SettingsPage() {
           </div>
           <SettingsPanel>
             <ProfileForm />
+            <SettingsSection title="Salary schedule" anchor="salary-schedule" cardClassName="flex flex-col gap-4">
+              <SalaryDayForm />
+              <ExpectedSalary />
+            </SettingsSection>
             <NotificationSettings />
             <SecuritySection />
           </SettingsPanel>

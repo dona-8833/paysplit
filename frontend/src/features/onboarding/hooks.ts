@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tansta
 
 import { useAccessToken } from "@/features/auth/hooks"
 import { isApiError, NETWORK_ERROR } from "@/lib/api-client"
+import { timeZoneForCountry } from "@/lib/format"
 
 import {
   getCountries,
@@ -104,6 +105,11 @@ export function useUpdateProfile() {
       await invalidateKyc(queryClient)
     },
   })
+}
+
+/** The zone we show times in: Africa/Lagos for Nigerian profiles, otherwise the browser's own. */
+export function useTimeZone() {
+  return timeZoneForCountry(useProfile().data?.country_code)
 }
 
 export function useKycConfig() {

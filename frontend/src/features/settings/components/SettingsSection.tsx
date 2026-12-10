@@ -3,6 +3,8 @@ import { cn } from "cn"
 
 type SettingsSectionProps = {
   title: string
+  /** Anchor for links into this section, e.g. "salary-schedule". */
+  anchor?: string
   className?: string
   /** Classes for the white card, e.g. its padding. */
   cardClassName?: string
@@ -10,10 +12,10 @@ type SettingsSectionProps = {
 }
 
 /** Heading over a white card, inside the grey settings panels. */
-export function SettingsSection({ title, className, cardClassName, children }: SettingsSectionProps) {
+export function SettingsSection({ title, anchor, className, cardClassName, children }: SettingsSectionProps) {
   const id = useId()
   return (
-    <section aria-labelledby={id} className={cn("flex flex-col", className)}>
+    <section id={anchor} aria-labelledby={id} className={cn("flex scroll-mt-4 flex-col", className)}>
       <h2 id={id} className="px-5 pt-[19px] pb-[17px] text-lg leading-[22px] text-[#171918]">
         {title}
       </h2>

@@ -1,23 +1,23 @@
 import { useMemo, useState } from "react"
-import { useNavigate, useSearchParams } from "react-router"
+import { Link, useSearchParams } from "react-router"
 
+import { EmptyState } from "@/components/common/EmptyState"
 import { FilterTabs, TableFooter, TablePanel, TableSearch } from "@/components/common/TablePanel"
+import { Button } from "@/components/ui/button"
 import { SegmentedControl } from "@/components/ui/segmented-control"
-import { TransactionDetails } from "@/features/transactions/components/TransactionDetails"
-import { TransactionTable } from "@/features/transactions/components/TransactionTable"
 import { PAGE_SIZE } from "@/features/transactions/data"
-import { searchTransactions } from "@/features/transactions/search"
 import { useRowSelection } from "@/hooks/useRowSelection"
 import { useTableParams } from "@/hooks/useTableParams"
 import { paginate } from "@/lib/pagination"
 import { BeneficiaryFormModal } from "./components/BeneficiaryFormModal"
 import { BeneficiaryTable } from "./components/BeneficiaryTable"
 import { DestinationsFrame } from "./components/DestinationsFrame"
+import { EditBeneficiaryModal } from "./components/EditBeneficiaryModal"
 import { RemoveBeneficiaryModal } from "./components/RemoveBeneficiaryModal"
 import { WalletCard } from "./components/WalletCard"
 import { WalletFormModal } from "./components/WalletFormModal"
-import { WALLET_ACTIVITY, type Beneficiary } from "./data"
-import { useDestinations } from "./store"
+import { useBeneficiaries, useWallets } from "./hooks"
+import { categoryLabel, type BeneficiarySummary } from "./types"
 
 type Tab = "wallets" | "beneficiaries"
 
@@ -26,20 +26,12 @@ const TABS: { value: Tab; label: string }[] = [
   { value: "beneficiaries", label: "Beneficiary" },
 ]
 
-type ActivityFilter = "all" | "in" | "out"
+type VerifiedFilter = "all" | "verified" | "unverified"
 
-const ACTIVITY_FILTERS: { value: ActivityFilter; label: string }[] = [
+const VERIFIED_FILTERS: { value: VerifiedFilter; label: string }[] = [
   { value: "all", label: "All" },
-  { value: "in", label: "Money in" },
-  { value: "out", label: "Money out" },
-]
-
-type StatusFilter = "all" | "active" | "paused"
-
-const STATUS_FILTERS: { value: StatusFilter; label: string }[] = [
-  { value: "all", label: "All" },
-  { value: "active", label: "Active" },
-  { value: "paused", label: "Paused" },
+  { value: "verified", label: "Verified" },
+  { value: "unverified", label: "Not verified" },
 ]
 
 function AddButton({ label, onClick }: { label: string; onClick: () => void }) {
@@ -55,127 +47,107 @@ function AddButton({ label, onClick }: { label: string; onClick: () => void }) {
   )
 }
 
+function LoadError({ what, onRetry }: { what: string; onRetry: () => void }) {
+  return (
+    <div role="alert" className="flex flex-col items-center gap-3 rounded-[22px] bg-[#f9f9f9] p-8 text-center text-sm text-ink-700">
+      We couldn&apos;t load your {what}.
+      <Button type="button" variant="light-outline" onClick={onRetry}>
+        Try again
+      </Button>
+    </div>
+  )
+}
+
 /** Wallets and beneficiaries the salary is split into ("Destinations"). */
 export function DestinationsPage() {
-  const navigate = useNavigate()
   const [params, setParams] = useSearchParams()
   const tab: Tab = params.get("tab") === "beneficiaries" ? "beneficiaries" : "wallets"
   const [creating, setCreating] = useState(false)
 
-  const toolbar = (
-    <div className="flex flex-wrap items-center justify-between gap-3 pb-3 sm:px-4">
-      <SegmentedControl
-        label="Destination type"
-        hideLabel
-        options={TABS}
-        value={tab}
-        // Switching tabs starts the other list afresh: no search, filter or page carried over.
-        onChange={(next) => setParams(next === "wallets" ? {} : { tab: next }, { replace: true })}
-      />
-      <AddButton label={tab === "wallets" ? "Create Wallet" : "Add beneficiary"} onClick={() => setCreating(true)} />
-    </div>
-  )
-
-  /** "Create Rule" goes on to a split rule for the destination just saved. */
-  const afterSave = (type: "wallet" | "beneficiary", id: string, createRule: boolean) =>
-    createRule && navigate(`/split-rules?create=${type}:${id}`)
-
   return (
     <DestinationsFrame>
-      {toolbar}
+      <div className="flex flex-wrap items-center justify-between gap-3 pb-3 sm:px-4">
+        <SegmentedControl
+          label="Destination type"
+          hideLabel
+          options={TABS}
+          value={tab}
+          // Switching tabs starts the other list afresh: no search, filter or page carried over.
+          onChange={(next) => setParams(next === "wallets" ? {} : { tab: next }, { replace: true })}
+        />
+        <AddButton label={tab === "wallets" ? "Create Wallet" : "Add beneficiary"} onClick={() => setCreating(true)} />
+      </div>
       {tab === "wallets" ? <WalletsTab /> : <BeneficiariesTab />}
-      <WalletFormModal
-        open={creating && tab === "wallets"}
-        onClose={() => setCreating(false)}
-        onSaved={(wallet, createRule) => afterSave("wallet", wallet.id, createRule)}
-      />
-      <BeneficiaryFormModal
-        open={creating && tab === "beneficiaries"}
-        onClose={() => setCreating(false)}
-        onSaved={(person, createRule) => afterSave("beneficiary", person.id, createRule)}
-      />
+      <WalletFormModal open={creating && tab === "wallets"} onClose={() => setCreating(false)} />
+      <BeneficiaryFormModal open={creating && tab === "beneficiaries"} onClose={() => setCreating(false)} />
     </DestinationsFrame>
   )
 }
 
 function WalletsTab() {
-  const { wallets } = useDestinations()
-  const table = useTableParams(ACTIVITY_FILTERS.map((filter) => filter.value), "all")
-  const selection = useRowSelection()
-  const { query, filter } = table
+  const wallets = useWallets()
 
-  const filtered = useMemo(
-    () =>
-      searchTransactions(WALLET_ACTIVITY, query).filter(
-        (tx) => filter === "all" || (filter === "in" ? tx.kind === "salary" : tx.kind !== "salary"),
-      ),
-    [query, filter],
-  )
-  const { page, pageCount, rows } = paginate(filtered, table.page, PAGE_SIZE)
-  const selected = WALLET_ACTIVITY.find((tx) => tx.id === table.params.get("tx")) ?? null
+  if (wallets.isPending) return <p role="status" className="p-8 text-center text-sm text-ink-600">Loading wallets…</p>
+  if (wallets.isError) return <LoadError what="wallets" onRetry={() => void wallets.refetch()} />
 
   return (
     <>
-      {wallets.length > 0 ? (
+      {wallets.data.length > 0 ? (
         <ul aria-label="Wallets" className="grid gap-5 md:grid-cols-2 xl:grid-cols-3">
-          {wallets.map((wallet) => (
+          {wallets.data.map((wallet) => (
             <li key={wallet.id} className="min-w-0">
               <WalletCard wallet={wallet} />
             </li>
           ))}
         </ul>
       ) : (
-        <div className="flex h-[200px] flex-col items-center justify-center gap-1 rounded-[22px] bg-[#f9f9f9] text-center text-[#000]">
-          <p className="text-lg leading-[22px]">No wallet yet</p>
-          <p className="text-sm leading-5">Create a wallet to start saving part of every salary.</p>
-        </div>
-      )}
-
-      <TablePanel
-        title="All Wallet Activity"
-        titleId="wallet-activity-title"
-        className="mt-4"
-        tools={
-          <>
-            <TableSearch label="Search wallet activity" value={query} onChange={table.setQuery} />
-            <FilterTabs label="Filter by direction" options={ACTIVITY_FILTERS} value={filter} onChange={table.setFilter} />
-          </>
-        }
-        footer={
-          <TableFooter shown={rows.length} total={filtered.length} page={page} pageCount={pageCount} onPageChange={table.setPage} />
-        }
-      >
-        <TransactionTable
-          labelledBy="wallet-activity-title"
-          rows={rows}
-          total={filtered.length}
-          selection={selection}
-          onOpen={(tx) => table.update({ tx: tx.id }, { push: true })}
+        <EmptyState
+          className="h-[200px] items-center justify-center rounded-[22px] bg-[#f9f9f9] text-center"
+          message="No Wallets created"
+          description="Create a wallet to save part of every salary."
         />
-      </TablePanel>
-
-      <TransactionDetails transaction={selected} onClose={() => table.update({ tx: null })} />
+      )}
+      <p className="mt-4 px-4 text-sm leading-5 text-ink-600">
+        Money in and out of your wallets is listed in{" "}
+        <Link to="/transactions?type=wallet" className="font-medium text-blue-500 underline">
+          Transactions
+        </Link>
+        .
+      </p>
     </>
   )
 }
 
 function BeneficiariesTab() {
-  const { beneficiaries } = useDestinations()
-  const table = useTableParams(STATUS_FILTERS.map((filter) => filter.value), "all")
+  const beneficiaries = useBeneficiaries()
+  const table = useTableParams(VERIFIED_FILTERS.map((filter) => filter.value), "all")
   const selection = useRowSelection()
-  const [editing, setEditing] = useState<Beneficiary | null>(null)
-  const [removing, setRemoving] = useState<Beneficiary | null>(null)
+  const [editing, setEditing] = useState<string | null>(null)
+  const [removing, setRemoving] = useState<BeneficiarySummary | null>(null)
   const { query, filter } = table
 
   const filtered = useMemo(() => {
     const needle = query.trim().toLowerCase()
-    return beneficiaries.filter(
+    return (beneficiaries.data ?? []).filter(
       (person) =>
-        (filter === "all" || person.status === filter) &&
-        (!needle || `${person.name} ${person.bankName} ${person.category}`.toLowerCase().includes(needle)),
+        (filter === "all" || (filter === "verified") === person.verified) &&
+        (!needle ||
+          `${person.name} ${person.bank_name} ${categoryLabel(person.category, "beneficiary")}`.toLowerCase().includes(needle)),
     )
-  }, [beneficiaries, query, filter])
+  }, [beneficiaries.data, query, filter])
   const { page, pageCount, rows } = paginate(filtered, table.page, PAGE_SIZE)
+
+  if (beneficiaries.isPending) return <p role="status" className="p-8 text-center text-sm text-ink-600">Loading beneficiaries…</p>
+  if (beneficiaries.isError) return <LoadError what="beneficiaries" onRetry={() => void beneficiaries.refetch()} />
+  if (beneficiaries.data.length === 0) {
+    return (
+      <EmptyState
+        className="h-[200px] items-center justify-center rounded-[22px] bg-[#f9f9f9] text-center"
+        message="No Beneficiaries saved"
+        description="Add the people and accounts you pay every month."
+      />
+    )
+  }
 
   return (
     <>
@@ -185,7 +157,7 @@ function BeneficiariesTab() {
         tools={
           <>
             <TableSearch label="Search beneficiaries" value={query} onChange={table.setQuery} />
-            <FilterTabs label="Filter by status" options={STATUS_FILTERS} value={filter} onChange={table.setFilter} />
+            <FilterTabs label="Filter by verification" options={VERIFIED_FILTERS} value={filter} onChange={table.setFilter} />
           </>
         }
         footer={
@@ -197,11 +169,11 @@ function BeneficiariesTab() {
           rows={rows}
           total={filtered.length}
           selection={selection}
-          onEdit={setEditing}
+          onEdit={(person) => setEditing(person.id)}
           onRemove={setRemoving}
         />
       </TablePanel>
-      <BeneficiaryFormModal open={editing !== null} beneficiary={editing ?? undefined} onClose={() => setEditing(null)} />
+      <EditBeneficiaryModal id={editing} onClose={() => setEditing(null)} />
       <RemoveBeneficiaryModal beneficiary={removing} onClose={() => setRemoving(null)} />
     </>
   )

@@ -25,6 +25,7 @@ export function CopyButton({ value, label, icon = "/images/dashboard/copy.png", 
   }
 
   return (
+    <>
     <button
       type="button"
       onClick={copy}
@@ -34,5 +35,10 @@ export function CopyButton({ value, label, icon = "/images/dashboard/copy.png", 
     >
       <img src={icon} alt="" width={24} height={24} className="block size-6" />
     </button>
+    {/* Announces the confirmation; a changed aria-label alone isn't read out. */}
+    <span role="status" className="sr-only">
+      {copied ? `${label[0].toUpperCase()}${label.slice(1)} copied` : ""}
+    </span>
+    </>
   )
 }

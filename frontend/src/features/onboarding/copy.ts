@@ -30,6 +30,10 @@ export const ACTION_LABELS: Record<Action, string> = {
   view_salary_account: "see your salary account",
   run_split_now: "run a split now",
   start_kyc: "start identity verification",
+  request_salary_account: "set up your salary account",
+  receive_salary: "receive your salary",
+  execute_split: "run your split rules",
+  beneficiary_transfer: "send money to beneficiaries",
 }
 
 /** Verb phrase for the step that unlocks something: "Verify your identity" + " to " + action. */
@@ -43,6 +47,27 @@ const UNLOCK_PHRASES: Record<StepKey, string> = {
 }
 
 const GENERIC = "This isn't available yet."
+
+/** Short reasons for badges, e.g. "Not running yet: identity not verified". */
+const SHORT_REASONS: Record<string, string> = {
+  ACCOUNT_SUSPENDED: "account not active",
+  EMAIL_NOT_VERIFIED: "email not verified",
+  PROFILE_INCOMPLETE: "profile incomplete",
+  KYC_NOT_STARTED: "identity not verified",
+  KYC_IN_PROGRESS: "identity check in progress",
+  KYC_ACTION_REQUIRED: "identity check needs your input",
+  KYC_PENDING_REVIEW: "identity check in review",
+  KYC_REJECTED: "identity not approved",
+  KYC_REVERIFICATION_REQUIRED: "identity check needed again",
+  SALARY_ACCOUNT_NOT_REQUESTED: "no salary account yet",
+  SALARY_ACCOUNT_PENDING: "salary account being set up",
+  SALARY_ACCOUNT_FAILED: "salary account setup failed",
+  SALARY_ACCOUNT_SUSPENDED: "salary account suspended",
+}
+
+export function shortReason(reasonCode: ReasonCode | null | undefined) {
+  return (reasonCode && SHORT_REASONS[reasonCode]) || "setup not finished"
+}
 
 /** The server's message when it sent one; otherwise the local copy for the reason code. */
 export function reasonMessage(reasonCode: ReasonCode | null | undefined, serverMessage?: string | null) {

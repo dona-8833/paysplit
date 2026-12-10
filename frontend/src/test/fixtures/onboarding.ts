@@ -15,7 +15,7 @@ const STEPS: OnboardingStep[] = [
   { key: "salary_date", title: "Salary date", status: "not_started", required_for: [], blocking_reason: null },
 ]
 
-const ALLOWED: Capability = { allowed: true, reason_code: null, message: null, unlock_step: null }
+export const ALLOWED: Capability = { allowed: true, reason_code: null, message: null, unlock_step: null }
 
 export const LOCKED_BY_KYC: Capability = {
   allowed: false,
@@ -44,6 +44,10 @@ export function makeOnboarding(
       move_wallet_to_salary: { ...LOCKED_BY_KYC, message: null },
       view_salary_account: { ...LOCKED_BY_KYC, reason_code: "SALARY_ACCOUNT_NOT_REQUESTED", message: null },
       run_split_now: LOCKED_BY_KYC,
+      request_salary_account: { ...LOCKED_BY_KYC, message: null },
+      receive_salary: { ...LOCKED_BY_KYC, message: null },
+      execute_split: { ...LOCKED_BY_KYC, message: null },
+      beneficiary_transfer: { ...LOCKED_BY_KYC, message: null },
       ...capabilities,
     },
   }

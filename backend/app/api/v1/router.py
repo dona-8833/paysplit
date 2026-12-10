@@ -3,8 +3,12 @@ from fastapi import APIRouter
 from app.api.v1.meta import router as meta_router
 from app.api.v1.webhooks import router as webhooks_router
 from app.modules.auth.router import router as auth_router
+from app.modules.beneficiaries.router import banks_router
+from app.modules.beneficiaries.router import router as beneficiaries_router
 from app.modules.kyc.router import router as kyc_router
+from app.modules.salary_account.router import router as salary_account_router
 from app.modules.users.router import router as users_router
+from app.modules.wallets.router import router as wallets_router
 
 api_router = APIRouter()
 api_router.include_router(webhooks_router, prefix="/webhooks", tags=["webhooks"])
@@ -12,3 +16,7 @@ api_router.include_router(meta_router)
 api_router.include_router(auth_router)
 api_router.include_router(users_router)
 api_router.include_router(kyc_router)
+api_router.include_router(salary_account_router)
+api_router.include_router(wallets_router)
+api_router.include_router(beneficiaries_router)
+api_router.include_router(banks_router)

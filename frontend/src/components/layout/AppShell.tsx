@@ -132,10 +132,12 @@ type PageHeaderProps = {
   title: string
   breadcrumbs?: Crumb[]
   actions?: ReactNode
+  /** A line under the breadcrumbs, e.g. the next expected split. */
+  description?: ReactNode
 }
 
 /** Page title with breadcrumbs (Figma "Overview" / "Welcome and actions"). */
-export function PageHeader({ title, breadcrumbs = [], actions }: PageHeaderProps) {
+export function PageHeader({ title, breadcrumbs = [], actions, description }: PageHeaderProps) {
   return (
     <div className="flex w-full flex-wrap items-center justify-between gap-4 px-4 py-5 md:px-9">
       <div className="flex flex-col gap-2">
@@ -164,6 +166,7 @@ export function PageHeader({ title, breadcrumbs = [], actions }: PageHeaderProps
             </ol>
           </nav>
         )}
+        {description}
       </div>
       {actions}
     </div>

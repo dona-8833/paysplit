@@ -12,6 +12,10 @@ export const ACTIONS = [
   "view_salary_account",
   "run_split_now",
   "start_kyc",
+  "request_salary_account",
+  "receive_salary",
+  "execute_split",
+  "beneficiary_transfer",
 ] as const
 export type Action = (typeof ACTIONS)[number]
 

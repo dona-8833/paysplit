@@ -17,7 +17,7 @@ type SelectFieldProps = Omit<ComponentProps<"select">, "id"> & {
 }
 
 /** Native select styled as the design's dropdown input (label, 60px box, chevron). */
-export function SelectField({ label, options, placeholder, leading, error, className, value, ...props }: SelectFieldProps) {
+export function SelectField({ label, options, placeholder, leading, error, className, value, "aria-describedby": describedBy, ...props }: SelectFieldProps) {
   const id = useId()
   const empty = value === "" || value === undefined
   return (
@@ -31,7 +31,7 @@ export function SelectField({ label, options, placeholder, leading, error, class
           id={id}
           value={value}
           aria-invalid={error ? true : undefined}
-          aria-describedby={error ? `${id}-error` : undefined}
+          aria-describedby={[describedBy, error ? `${id}-error` : null].filter(Boolean).join(" ") || undefined}
           className={cn(
             "h-full min-w-0 flex-1 cursor-pointer appearance-none bg-transparent pr-12 text-base leading-6 outline-none",
             empty && placeholder ? "text-ink-500" : "text-[#000]",

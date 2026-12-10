@@ -52,6 +52,24 @@ class Settings(BaseSettings):
     kyc_return_url: str = "http://localhost:5173/onboarding/kyc/return"
     identity_hmac_key: str = "development-identity-hmac-key-change-me"
     kyc_max_sessions_per_day: int = 3
+    payments_provider: Literal["fake", "paystack", "flutterwave"] = "fake"
+    paystack_secret_key: str = ""
+    paystack_webhook_secret: str = ""
+    salary_early_window_days: int = 10
+    wallet_to_salary_enabled: bool = True
+    wallet_custody: Literal["ledger"] = "ledger"
+    max_wallets_per_user: int = 20
+    max_beneficiaries_per_user: int = 50
+    beneficiary_lookup_token_ttl_seconds: int = 600
+    beneficiary_enc_keys: dict[str, str] = Field(
+        default_factory=lambda: {"default": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="},
+        validation_alias="BENEFICIARY_ENC_KEYS",
+    )
+    beneficiary_enc_active_key_id: str = "default"
+    beneficiary_hmac_key: str = "development-beneficiary-hmac-key-change-me"
+    financial_limits: dict[str, dict[str, dict[str, int]]] = Field(
+        default_factory=dict, validation_alias="LIMITS"
+    )
 
     @model_validator(mode="after")
     def cross_site_cookies_need_https(self) -> "Settings":
@@ -83,6 +101,20 @@ class Settings(BaseSettings):
     def refuse_fake_kyc_in_production(self) -> "Settings":
         if self.environment.lower() == "production" and self.kyc_provider == "fake":
             raise ValueError("KYC_PROVIDER=fake is not allowed in production")
+        return self
+
+    @model_validator(mode="after")
+    def require_financial_limits_in_production(self) -> "Settings":
+        if self.environment.lower() == "production" and "NG" not in self.financial_limits:
+            raise ValueError(
+                "LIMITS must define transaction limits for enabled countries in production"
+            )
+        return self
+
+    @model_validator(mode="after")
+    def refuse_fake_payments_in_production(self) -> "Settings":
+        if self.environment.lower() == "production" and self.payments_provider == "fake":
+            raise ValueError("PAYMENTS_PROVIDER=fake is not allowed in production")
         return self
 
     @property

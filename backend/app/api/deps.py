@@ -11,6 +11,7 @@ from app.core.security import decode_access_token
 from app.db.session import get_db
 from app.modules.users.eligibility import Action
 from app.modules.users.models import User
+from app.modules.users.policy import assert_allowed, check_financial_action
 from app.modules.users.repository import get_by_id
 from app.modules.users.service import get_eligibility
 
@@ -85,3 +86,11 @@ def require_kyc_approved(
     user: User = Depends(require_capability(Action.activate_split_rule)),
 ) -> User:
     return user
+
+
+def require_financial_action(action: Action):
+    def dependency(user: User = Depends(current_user), session: Session = Depends(get_db)) -> User:
+        assert_allowed(check_financial_action(session, user, action))
+        return user
+
+    return dependency

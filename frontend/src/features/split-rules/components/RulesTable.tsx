@@ -1,6 +1,9 @@
 import { cn } from "cn"
 
 import { LockedAction } from "@/components/common/LockedAction"
+import { StatusBadge } from "@/components/common/StatusBadge"
+import { lockedActionMessage, shortReason } from "@/features/onboarding/copy"
+import { useCapability } from "@/features/onboarding/hooks"
 
 import { TableEmpty } from "@/components/common/TablePanel"
 import { TableCheckbox } from "@/components/ui/table-checkbox"
@@ -31,6 +34,14 @@ type RulesTableProps = {
 /** Salary rules with their destination, method, start date and this month's amount. */
 export function RulesTable({ labelledBy, rows, total, salary, destinations, selection, onTogglePaused, onEdit, onDelete }: RulesTableProps) {
   const ids = rows.map((row) => row.id)
+  // A saved rule only runs once the server allows splits (FR-17); until then say so on each rule.
+  const execute = useCapability("execute_split")
+  const notRunning = !execute.allowed && !execute.isLoading
+  const notRunningDetail = lockedActionMessage("execute_split", {
+    reason_code: execute.reasonCode,
+    message: execute.message,
+    unlock_step: execute.unlockStep,
+  })
   return (
     <>
       <div role="table" aria-labelledby={labelledBy} aria-rowcount={total + 1} className="overflow-x-auto">
@@ -72,6 +83,15 @@ export function RulesTable({ labelledBy, rows, total, salary, destinations, sele
                   {paused && (
                     <span className="shrink-0 rounded-full bg-[#f2f2f2] px-[6px] py-0.5 text-xs leading-4 text-[#727272]">
                       Paused
+                    </span>
+                  )}
+                  {!paused && notRunning && (
+                    <span title={notRunningDetail} className="min-w-0">
+                      <StatusBadge
+                        tone="pending"
+                        label={`Not running yet: ${shortReason(execute.reasonCode)}`}
+                        className="max-w-full truncate"
+                      />
                     </span>
                   )}
                 </span>
