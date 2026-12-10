@@ -151,6 +151,8 @@ class Settings(BaseSettings):
         env_file=BACKEND_DIR / ".env",
         env_file_encoding="utf-8",
         extra="ignore",
+        # Startup errors name the problem but never echo values: they'd put secrets in deploy logs.
+        hide_input_in_errors=True,
     )
 
 
