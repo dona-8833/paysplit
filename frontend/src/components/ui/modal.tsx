@@ -24,7 +24,7 @@ export function Modal({ open = true, onClose, title, width = 540, className, chi
     <Dialog.Root open={open} onOpenChange={(next) => !next && onClose()}>
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 z-50 bg-[rgb(0_0_0/40%)] backdrop-blur-[6px] data-[state=open]:animate-in data-[state=open]:fade-in-0" />
-        <div className="fixed inset-0 z-50 grid grid-cols-[minmax(0,1fr)] place-items-center overflow-y-auto p-4">
+        <div className="fixed inset-0 z-50 grid grid-cols-[minmax(0,1fr)] place-items-center p-6 sm:p-4">
           <Dialog.Content
             ref={contentRef}
             aria-describedby={undefined}
@@ -38,7 +38,10 @@ export function Modal({ open = true, onClose, title, width = 540, className, chi
             }}
             style={{ maxWidth: width }}
             className={cn(
-              "relative isolate flex w-full flex-col items-center overflow-clip rounded-[20px] bg-[#fff] font-inter text-ink-900 shadow-ui-xl outline-none",
+              "relative isolate flex w-full flex-col items-center rounded-[20px] bg-[#fff] font-inter text-ink-900 shadow-ui-xl outline-none",
+              // Never taller than the screen (minus the gutter): long forms scroll inside the card,
+              // and the scroll doesn't spill over to the page behind it.
+              "max-h-[calc(100dvh-3rem)] overflow-x-hidden overflow-y-auto overscroll-contain sm:max-h-[calc(100dvh-2rem)]",
               "data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95",
               className,
             )}
