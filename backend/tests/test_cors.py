@@ -62,3 +62,17 @@ def test_several_origins_can_be_configured() -> None:
         "/api/v1/auth/me", headers={"Origin": "https://app.example"}
     )
     assert response.headers["access-control-allow-origin"] == "https://app.example"
+
+
+def test_preflight_allows_the_idempotency_key_for_kyc_sessions() -> None:
+    response = make_client().options(
+        "/api/v1/kyc/sessions",
+        headers={
+            "Origin": FRONTEND,
+            "Access-Control-Request-Method": "POST",
+            "Access-Control-Request-Headers": "authorization,content-type,idempotency-key",
+        },
+    )
+
+    assert response.status_code == 200
+    assert "idempotency-key" in response.headers["access-control-allow-headers"].lower()
