@@ -76,3 +76,19 @@ def test_preflight_allows_the_idempotency_key_for_kyc_sessions() -> None:
 
     assert response.status_code == 200
     assert "idempotency-key" in response.headers["access-control-allow-headers"].lower()
+
+
+def test_provider_failures_answer_with_json_and_cors_headers() -> None:
+    from app.integrations.kyc.base import ProviderError
+
+    app = create_app(Settings(DATABASE_URL="sqlite://", frontend_origin=FRONTEND))
+
+    @app.get("/__test__/provider-down")
+    def provider_down() -> None:
+        raise ProviderError("Didit session creation failed: HTTP 403 no permission")
+
+    response = TestClient(app).get("/__test__/provider-down", headers={"Origin": FRONTEND})
+
+    assert response.status_code == 502
+    assert response.json()["error"]["code"] == "KYC_PROVIDER_UNAVAILABLE"
+    assert response.headers["access-control-allow-origin"] == FRONTEND

@@ -9,6 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.exceptions import AppError
+from app.integrations.kyc.base import ProviderSession
 from app.modules.kyc import service
 from app.modules.kyc.models import KycVerification
 from app.modules.users.models import User
@@ -137,3 +138,41 @@ def test_superseded_sessions_ignore_later_provider_updates(db_session: Session, 
     db_session.commit()
 
     assert statuses(db_session, user) == ["superseded", "in_progress"]
+
+
+def provider_reuses_sessions(monkeypatch: pytest.MonkeyPatch, row: KycVerification) -> None:
+    """Make the provider hand back `row`'s session, as Didit does for a user's active session."""
+    reused = ProviderSession(
+        row.provider_session_id or "", row.provider_session_url or "", "Not Started"
+    )
+
+    async def create_session(*_: object) -> ProviderSession:
+        return reused
+
+    monkeypatch.setattr(service._fake, "create_session", create_session)
+
+
+def test_provider_returning_the_same_stale_session_reuses_its_row(
+    db_session: Session, user: User, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    first = start(db_session, user)
+    first.created_at = datetime.now(UTC) - timedelta(minutes=31)
+    db_session.commit()
+    provider_reuses_sessions(monkeypatch, first)
+
+    again = start(db_session, user)
+
+    assert again.id == first.id
+    assert statuses(db_session, user) == ["in_progress"]
+
+
+def test_switching_method_when_the_provider_keeps_the_session_updates_it(
+    db_session: Session, user: User, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    first = start(db_session, user, "bvn")
+    provider_reuses_sessions(monkeypatch, first)
+
+    again = start(db_session, user, "nin")
+
+    assert again.id == first.id and again.method == "nin"
+    assert statuses(db_session, user) == ["in_progress"]

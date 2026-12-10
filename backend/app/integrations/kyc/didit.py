@@ -47,8 +47,10 @@ class DiditKycProvider:
                 response.raise_for_status()
         except httpx.TimeoutException as error:
             raise ProviderTimeout("Didit timed out") from error
+        except httpx.HTTPStatusError as error:
+            raise ProviderError(f"Didit session creation failed: {_describe(error)}") from error
         except httpx.HTTPError as error:
-            raise ProviderError("Didit session creation failed") from error
+            raise ProviderError(f"Didit session creation failed: {type(error).__name__}") from error
         body = response.json()
         return ProviderSession(
             str(body["session_id"]), str(body["url"]), str(body.get("status", "Not Started"))
@@ -66,8 +68,10 @@ class DiditKycProvider:
                 response.raise_for_status()
         except httpx.TimeoutException as error:
             raise ProviderTimeout("Didit timed out") from error
+        except httpx.HTTPStatusError as error:
+            raise ProviderError(f"Didit decision lookup failed: {_describe(error)}") from error
         except httpx.HTTPError as error:
-            raise ProviderError("Didit decision lookup failed") from error
+            raise ProviderError(f"Didit decision lookup failed: {type(error).__name__}") from error
         return self._decision(response.json())
 
     async def verify_webhook(self, headers: dict[str, str], raw_body: bytes, now: datetime) -> bool:
@@ -104,6 +108,22 @@ class DiditKycProvider:
 
     def _decision(self, body: dict[str, object]) -> NormalizedDecision:
         return normalize_decision(body)
+
+
+def _describe(error: httpx.HTTPStatusError) -> str:
+    """HTTP status plus Didit's short error detail (e.g. a 403 permission message) for the logs.
+
+    Only the `detail`/`message` field is kept, truncated: error bodies don't echo the request, but
+    nothing else from them is logged either.
+    """
+    detail = ""
+    try:
+        body = error.response.json()
+        if isinstance(body, dict):
+            detail = str(body.get("detail") or body.get("message") or body.get("error") or "")
+    except ValueError:
+        pass
+    return f"HTTP {error.response.status_code} {detail[:200]}".strip()
 
 
 #: Per-feature statuses in a V3 decision, mapped to our part statuses.

@@ -1,3 +1,4 @@
+import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
@@ -11,7 +12,10 @@ from app.api.v1.router import api_router
 from app.core.config import Settings, get_settings
 from app.core.exceptions import AppError, app_error_handler
 from app.db.session import dispose_engine, initialize_engine
+from app.integrations.kyc.base import ProviderError, ProviderTimeout
 from app.modules.kyc.jurisdictions import validate_workflows
+
+logger = logging.getLogger(__name__)
 
 
 @asynccontextmanager
@@ -54,6 +58,22 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         )
 
     app.add_exception_handler(HTTPException, http_error_handler)
+
+    async def provider_error_handler(_: Request, exc: ProviderError) -> JSONResponse:
+        # The message carries the provider's status code and short error detail, never request data.
+        logger.error("KYC provider call failed: %s", exc)
+        return JSONResponse(
+            status_code=503 if isinstance(exc, ProviderTimeout) else 502,
+            content={
+                "error": {
+                    "code": "KYC_PROVIDER_UNAVAILABLE",
+                    "message": "Verification is temporarily unavailable. Please try again shortly.",
+                    "fields": None,
+                }
+            },
+        )
+
+    app.add_exception_handler(ProviderError, provider_error_handler)
 
     async def validation_handler(_, exc: RequestValidationError) -> JSONResponse:
         fields: dict[str, str] = {}

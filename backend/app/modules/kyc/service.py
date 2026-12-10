@@ -236,6 +236,47 @@ def _supersede(session: Session, row: KycVerification) -> None:
     session.flush()
 
 
+def _adopt(
+    session: Session,
+    row: KycVerification,
+    open_row: KycVerification | None,
+    user: User,
+    method: str,
+    workflow: str,
+    url: str,
+    provider_status: str,
+) -> KycVerification:
+    """Reuse the row for a session the provider returned again (it reuses a user's active session).
+
+    The row becomes the user's one open verification: another open row is superseded, and a row we
+    had superseded is reopened, since the provider says its session is still alive.
+    """
+    if row.user_id != user.id:
+        raise ProviderError("Provider returned a session that belongs to another user")
+    if open_row is not None and open_row.id != row.id:
+        _supersede(session, open_row)
+    old = row.overall_status
+    row.method = method
+    row.workflow_id = workflow
+    row.provider_session_url = url
+    row.provider_status = provider_status
+    if old not in OPEN_STATUSES:
+        row.overall_status = "in_progress"
+        row.next_action_code = "CONTINUE_VERIFICATION"
+        row.reason = None
+        session.add(
+            KycEvent(
+                verification_id=row.id,
+                from_overall=old,
+                to_overall="in_progress",
+                provider_status=provider_status,
+                source="reopened",
+            )
+        )
+    session.flush()
+    return row
+
+
 async def create(session: Session, user: User, method: str) -> KycVerification:
     """Start a verification, or hand back the open one when its link is still good.
 
@@ -302,6 +343,17 @@ async def create(session: Session, user: User, method: str) -> KycVerification:
     created = await provider().create_session(
         user.id, workflow, user.first_name, user.last_name, get_settings().kyc_return_url
     )
+    known = session.scalar(
+        select(KycVerification).where(
+            KycVerification.provider == get_settings().kyc_provider,
+            KycVerification.provider_session_id == created.session_id,
+        )
+    )
+    if known is not None:
+        # Didit hands back the user's still-active session instead of a new one: keep its row.
+        return _adopt(
+            session, known, open_row, user, method, workflow, created.url, created.status_raw
+        )
     if open_row:
         _supersede(session, open_row)
     row = KycVerification(
