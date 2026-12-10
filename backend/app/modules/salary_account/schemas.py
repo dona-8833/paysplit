@@ -25,3 +25,4 @@ class SalaryAccountOut(BaseModel):
     provisioned_at: datetime | None
     share_text: str | None
     schedule: SalaryScheduleOut
+    is_test: bool = False

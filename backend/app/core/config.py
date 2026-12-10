@@ -52,9 +52,17 @@ class Settings(BaseSettings):
     kyc_return_url: str = "http://localhost:5173/onboarding/kyc/return"
     identity_hmac_key: str = "development-identity-hmac-key-change-me"
     kyc_max_sessions_per_day: int = 3
+    # Development remains fake until a real test key is explicitly configured.
     payments_provider: Literal["fake", "paystack", "flutterwave"] = "fake"
     paystack_secret_key: str = ""
-    paystack_webhook_secret: str = ""
+    paystack_webhook_secret: str = Field(
+        default="", validation_alias="PAYSTACK_WEBHOOK_SIGNING_SECRET"
+    )
+    paystack_mode: Literal["test", "live"] = "test"
+    paystack_base_url: str = "https://api.paystack.co"
+    paystack_preferred_bank: str = "test-bank"
+    paystack_webhook_ip_allowlist: str = ""
+    paystack_timeout_seconds: float = 15.0
     salary_early_window_days: int = 10
     wallet_to_salary_enabled: bool = True
     wallet_custody: Literal["ledger"] = "ledger"
@@ -115,6 +123,19 @@ class Settings(BaseSettings):
     def refuse_fake_payments_in_production(self) -> "Settings":
         if self.environment.lower() == "production" and self.payments_provider == "fake":
             raise ValueError("PAYMENTS_PROVIDER=fake is not allowed in production")
+        return self
+
+    @model_validator(mode="after")
+    def validate_paystack_mode(self) -> "Settings":
+        if self.payments_provider == "paystack" and self.paystack_mode == "test":
+            if not self.paystack_secret_key.startswith("sk_test_"):
+                raise ValueError(
+                    "PAYSTACK_MODE=test requires a PAYSTACK_SECRET_KEY beginning sk_test_"
+                )
+            if self.paystack_preferred_bank != "test-bank":
+                raise ValueError("PAYSTACK_MODE=test requires PAYSTACK_PREFERRED_BANK=test-bank")
+        if self.payments_provider == "paystack" and self.paystack_mode == "live":
+            raise ValueError("Live Paystack DVAs need BVN customer validation, not built yet")
         return self
 
     @property

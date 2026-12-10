@@ -67,6 +67,7 @@ def update_profile(
             )
     user.country_code, user.phone_e164 = country, phone
     record(session, "profile.updated", user.id, metadata={"country_code": country})
+    salary_service.requeue_after_profile_update(session, user)
     session.commit()
     return profile_out(user)
 

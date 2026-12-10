@@ -53,6 +53,10 @@ async def get_account(
     if account is None and not service.required_fields():
         # Nothing to ask the user for: opening starts by itself once they're eligible.
         account = await _open(session, user, {})
+    elif account is not None and service.is_queued(account):
+        # Queued at ID approval but not sent yet (e.g. the provider was down then): send it now.
+        await service.provision(account, user, {})
+        session.commit()
     elif account is not None and account.status == "pending":
         await service.refresh_pending(account)
         session.commit()

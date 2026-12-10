@@ -1,4 +1,4 @@
-import { useRef } from "react"
+import { useEffect, useRef } from "react"
 import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query"
 
 import { useAccessToken } from "@/features/auth/hooks"
@@ -19,6 +19,41 @@ const FAST_POLL_WINDOW_MS = 2 * 60_000
 export function salaryAccountPollInterval(status: SalaryAccountStatus | undefined, pendingSinceMs: number, nowMs: number) {
   if (status !== "pending") return false
   return nowMs - pendingSinceMs < FAST_POLL_WINDOW_MS ? FAST_POLL_MS : SLOW_POLL_MS
+}
+
+/** The delay after `elapsedMs` of waiting: every 10 s for the first 2 minutes, then every 60 s. */
+export function salarySetupPollDelay(elapsedMs: number) {
+  return elapsedMs < FAST_POLL_WINDOW_MS ? FAST_POLL_MS : SLOW_POLL_MS
+}
+
+/**
+ * While the server creates the salary account (onboarding step salary_account is in_progress), refreshes
+ * onboarding and the salary account together on the 10 s / 60 s schedule. Stops as soon as `creating`
+ * turns false: the step became complete (active) or failed. Skips ticks while the tab is hidden.
+ */
+export function useSalarySetupPolling(creating: boolean) {
+  const queryClient = useQueryClient()
+  useEffect(() => {
+    if (!creating) return
+    const startedAt = Date.now()
+    let timer: ReturnType<typeof setTimeout>
+    const schedule = () => {
+      timer = setTimeout(
+        () => {
+          if (!document.hidden) {
+            void Promise.all([
+              invalidateOnboarding(queryClient),
+              queryClient.invalidateQueries({ queryKey: salaryAccountKey }),
+            ])
+          }
+          schedule()
+        },
+        salarySetupPollDelay(Date.now() - startedAt),
+      )
+    }
+    schedule()
+    return () => clearTimeout(timer)
+  }, [creating, queryClient])
 }
 
 /**

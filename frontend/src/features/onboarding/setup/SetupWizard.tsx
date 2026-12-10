@@ -21,6 +21,9 @@ export function SetupWizard() {
   const onboarding = useOnboarding()
   // The income step sets the salary date; once the server has it, start from the next step.
   const incomeDone = findStep(onboarding.data, "salary_date")?.status === "complete"
+  const serverDone = SETUP_STEPS.filter(
+    (setupStep) => setupStep.serverStep && findStep(onboarding.data, setupStep.serverStep)?.status === "complete",
+  ).map((setupStep) => setupStep.key)
   const [chosenStep, setStep] = useState<number | null>(null)
   const step = chosenStep ?? (incomeDone ? 1 : 0)
   const { data, errors, setErrors, update } = useSetupForm(INITIAL_SETUP_DATA)
@@ -63,7 +66,7 @@ export function SetupWizard() {
       />
       <form noValidate onSubmit={(event) => void handleSubmit(event)} className="flex w-full flex-col">
         <div className="flex w-full flex-col gap-5 px-6 pb-6">
-          <SetupStepper current={step} />
+          <SetupStepper current={step} done={serverDone} />
           <Fields data={data} update={update} errors={errors} />
         </div>
         <ModalActions divider="medium" inset={false} className="flex-col sm:flex-row">

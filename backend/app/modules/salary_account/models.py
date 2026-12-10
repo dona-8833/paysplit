@@ -16,6 +16,8 @@ class SalaryAccount(Base):
         ForeignKey("users.id", ondelete="CASCADE"), unique=True, nullable=False
     )
     provider: Mapped[str] = mapped_column(String, nullable=False)
+    is_test: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="false")
+    provider_bank_slug: Mapped[str | None] = mapped_column(String)
     provider_customer_ref: Mapped[str | None] = mapped_column(String)
     provider_account_ref: Mapped[str | None] = mapped_column(String)
     account_number: Mapped[str | None] = mapped_column(String)

@@ -11,7 +11,11 @@ export type RequiredField = {
   sensitive: boolean
 }
 
-export type NextAction = { code: string; message: string | null }
+/** RETRY, COMPLETE_PROFILE, CONTACT_SUPPORT, WAIT or REQUEST_ACCOUNT; the server may add more. */
+export type NextActionCode =
+  "RETRY" | "COMPLETE_PROFILE" | "CONTACT_SUPPORT" | "WAIT" | "REQUEST_ACCOUNT" | (string & {})
+
+export type NextAction = { code: NextActionCode; message: string | null }
 
 export type CycleStatus = "upcoming" | "awaited" | "received"
 
@@ -34,6 +38,8 @@ export type SalaryAccount = {
   requested_at: string | null
   provisioned_at: string | null
   share_text: string | null
+  /** A provider test-mode account (Paystack test mode): no real money can be paid into it. */
+  is_test: boolean
   schedule: SalarySchedule
 }
 
@@ -81,6 +87,7 @@ export function toSalaryAccount(raw: Record<string, unknown>): SalaryAccount {
     requested_at: str(raw.requested_at),
     provisioned_at: str(raw.provisioned_at),
     share_text: str(raw.share_text),
+    is_test: raw.is_test === true,
     schedule: toSchedule(schedule),
   }
 }
@@ -90,4 +97,9 @@ export function shareText(account: Pick<SalaryAccount, "account_name" | "account
   const { account_name: name, account_number: number, bank_name: bank } = account
   if (!name || !number || !bank) return null
   return `Please pay my salary into: Account name ${name}, Account number ${number}, Bank ${bank}`
+}
+
+/** The server's explanation of a failed account, or a generic one. */
+export function failedMessage(account: Pick<SalaryAccount, "next_action">) {
+  return account.next_action?.message ?? "Something went wrong while opening your account."
 }

@@ -6,6 +6,7 @@ import { LockedAction } from "@/components/common/LockedAction"
 
 import { useSalaryAccount } from "../hooks"
 import { ExpectedSalary } from "./SalarySchedule"
+import { TestAccountBadge, TestModeHint } from "./TestMode"
 import { SalaryAccountView } from "./SalaryAccountView"
 
 /** Dashboard "Salary Account Balance": the balance and account once active, otherwise its state and next step. */
@@ -32,8 +33,9 @@ export function DashboardSalaryAccount({ balance }: { balance: string }) {
             </button>
           </div>
           <p className="mt-[10px] flex flex-wrap items-center gap-x-[13px] text-sm leading-5 text-[#555653]">
-            <span>
+            <span className="inline-flex flex-wrap items-center gap-2">
               {active.account_number} · {active.bank_name}
+              {active.is_test && <TestAccountBadge />}
             </span>
             <CopyButton value={active.account_number} label="account number" className="-my-1" />
             <LockedAction action="view_salary_account" display="compact">
@@ -42,6 +44,7 @@ export function DashboardSalaryAccount({ balance }: { balance: string }) {
               </Link>
             </LockedAction>
           </p>
+          {active.is_test && <TestModeHint className="mt-1" />}
         </>
       ) : (
         <SalaryAccountView variant="summary" className="mt-[21px]" />

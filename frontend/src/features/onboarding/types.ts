@@ -26,6 +26,7 @@ export const STEP_KEYS = [
   "liveness",
   "salary_account",
   "salary_date",
+  "first_rule",
 ] as const
 export type StepKey = (typeof STEP_KEYS)[number]
 

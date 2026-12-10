@@ -44,6 +44,7 @@ const UNLOCK_PHRASES: Record<StepKey, string> = {
   liveness: "Complete your liveness check",
   salary_account: "Set up your salary account",
   salary_date: "Set your salary date",
+  first_rule: "Set your first rule",
 }
 
 const GENERIC = "This isn't available yet."

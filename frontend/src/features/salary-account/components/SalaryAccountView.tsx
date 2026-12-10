@@ -10,10 +10,13 @@ import { Button } from "@/components/ui/button"
 import { SUPPORT_EMAIL } from "@/config/constants"
 import { describeRestriction } from "@/lib/restrictions"
 
+import { stepPath } from "@/features/onboarding/step-routes"
+
 import { useRetrySalaryAccount, useSalaryAccount } from "../hooks"
-import { shareText, type SalaryAccount } from "../types"
+import { failedMessage, shareText, type SalaryAccount } from "../types"
 import { RequestAccountForm } from "./RequestAccountForm"
 import { ShareAccount } from "./ShareAccount"
+import { TestAccountBadge, TestModeHint } from "./TestMode"
 
 const SUPPORT_HREF = `mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent("Salary account")}`
 
@@ -43,25 +46,46 @@ function SupportLink() {
   )
 }
 
-function FailedState({ account }: { account: SalaryAccount }) {
+/**
+ * The way forward from a failed account, from the server's next_action: Retry, Complete profile (the
+ * profile step: something the provider needs is missing) or Contact support.
+ */
+export function FailedNextAction({ account }: { account: SalaryAccount }) {
   const retry = useRetrySalaryAccount()
-  const canRetry = account.next_action?.code === "RETRY"
+  const code = account.next_action?.code
   return (
-    <StateMessage icon={<AlertCircle aria-hidden="true" className="size-5" />} title="We couldn't open your account">
-      <Body>{account.next_action?.message ?? "Something went wrong while opening your account."}</Body>
+    <>
       <div className="mt-2 flex flex-wrap items-center gap-3">
-        {canRetry && (
+        {code === "RETRY" && (
           <Button type="button" variant="brand" disabled={retry.isPending} onClick={() => retry.mutate()}>
             {retry.isPending ? "Trying again…" : "Retry"}
           </Button>
         )}
-        <SupportLink />
+        {code === "COMPLETE_PROFILE" ? (
+          <Link
+            to={stepPath("profile")}
+            className="flex h-8 items-center rounded-lg bg-blue-500 px-3 text-sm leading-5 font-medium text-[#fff] hover:bg-blue-600"
+          >
+            Complete profile
+          </Link>
+        ) : (
+          <SupportLink />
+        )}
       </div>
       {retry.isError && (
         <p role="alert" className="text-sm leading-5 text-destructive">
           {describeRestriction(retry.error)?.message ?? "That didn't work. Please try again in a few minutes."}
         </p>
       )}
+    </>
+  )
+}
+
+function FailedState({ account }: { account: SalaryAccount }) {
+  return (
+    <StateMessage icon={<AlertCircle aria-hidden="true" className="size-5" />} title="We couldn't open your account">
+      <Body>{failedMessage(account)}</Body>
+      <FailedNextAction account={account} />
     </StateMessage>
   )
 }
@@ -77,9 +101,18 @@ export function ActiveAccount({ account, compact = false }: { account: SalaryAcc
         className={cn(compact && "border-0 px-0 pt-0 pb-0")}
         details={[
           { label: "Account Name:", value: account.account_name ?? "" },
-          { label: "Bank Name:", value: account.bank_name ?? "" },
+          {
+            label: "Bank Name:",
+            value: (
+              <span className="inline-flex flex-wrap items-center gap-2">
+                {account.bank_name ?? ""}
+                {account.is_test && <TestAccountBadge />}
+              </span>
+            ),
+          },
         ]}
       />
+      {account.is_test && <TestModeHint />}
       {text && !compact && <ShareAccount text={text} />}
     </div>
   )
@@ -154,8 +187,11 @@ export function SalaryAccountView({ variant = "page", className }: SalaryAccount
               <RequestAccountForm fields={data.required_fields} />
             )
           ) : (
-            <StateMessage icon={<Clock aria-hidden="true" className="size-5" />} title="Setting up your account">
-              <Body>It starts automatically once your identity is approved.</Body>
+            <StateMessage
+              icon={<Clock aria-hidden="true" className="size-5" />}
+              title="We're creating your salary account"
+            >
+              <Body>This starts automatically after your ID is verified.</Body>
             </StateMessage>
           )
         break

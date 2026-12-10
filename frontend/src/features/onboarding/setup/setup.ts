@@ -1,8 +1,9 @@
+/** `serverStep`: the onboarding step (GET /me/onboarding) that marks this setup step done. */
 export const SETUP_STEPS = [
-  { key: "income", title: "Income", subtitle: "Salary Info", icon: "step-income" },
-  { key: "wallets", title: "Wallets", subtitle: "Savings Pocket", icon: "step-wallets" },
-  { key: "recipients", title: "Recipients", subtitle: "Beneficiary", icon: "step-recipients" },
-  { key: "rules", title: "Rules", subtitle: "Split Strategy", icon: "step-rules" },
+  { key: "income", title: "Income", subtitle: "Salary Info", icon: "step-income", serverStep: "salary_date" },
+  { key: "wallets", title: "Wallets", subtitle: "Savings Pocket", icon: "step-wallets", serverStep: null },
+  { key: "recipients", title: "Recipients", subtitle: "Beneficiary", icon: "step-recipients", serverStep: null },
+  { key: "rules", title: "Rules", subtitle: "Split Strategy", icon: "step-rules", serverStep: "first_rule" },
 ] as const
 
 export const WALLET_CATEGORIES = [

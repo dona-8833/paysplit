@@ -7,12 +7,13 @@ const STEPS: OnboardingStep[] = [
   { key: "liveness", title: "Liveness check", status: "locked", required_for: [], blocking_reason: "KYC_NOT_STARTED" },
   {
     key: "salary_account",
-    title: "Salary account",
+    title: "Add salary source",
     status: "locked",
     required_for: [],
     blocking_reason: "SALARY_ACCOUNT_NOT_REQUESTED",
   },
   { key: "salary_date", title: "Salary date", status: "not_started", required_for: [], blocking_reason: null },
+  { key: "first_rule", title: "Set your first rule", status: "locked", required_for: [], blocking_reason: null },
 ]
 
 export const ALLOWED: Capability = { allowed: true, reason_code: null, message: null, unlock_step: null }
@@ -34,7 +35,7 @@ export function makeOnboarding(
     steps: STEPS,
     next_step: "identity",
     completed_count: 2,
-    total_count: 6,
+    total_count: 7,
     is_complete: false,
     kyc_status: "not_started",
     ...rest,

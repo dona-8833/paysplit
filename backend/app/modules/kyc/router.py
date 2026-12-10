@@ -20,6 +20,7 @@ from app.modules.kyc.schemas import (
     KycSessionRequest,
     KycStatusOut,
 )
+from app.modules.salary_account import service as salary_service
 from app.modules.users.eligibility import Action
 from app.modules.users.models import User
 
@@ -85,4 +86,6 @@ async def sync(
         raise AppError("NOT_FOUND", "Verification not found.", 404)
     row = await service.sync(session, row)
     session.commit()
+    if row.overall_status == "approved":
+        await salary_service.start_queued(session, user)
     return KycStatusOut(**service.status_out(row))

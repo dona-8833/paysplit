@@ -1,5 +1,6 @@
 """Dedicated salary account provisioning (FR-07) and the expected salary schedule (FR-08)."""
 
+import logging
 import re
 from datetime import UTC, date, datetime
 from zoneinfo import ZoneInfo
@@ -16,12 +17,18 @@ from app.integrations.payments.base import (
     ProviderTimeout,
 )
 from app.integrations.payments.fake import FakePaymentsProvider
+from app.integrations.payments.paystack import PaystackProvider
 from app.modules.salary_account.models import SalaryAccount, SalaryPayment
 from app.modules.salary_account.schedule import compute
 from app.modules.users.models import User
 
 MAX_ATTEMPTS = 5
 TIMEZONES = {"NG": "Africa/Lagos"}
+PROFILE_INCOMPLETE = "PROFILE_INCOMPLETE"
+# Words in a provider error that point at the customer's profile rather than an outage.
+PROFILE_ERROR_HINTS = ("phone", "first name", "first_name", "last name", "last_name")
+
+logger = logging.getLogger(__name__)
 
 _fake = FakePaymentsProvider()
 
@@ -34,7 +41,8 @@ def provider() -> PaymentsProvider:
     name = get_settings().payments_provider
     if name == "fake":
         return _fake
-    # Paystack and Flutterwave clients are not built yet; fail visibly instead of faking numbers.
+    if name == "paystack":
+        return PaystackProvider()
     raise ProviderNotConfigured(f"Payments provider {name} is not available")
 
 
@@ -76,6 +84,7 @@ def check_fields(submitted: dict[str, str]) -> dict[str, str]:
 
 def _apply(account: SalaryAccount, result: DedicatedAccount) -> None:
     account.provider_account_ref = result.account_ref or account.provider_account_ref
+    account.provider_bank_slug = result.provider_bank_slug or account.provider_bank_slug
     if result.status == "active" and result.account_number:
         account.status = "active"
         account.account_number = result.account_number
@@ -96,6 +105,75 @@ def _fail(account: SalaryAccount, code: str, message: str) -> None:
     account.failure_message = message
 
 
+def missing_profile(user: User) -> list[str]:
+    """Profile details the provider needs to open an account, in words."""
+    missing = []
+    if not (user.first_name or "").strip() or not (user.last_name or "").strip():
+        missing.append("full name")
+    if not user.phone_e164:
+        missing.append("phone number")
+    return missing
+
+
+def _profile_message(missing: list[str]) -> str:
+    details = " and ".join(missing) if missing else "profile details"
+    return f"Add your {details} to finish creating your salary account."
+
+
+# Automatic opening after ID approval
+
+
+def is_queued(account: SalaryAccount) -> bool:
+    """Queued at ID approval (or after a profile fix) and not yet sent to the provider."""
+    return (
+        account.status == "pending"
+        and not account.provider_customer_ref
+        and not account.provider_account_ref
+        and account.failure_code is None
+    )
+
+
+def queue(session: Session, user: User) -> SalaryAccount | None:
+    """
+    Called when ID verification is approved: the account starts being created without the user
+    asking. Skipped when the provider needs details only the user can give (they get the form).
+    """
+    if required_fields():
+        return None
+    account = get_account(session, user)
+    if account is None:
+        account = SalaryAccount(
+            user_id=user.id, provider=get_settings().payments_provider, status="pending"
+        )
+        session.add(account)
+        session.flush()
+    return account
+
+
+def requeue_after_profile_update(session: Session, user: User) -> None:
+    """The user fixed the profile the provider rejected: try opening the account again."""
+    account = get_account(session, user)
+    if account is None or account.status != "failed" or account.failure_code != PROFILE_INCOMPLETE:
+        return
+    account.status = "pending"
+    account.failure_code = account.failure_message = None
+    # A fresh customer record carries the corrected details (Paystack updates it by email).
+    account.provider_customer_ref = account.provider_account_ref = None
+
+
+async def start_queued(session: Session, user: User) -> None:
+    """Sends a queued account to the provider. Never raises: GET /salary-account picks it up."""
+    try:
+        account = get_account(session, user)
+        if account is None or not is_queued(account):
+            return
+        await provision(account, user, {})
+        session.commit()
+    except Exception as error:  # noqa: BLE001 - the account stays queued and is retried on read
+        session.rollback()
+        logger.warning("Salary account opening for a user failed: %s", type(error).__name__)
+
+
 async def provision(account: SalaryAccount, user: User, fields: dict[str, str]) -> None:
     """
     One provisioning attempt. Ends active, pending (the provider is still working on it, or the
@@ -103,12 +181,21 @@ async def provision(account: SalaryAccount, user: User, fields: dict[str, str]) 
     """
     account.attempts += 1
     account.status = "pending"
+    missing = missing_profile(user)
+    if missing:
+        _fail(account, PROFILE_INCOMPLETE, _profile_message(missing))
+        return
     try:
         payments = provider()
         if not account.provider_customer_ref:
             account.provider_customer_ref = await payments.create_customer(
                 str(user.id), user.first_name, user.last_name, user.email, user.phone_e164 or ""
             )
+        account.is_test = (
+            get_settings().paystack_mode == "test"
+            if get_settings().payments_provider == "paystack"
+            else True
+        )
         _apply(
             account, await payments.create_dedicated_account(account.provider_customer_ref, fields)
         )
@@ -116,7 +203,11 @@ async def provision(account: SalaryAccount, user: User, fields: dict[str, str]) 
         # The outcome is unknown; with a customer ref, later reads ask the provider again.
         if not account.provider_customer_ref:
             _fail(account, "PROVIDER_TIMEOUT", "Our banking partner didn't respond. Try again.")
-    except ProviderError:
+    except ProviderError as error:
+        reason = str(error).lower()
+        if any(hint in reason for hint in PROFILE_ERROR_HINTS):
+            _fail(account, PROFILE_INCOMPLETE, _profile_message([]))
+            return
         _fail(
             account,
             "PROVIDER_UNAVAILABLE",
@@ -152,6 +243,11 @@ def next_action(
     if account.status == "pending":
         return {"code": "WAIT", "message": "This usually takes a few minutes."}
     if account.status == "failed":
+        if account.failure_code == PROFILE_INCOMPLETE:
+            return {
+                "code": "COMPLETE_PROFILE",
+                "message": account.failure_message or _profile_message([]),
+            }
         if account.attempts >= MAX_ATTEMPTS:
             return {
                 "code": "CONTACT_SUPPORT",
@@ -226,5 +322,6 @@ def account_out(session: Session, user: User, account: SalaryAccount | None) -> 
         "requested_at": account.requested_at if account else None,
         "provisioned_at": account.provisioned_at if account else None,
         "share_text": share_text(account) if account else None,
+        "is_test": account.is_test if account else False,
         "schedule": schedule(session, user),
     }

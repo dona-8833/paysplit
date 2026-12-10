@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 
 from app.modules.kyc.models import KycVerification
 from app.modules.salary_account.models import SalaryAccount
+from app.modules.split_rules.service import has_active_rule
 from app.modules.users.models import User
 
 
@@ -41,6 +42,7 @@ class StepKey(StrEnum):
     liveness = "liveness"
     salary_account = "salary_account"
     salary_date = "salary_date"
+    first_rule = "first_rule"
 
 
 class ReasonCode(StrEnum):
@@ -69,6 +71,7 @@ class EligibilitySnapshot:
     identity_status: str = "not_started"
     liveness_status: str = "not_started"
     salary_account_status: str | None = None
+    has_active_rule: bool = False
     expected_salary_day: int | None = None
 
 
@@ -243,8 +246,35 @@ def build_snapshot(session: Session, user: User) -> EligibilitySnapshot:
         identity_status=verification.identity_status if verification else "not_started",
         liveness_status=verification.liveness_status if verification else "not_started",
         salary_account_status=salary_account.status if salary_account else None,
+        has_active_rule=has_active_rule(session, user.id),
         expected_salary_day=user.expected_salary_day,
     )
+
+
+def _salary_step_status(snapshot: EligibilitySnapshot) -> str:
+    """
+    locked until ID approval; then in_progress while the account is created automatically
+    ("Creating your salary account"); complete when active; failed when opening failed.
+    """
+    status = snapshot.salary_account_status
+    if status == "active":
+        return "complete"
+    if snapshot.kyc_status != "approved":
+        return "locked"
+    if status == "failed":
+        return "failed"
+    if status == "suspended":
+        return "action_required"
+    return "in_progress"
+
+
+def _salary_step_reason(snapshot: EligibilitySnapshot) -> ReasonCode | None:
+    return {
+        "active": None,
+        "pending": ReasonCode.SALARY_ACCOUNT_PENDING,
+        "failed": ReasonCode.SALARY_ACCOUNT_FAILED,
+        "suspended": ReasonCode.SALARY_ACCOUNT_SUSPENDED,
+    }.get(snapshot.salary_account_status or "", ReasonCode.SALARY_ACCOUNT_NOT_REQUESTED)
 
 
 def onboarding(
@@ -314,26 +344,31 @@ def onboarding(
         },
         {
             "key": StepKey.salary_account,
-            "title": "Set up your salary account",
-            "status": "complete"
-            if snapshot.salary_account_status == "active"
-            else "locked"
-            if snapshot.kyc_status != "approved"
-            else "not_started",
+            "title": "Add salary source",
+            "status": _salary_step_status(snapshot),
             "required_for": [
                 Action.request_salary_account,
                 Action.view_salary_account,
                 Action.receive_salary,
                 Action.run_split_now,
             ],
-            "blocking_reason": None
-            if snapshot.salary_account_status == "active"
-            else ReasonCode.SALARY_ACCOUNT_NOT_REQUESTED,
+            "blocking_reason": _salary_step_reason(snapshot),
         },
         {
             "key": StepKey.salary_date,
             "title": "Set your salary date",
             "status": "complete" if snapshot.expected_salary_day else "not_started",
+            "required_for": [],
+            "blocking_reason": None,
+        },
+        {
+            "key": StepKey.first_rule,
+            "title": "Set your first rule",
+            "status": "locked"
+            if snapshot.salary_account_status != "active"
+            else "complete"
+            if snapshot.has_active_rule
+            else "action_required",
             "required_for": [],
             "blocking_reason": None,
         },

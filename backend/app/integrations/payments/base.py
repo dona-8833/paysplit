@@ -18,6 +18,7 @@ class DedicatedAccount:
     account_name: str | None = None
     bank_name: str | None = None
     bank_code: str | None = None
+    provider_bank_slug: str | None = None
 
 
 class PaymentsProvider(Protocol):

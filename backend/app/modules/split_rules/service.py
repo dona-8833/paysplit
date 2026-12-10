@@ -24,3 +24,8 @@ def delete_rules_for(
 ) -> None:
     """Removes the rules that feed a destination being removed (no-op until FR-14)."""
     return None
+
+
+def has_active_rule(session: Session, user_id: UUID) -> bool:
+    """Whether the user has an active split rule (onboarding step first_rule). False until FR-14."""
+    return False

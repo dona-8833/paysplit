@@ -23,7 +23,8 @@ const CONNECTORS: Array<Array<[string, number, number]>> = [
   [["line-4", 80, 20.17]],
 ]
 
-export function SetupStepper({ current }: { current: number }) {
+/** `done`: setup step keys the server reports complete (salary_date -> income, first_rule -> rules). */
+export function SetupStepper({ current, done = [] }: { current: number; done?: readonly string[] }) {
   return (
     <div className="flex w-full justify-center overflow-x-auto">
       <ol aria-label="Setup progress" className="relative flex w-[486px] shrink-0 items-start gap-[10px]">
@@ -37,7 +38,8 @@ export function SetupStepper({ current }: { current: number }) {
           />
         ))}
         {SETUP_STEPS.map((step, index) => {
-          const reached = index <= current
+          const finished = index < current || done.includes(step.key)
+          const reached = index <= current || finished
           return (
             <li
               key={step.key}
@@ -64,7 +66,7 @@ export function SetupStepper({ current }: { current: number }) {
                 </span>
                 <span className={cn("text-xs leading-[1.2] tracking-[-0.36px]", index === 0 ? "text-[#000]" : "text-[#525252]")}>
                   {step.subtitle}
-                  {index < current && <span className="sr-only"> (done)</span>}
+                  {finished && <span className="sr-only"> (done)</span>}
                 </span>
               </span>
             </li>

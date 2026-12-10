@@ -23,6 +23,7 @@ export function makeSalaryAccount(overrides: Partial<SalaryAccount> = {}): Salar
     requested_at: "2026-12-01T09:00:00Z",
     provisioned_at: "2026-12-01T09:02:00Z",
     share_text: null,
+    is_test: false,
     schedule: makeSchedule(),
     ...overrides,
   }

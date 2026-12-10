@@ -23,7 +23,7 @@ export const ONBOARDING_GROUPS = [
     id: "setup",
     title: "Setup Checklist",
     description: "Add salary source and set your first rule.",
-    steps: ["salary_date", "salary_account"],
+    steps: ["salary_account", "salary_date", "first_rule"],
   },
 ] as const satisfies readonly { id: string; title: string; description: string; steps: readonly StepKey[] }[]
 

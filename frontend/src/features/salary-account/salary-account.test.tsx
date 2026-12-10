@@ -10,7 +10,7 @@ import { apiErrorBody, jsonResponse, mockFetch, renderRoute } from "@/test/rende
 
 import { SalaryAccountView } from "./components/SalaryAccountView"
 import { ExpectedSalary, SalaryDayForm } from "./components/SalarySchedule"
-import { salaryAccountPollInterval } from "./hooks"
+import { salaryAccountPollInterval, salarySetupPollDelay } from "./hooks"
 import { shareText, toSalaryAccount } from "./types"
 
 type Reply = Response | (() => Response)
@@ -101,8 +101,48 @@ describe("salary account states (FR-07)", () => {
       "GET /salary-account": ok(makeSalaryAccount({ status: "not_requested", account_number: null })),
     })
     renderRoute("/salary-account", <SalaryAccountView />)
-    expect(await screen.findByText("Setting up your account")).toBeInTheDocument()
-    expect(screen.getByText("It starts automatically once your identity is approved.")).toBeInTheDocument()
+    expect(await screen.findByText("We're creating your salary account")).toBeInTheDocument()
+    expect(screen.getByText("This starts automatically after your ID is verified.")).toBeInTheDocument()
+  })
+
+  it("sends the user to the profile step when the provider needs more profile details", async () => {
+    serve({
+      "GET /me/onboarding": kycApproved,
+      "GET /salary-account": ok(
+        makeSalaryAccount({
+          status: "failed",
+          account_number: null,
+          next_action: {
+            code: "COMPLETE_PROFILE",
+            message: "Add your phone number to finish creating your account.",
+          },
+        }),
+      ),
+    })
+    renderRoute("/salary-account", <SalaryAccountView />)
+    expect(await screen.findByText("Add your phone number to finish creating your account.")).toBeInTheDocument()
+    expect(screen.getByRole("link", { name: "Complete profile" })).toHaveAttribute("href", "/kyc/profile")
+    expect(screen.queryByRole("button", { name: "Retry" })).not.toBeInTheDocument()
+  })
+
+  it("marks a Paystack test-mode account, and only that", async () => {
+    serve({
+      "GET /me/onboarding": kycApproved,
+      "GET /salary-account": ok(makeSalaryAccount({ is_test: true, bank_name: "Test Bank" })),
+    })
+    const { unmount } = renderRoute("/salary-account", <SalaryAccountView />)
+    expect(await screen.findByText("Test account")).toBeInTheDocument()
+    expect(screen.getByText("Test mode: pay in from Paystack's demo bank")).toBeInTheDocument()
+    unmount()
+
+    serve({
+      "GET /me/onboarding": kycApproved,
+      "GET /salary-account": ok(makeSalaryAccount({ is_test: false })),
+    })
+    renderRoute("/salary-account", <SalaryAccountView />)
+    expect(await screen.findByText("0123456789")).toBeInTheDocument()
+    expect(screen.queryByText("Test account")).not.toBeInTheDocument()
+    expect(screen.queryByText(/Test mode/)).not.toBeInTheDocument()
   })
 
   it("offers Retry and support when provisioning failed", async () => {
@@ -177,6 +217,18 @@ describe("salary account states (FR-07)", () => {
 })
 
 describe("salary account data", () => {
+  it("checks on a new account every 10 s for two minutes, then every minute", () => {
+    expect(salarySetupPollDelay(0)).toBe(10_000)
+    expect(salarySetupPollDelay(119_000)).toBe(10_000)
+    expect(salarySetupPollDelay(120_000)).toBe(60_000)
+  })
+
+  it("reads is_test only when the server says true", () => {
+    expect(toSalaryAccount({ status: "active", is_test: true }).is_test).toBe(true)
+    expect(toSalaryAccount({ status: "active", is_test: "yes" }).is_test).toBe(false)
+    expect(toSalaryAccount({ status: "active" }).is_test).toBe(false)
+  })
+
   it("polls every 10 s for two minutes while pending, then every minute", () => {
     expect(salaryAccountPollInterval("pending", 0, 60_000)).toBe(10_000)
     expect(salaryAccountPollInterval("pending", 0, 3 * 60_000)).toBe(60_000)

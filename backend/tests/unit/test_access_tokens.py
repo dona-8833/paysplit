@@ -80,6 +80,7 @@ def test_production_refuses_default_or_short_secrets(monkeypatch: pytest.MonkeyP
     # Production also refuses the fake KYC provider; this test is about the token secrets.
     monkeypatch.setenv("KYC_PROVIDER", "didit")
     monkeypatch.setenv("PAYMENTS_PROVIDER", "paystack")
+    monkeypatch.setenv("PAYSTACK_SECRET_KEY", "sk_test_" + "x" * 24)  # placeholder, not a real key
     monkeypatch.setenv("LIMITS", '{"NG": {"default": {"per_txn_minor": 100000}}}')
 
     monkeypatch.setenv("JWT_SECRET", DEFAULT_JWT_SECRET)

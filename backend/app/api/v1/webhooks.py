@@ -23,6 +23,8 @@ from app.db.session import get_db
 from app.modules.kyc import service as provider_service
 from app.modules.kyc.models import KycVerification, WebhookEvent
 from app.modules.kyc.service import apply_decision
+from app.modules.salary_account import service as salary_service
+from app.modules.users.models import User
 
 logger = logging.getLogger(__name__)
 
@@ -122,3 +124,8 @@ async def process_event(bind: Engine | Connection, event_id: UUID) -> None:
             logger.warning("Didit webhook %s failed: %s", event_id, type(error).__name__)
         event.processed_at = datetime.now(UTC)
         session.commit()
+        # Approval queues the salary account; open it now that the approval is saved.
+        if verification is not None and verification.overall_status == "approved":
+            user = session.get(User, verification.user_id)
+            if user is not None:
+                await salary_service.start_queued(session, user)

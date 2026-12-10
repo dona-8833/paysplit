@@ -13,3 +13,8 @@ def can_execute_for(session: Session, user: User) -> Decision:
 def on_salary_confirmed(payment: object) -> None:
     """Hook for the future split engine; salary confirmation never splits here."""
     return None
+
+
+def has_active_rule(user_id: object) -> bool:
+    """FR-14 interface; no split-rule persistence exists yet."""
+    return False

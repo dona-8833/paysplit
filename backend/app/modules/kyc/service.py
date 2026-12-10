@@ -166,6 +166,11 @@ def apply_decision(
     user = session.get(User, verification.user_id)
     if user:
         user.kyc_status = result.overall_status
+        if verification.overall_status == "approved":
+            from app.modules.salary_account import service as salary_service
+
+            # The salary account is created automatically once ID verification is approved.
+            salary_service.queue(session, user)
     record(
         session,
         "kyc.status_changed",

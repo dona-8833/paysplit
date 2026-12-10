@@ -1,3 +1,4 @@
+import type { ReactNode } from "react"
 import { cn } from "cn"
 
 import { CopyButton } from "./CopyButton"
@@ -5,7 +6,7 @@ import { CopyButton } from "./CopyButton"
 type AccountDetailsCardProps = {
   accountNumber: string
   /** Label / value pairs under the number, e.g. Account Name and Bank Name. */
-  details: { label: string; value: string }[]
+  details: { label: string; value: ReactNode }[]
   className?: string
 }
 
