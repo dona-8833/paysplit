@@ -204,6 +204,12 @@ async def provision(account: SalaryAccount, user: User, fields: dict[str, str]) 
         if not account.provider_customer_ref:
             _fail(account, "PROVIDER_TIMEOUT", "Our banking partner didn't respond. Try again.")
     except ProviderError as error:
+        # Paystack's own reason, for the logs (emails removed); users see a plain message.
+        logger.warning(
+            "Salary account opening failed at the provider (attempt %s): %s",
+            account.attempts,
+            re.sub(r"\S+@\S+", "<email>", str(error))[:300],
+        )
         reason = str(error).lower()
         if any(hint in reason for hint in PROFILE_ERROR_HINTS):
             _fail(account, PROFILE_INCOMPLETE, _profile_message([]))
