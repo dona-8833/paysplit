@@ -39,6 +39,16 @@ class Settings(BaseSettings):
     brevo_api_key: str = ""
     # Must be a sender (or domain) verified in your Brevo account.
     email_from: str = "PaySplit <noreply@example.com>"
+    kyc_provider: Literal["didit", "fake"] = "fake"
+    didit_base_url: str = "https://verification.didit.me"
+    didit_api_key: str = ""
+    didit_webhook_secret: str = ""
+    didit_webhook_secret_previous: str = ""
+    didit_workflow_id_ng_bvn: str = ""
+    didit_workflow_id_ng_nin: str = ""
+    kyc_return_url: str = "http://localhost:5173/onboarding/verification"
+    identity_hmac_key: str = "development-identity-hmac-key-change-me"
+    kyc_max_sessions_per_day: int = 3
 
     @model_validator(mode="after")
     def cross_site_cookies_need_https(self) -> "Settings":

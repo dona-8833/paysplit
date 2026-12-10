@@ -1,6 +1,7 @@
 """User profile, country, phone, settings, and onboarding routes."""
 
 from fastapi import APIRouter, Depends, Response
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.api.deps import require_email_verified
@@ -9,8 +10,53 @@ from app.modules.users import service
 from app.modules.users.eligibility import onboarding
 from app.modules.users.models import User
 from app.modules.users.schemas import CapabilityOut, OnboardingOut, OnboardingStepOut
+from app.modules.users.schemas import ProfileOut, ProfileUpdate
+from app.modules.users.profile import normalize_profile
+from app.modules.audit.service import record
+from app.modules.kyc.models import KycVerification
 
 router = APIRouter(prefix="/me", tags=["users"])
+
+
+def profile_out(user: User) -> ProfileOut:
+    masked = f"{'*' * max(0, len(user.phone_e164) - 4)}{user.phone_e164[-4:]}" if user.phone_e164 else None
+    return ProfileOut(
+        first_name=user.first_name,
+        last_name=user.last_name,
+        email=user.email,
+        country_code=user.country_code,
+        phone_e164=user.phone_e164,
+        phone_masked=masked,
+        profile_complete=bool(user.country_code and user.phone_e164),
+    )
+
+
+@router.get("/profile", response_model=ProfileOut)
+def get_profile(user: User = Depends(require_email_verified)) -> ProfileOut:
+    return profile_out(user)
+
+
+@router.put("/profile", response_model=ProfileOut)
+def update_profile(
+    data: ProfileUpdate,
+    user: User = Depends(require_email_verified),
+    session: Session = Depends(get_db),
+) -> ProfileOut:
+    country = data.country_code.upper()
+    phone = normalize_profile(country, data.phone)
+    if user.country_code and user.country_code != country:
+        if session.scalar(select(KycVerification.id).where(KycVerification.user_id == user.id)):
+            from app.core.exceptions import AppError
+
+            raise AppError(
+                "PROFILE_COUNTRY_LOCKED",
+                "Country cannot be changed after verification has started.",
+                409,
+            )
+    user.country_code, user.phone_e164 = country, phone
+    record(session, "profile.updated", user.id, metadata={"country_code": country})
+    session.commit()
+    return profile_out(user)
 
 
 def onboarding_response(session: Session, user: User) -> OnboardingOut:

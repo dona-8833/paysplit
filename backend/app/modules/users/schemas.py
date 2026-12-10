@@ -46,3 +46,18 @@ class UserOut(BaseModel):
     kyc_status: str
     created_at: datetime
     onboarding: OnboardingSummary
+
+
+class ProfileUpdate(BaseModel):
+    country_code: str = Field(min_length=2, max_length=2)
+    phone: str = Field(min_length=1, max_length=40)
+
+
+class ProfileOut(BaseModel):
+    first_name: str
+    last_name: str
+    email: str
+    country_code: str | None
+    phone_e164: str | None
+    phone_masked: str | None
+    profile_complete: bool

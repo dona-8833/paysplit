@@ -1,0 +1,23 @@
+from datetime import UTC, datetime
+from uuid import UUID
+
+from app.integrations.kyc.base import NormalizedDecision, ProviderSession
+
+
+class FakeKycProvider:
+    def __init__(self) -> None:
+        self.sessions: dict[str, NormalizedDecision] = {}
+        self.counter = 0
+
+    async def create_session(self, user_id: UUID, workflow_id: str, expected_first_name: str, expected_last_name: str, callback_url: str) -> ProviderSession:
+        self.counter += 1
+        session_id = f"fake-{self.counter}"
+        self.sessions[session_id] = NormalizedDecision("Not Started", "not_started", "not_started", "unknown", None, None, datetime.now(UTC))
+        return ProviderSession(session_id, f"https://fake.didit/{session_id}", "Not Started")
+
+    async def get_decision(self, session_id: str) -> NormalizedDecision:
+        return self.sessions[session_id]
+
+    async def verify_webhook(self, headers: dict[str, str], raw_body: bytes, now: datetime) -> bool: return True
+    def parse_webhook(self, raw_body: bytes) -> dict[str, object]: return {}
+    def map_status(self, status_raw: str) -> str: return {"Approved": "approved", "Declined": "rejected", "In Review": "pending_review", "Resubmitted": "action_required", "Abandoned": "action_required", "Expired": "action_required", "Kyc Expired": "reverification_required"}.get(status_raw, "in_progress")

@@ -24,6 +24,7 @@ class Action(StrEnum):
     move_wallet_to_salary = "move_wallet_to_salary"
     view_salary_account = "view_salary_account"
     run_split_now = "run_split_now"
+    start_kyc = "start_kyc"
 
 
 class StepKey(StrEnum):
@@ -88,7 +89,7 @@ _GENERAL_ACTIONS: Final[frozenset[Action]] = frozenset(
     }
 )
 _KYC_ACTIONS: Final[frozenset[Action]] = frozenset(
-    {Action.activate_split_rule, Action.move_wallet_to_salary}
+    {Action.activate_split_rule, Action.move_wallet_to_salary, Action.start_kyc}
 )
 
 
