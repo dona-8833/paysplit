@@ -8,8 +8,10 @@ from dataclasses import dataclass
 from enum import StrEnum
 from typing import Final
 
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.modules.kyc.models import KycVerification
 from app.modules.users.models import User
 
 
@@ -89,7 +91,7 @@ _GENERAL_ACTIONS: Final[frozenset[Action]] = frozenset(
     }
 )
 _KYC_ACTIONS: Final[frozenset[Action]] = frozenset(
-    {Action.activate_split_rule, Action.move_wallet_to_salary, Action.start_kyc}
+    {Action.activate_split_rule, Action.move_wallet_to_salary}
 )
 
 
@@ -170,6 +172,13 @@ def evaluate(snapshot: EligibilitySnapshot) -> Eligibility:
                 "Verify your email to continue.",
                 StepKey.email_verification,
             )
+        elif action == Action.start_kyc:
+            if not snapshot.profile_complete:
+                denial = Denial(
+                    ReasonCode.PROFILE_INCOMPLETE,
+                    "Complete your profile to continue.",
+                    StepKey.profile,
+                )
         elif action in _KYC_ACTIONS or action in {Action.view_salary_account, Action.run_split_now}:
             if not snapshot.profile_complete:
                 denial = Denial(
@@ -195,13 +204,19 @@ def evaluate(snapshot: EligibilitySnapshot) -> Eligibility:
 
 
 def build_snapshot(session: Session, user: User) -> EligibilitySnapshot:
-    # KYC and salary-account modules are intentionally optional until FR-04/07.
+    verification = session.scalar(
+        select(KycVerification)
+        .where(KycVerification.user_id == user.id)
+        .order_by(KycVerification.created_at.desc())
+    )
     return EligibilitySnapshot(
         user_status=user.status,
         email_verified=user.email_verified_at is not None,
         profile_complete=bool(user.country_code and user.phone_e164),
         profile_in_progress=bool(user.country_code or user.phone_e164),
-        kyc_status=user.kyc_status,
+        kyc_status=verification.overall_status if verification else user.kyc_status,
+        identity_status=verification.identity_status if verification else "not_started",
+        liveness_status=verification.liveness_status if verification else "not_started",
         expected_salary_day=user.expected_salary_day,
     )
 

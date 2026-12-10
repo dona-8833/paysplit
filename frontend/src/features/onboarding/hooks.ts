@@ -1,12 +1,29 @@
-import { useQuery, type QueryClient } from "@tanstack/react-query"
+import { useRef } from "react"
+import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query"
 
 import { useAccessToken } from "@/features/auth/hooks"
+import { isApiError, NETWORK_ERROR } from "@/lib/api-client"
 
-import { getOnboarding } from "./api"
-import type { Action, StepKey } from "./types"
+import {
+  getCountries,
+  getKycConfig,
+  getKycStatus,
+  getOnboarding,
+  getProfile,
+  startKycSession,
+  syncKycSession,
+  updateProfile,
+} from "./api"
+import type { KycStatusOut, ProfileOut, ProfileUpdate } from "./kyc-types"
+import type { Action, KycStatus, StepKey } from "./types"
+import { rememberVerification } from "./verification-store"
 
 export const onboardingKey = ["me", "onboarding"] as const
 const authMeKey = ["auth", "me"] as const
+export const countriesKey = ["meta", "countries"] as const
+export const profileKey = ["me", "profile"] as const
+export const kycConfigKey = ["kyc", "config"] as const
+export const kycStatusKey = ["kyc", "status"] as const
 
 const THIRTY_SECONDS = 30_000
 
@@ -55,4 +72,131 @@ export function invalidateOnboarding(queryClient: QueryClient) {
     queryClient.invalidateQueries({ queryKey: onboardingKey }),
     queryClient.invalidateQueries({ queryKey: authMeKey }),
   ])
+}
+
+/** Call after any KYC or profile mutation: onboarding, /auth/me and the KYC status. */
+function invalidateKyc(queryClient: QueryClient) {
+  return Promise.all([
+    invalidateOnboarding(queryClient),
+    queryClient.invalidateQueries({ queryKey: kycStatusKey }),
+  ])
+}
+
+const ONE_HOUR = 60 * 60_000
+
+export function useCountries() {
+  return useQuery({ queryKey: countriesKey, queryFn: getCountries, staleTime: ONE_HOUR })
+}
+
+export function useProfile() {
+  const token = useAccessToken()
+  return useQuery({ queryKey: profileKey, queryFn: getProfile, enabled: Boolean(token) })
+}
+
+export function useUpdateProfile() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (body: ProfileUpdate) => updateProfile(body),
+    onSuccess: async (profile: ProfileOut) => {
+      queryClient.setQueryData(profileKey, profile)
+      // The ID methods offered depend on the country.
+      void queryClient.invalidateQueries({ queryKey: kycConfigKey })
+      await invalidateKyc(queryClient)
+    },
+  })
+}
+
+export function useKycConfig() {
+  const token = useAccessToken()
+  return useQuery({ queryKey: kycConfigKey, queryFn: getKycConfig, enabled: Boolean(token) })
+}
+
+/** Statuses where the provider or a reviewer may change the result at any moment. */
+const WAITING: KycStatus[] = ["in_progress", "pending_review"]
+const FAST_POLL_MS = 5_000
+const SLOW_POLL_MS = 60_000
+const FAST_POLL_WINDOW_MS = 2 * 60_000
+
+export function isWaitingStatus(status: KycStatus | undefined) {
+  return status !== undefined && WAITING.includes(status)
+}
+
+/**
+ * The poll delay: every 5 s for the first 2 minutes of waiting, then every 60 s.
+ * Returns false (no polling) when nothing is pending.
+ */
+export function kycPollInterval(status: KycStatus | undefined, waitingSinceMs: number, nowMs: number) {
+  if (!isWaitingStatus(status)) return false
+  return nowMs - waitingSinceMs < FAST_POLL_WINDOW_MS ? FAST_POLL_MS : SLOW_POLL_MS
+}
+
+/**
+ * GET /kyc/status. With `poll` (KYC pages), refetches while the verification is in progress or in
+ * review, and pauses while the tab is hidden. When the status changes, onboarding is refreshed so
+ * locked actions update everywhere.
+ */
+export function useKycStatus({ poll = false }: { poll?: boolean } = {}) {
+  const token = useAccessToken()
+  const queryClient = useQueryClient()
+  const waitingSince = useRef<number | null>(null)
+
+  return useQuery({
+    queryKey: kycStatusKey,
+    queryFn: async () => {
+      const previous = queryClient.getQueryData<KycStatusOut>(kycStatusKey)
+      const next = await getKycStatus()
+      if (previous && previous.overall_status !== next.overall_status) void invalidateOnboarding(queryClient)
+      return next
+    },
+    enabled: Boolean(token),
+    refetchIntervalInBackground: false,
+    refetchInterval: (query) => {
+      if (!poll) return false
+      const status = query.state.data?.overall_status
+      if (!isWaitingStatus(status)) {
+        waitingSince.current = null
+        return false
+      }
+      waitingSince.current ??= Date.now()
+      return kycPollInterval(status, waitingSince.current, Date.now())
+    },
+  })
+}
+
+function isNetworkError(error: unknown) {
+  return isApiError(error) && error.code === NETWORK_ERROR
+}
+
+/**
+ * POST /kyc/sessions. Pass a fresh `idempotencyKey` per attempt (when the user presses Start);
+ * network failures are retried with the same key so they can't open a second session.
+ */
+export function useStartKycSession() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: ({ method, idempotencyKey }: { method: string; idempotencyKey: string }) =>
+      startKycSession(method, idempotencyKey),
+    retry: (failureCount, error) => failureCount < 2 && isNetworkError(error),
+    onSuccess: async (session) => {
+      rememberVerification(session.verification_id)
+      await invalidateKyc(queryClient)
+    },
+  })
+}
+
+/** POST /kyc/sessions/{id}/sync: the server's latest view of the verification after the user returns. */
+export function useSyncKycSession() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (verificationId: string) => syncKycSession(verificationId),
+    onSuccess: async (status) => {
+      queryClient.setQueryData(kycStatusKey, status)
+      await invalidateKyc(queryClient)
+    },
+  })
+}
+
+/** A new Idempotency-Key for one attempt to start a verification. */
+export function newIdempotencyKey() {
+  return crypto.randomUUID()
 }

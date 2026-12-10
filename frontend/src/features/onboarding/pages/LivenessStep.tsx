@@ -1,120 +1,144 @@
-import { useEffect, useRef, useState } from "react"
-import { useQueryClient } from "@tanstack/react-query"
-import { Link, useNavigate } from "react-router"
+import { useRef, useState, type ReactNode } from "react"
+import { CameraOff, Glasses, ScanFace, ShieldCheck, Sun, Timer } from "lucide-react"
+import { Navigate, useNavigate, useSearchParams } from "react-router"
 
-import { SuccessBadge } from "@/components/common/SuccessBadge"
-import { Button } from "@/components/ui/button"
-import { Modal, ModalActions, ModalTitle } from "@/components/ui/modal"
-import { useCamera } from "@/hooks/useCamera"
+import { useCameraCheck, type CameraAccess } from "@/hooks/useCamera"
+import { isApiError, NETWORK_ERROR } from "@/lib/api-client"
+import { DiditLauncher } from "../components/DiditLauncher"
 import { StepCard } from "../components/KycFields"
-import { invalidateOnboarding } from "../hooks"
-import { useKyc } from "../kyc"
+import { KycStatusView } from "../components/KycStatusCard"
+import { KYC_RETURN_PATH } from "../didit"
+import { newIdempotencyKey, useKycConfig, useKycStatus, useStartKycSession } from "../hooks"
+import { hasOpenSession } from "../kyc-status"
 
-function CameraVideo({ stream, className }: { stream: MediaStream; className: string }) {
-  const ref = useRef<HTMLVideoElement>(null)
-  useEffect(() => {
-    if (ref.current) ref.current.srcObject = stream
-  }, [stream])
-  return <video ref={ref} autoPlay playsInline muted className={className} />
+const METHOD_NAMES: Record<string, string> = { bvn: "BVN", nin: "NIN" }
+
+/** What to do about each camera problem, in our own words, before Didit opens. */
+const CAMERA_HELP: Record<Exclude<CameraAccess, "granted">, { title: string; body: string }> = {
+  blocked: {
+    title: "Camera access is blocked",
+    body: "Your browser is set to block the camera for PaySplit. Open the site settings (the icon next to the address bar), allow the camera, then try again.",
+  },
+  denied: {
+    title: "Camera access wasn't allowed",
+    body: "The selfie video needs your camera. Choose Try again and select Allow when your browser asks.",
+  },
+  "no-camera": {
+    title: "We couldn't find a camera",
+    body: "Connect a camera or close other apps using it, then try again. You can also continue on your phone.",
+  },
+  unsupported: {
+    title: "This browser can't use the camera",
+    body: "Open PaySplit in an up-to-date Chrome, Safari, Edge or Firefox, or continue on your phone.",
+  },
 }
 
-function IdentityApprovedModal() {
-  const navigate = useNavigate()
+function Instruction({ icon, children }: { icon: ReactNode; children: ReactNode }) {
   return (
-    <Modal width={415} onClose={() => navigate("/setup")}>
-      <div className="flex w-full flex-col items-center gap-5 p-6">
-        <SuccessBadge height={226} offsetY={7.6} />
-        <div className="flex w-full max-w-[367px] flex-col items-center gap-2 text-center">
-          <ModalTitle className="text-2xl leading-[1.1] tracking-[-0.96px] text-[#232323]">Liveness Check Sent</ModalTitle>
-          <p className="max-w-[330px] text-base leading-normal text-[#6c6c6c]">
-            We&apos;re checking your details. Your onboarding progress updates as soon as the check is done.
-          </p>
-        </div>
-      </div>
-      <ModalActions divider="narrow" inset={false}>
-        <Button asChild variant="brand" size="xl">
-          <Link to="/setup">Continue to Setup Checklist</Link>
-        </Button>
-      </ModalActions>
-    </Modal>
+    <li className="flex items-start gap-3 text-base leading-6 text-ink-700">
+      <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-[#eaf6ff] text-blue-500" aria-hidden="true">
+        {icon}
+      </span>
+      <span className="pt-1">{children}</span>
+    </li>
   )
 }
 
-export function LivenessStep() {
-  const { update } = useKyc()
-  const { stream, status } = useCamera()
-  const captureRef = useRef<HTMLVideoElement>(null)
-  const [approved, setApproved] = useState(false)
-  const queryClient = useQueryClient()
+function startErrorMessage(error: unknown) {
+  if (!isApiError(error)) return "We couldn't start the verification. Please try again."
+  if (error.code === NETWORK_ERROR) return "We couldn't reach PaySplit. Check your connection and try again."
+  return error.message
+}
 
-  function takeShot() {
-    const video = captureRef.current
-    if (video && video.videoWidth) {
-      const canvas = document.createElement("canvas")
-      canvas.width = video.videoWidth
-      canvas.height = video.videoHeight
-      canvas.getContext("2d")?.drawImage(video, 0, 0)
-      update({ selfie: canvas.toDataURL("image/jpeg", 0.9) })
+/**
+ * FR-04: verify with Didit. Explains what Didit will ask for, checks the camera first so permission
+ * problems get our own help, then opens the hosted session (POST /kyc/sessions). An open session is
+ * continued: the server hands back the same session for the same method.
+ */
+export function LivenessStep() {
+  const navigate = useNavigate()
+  const [params] = useSearchParams()
+  const config = useKycConfig()
+  const status = useKycStatus({ poll: true })
+  const camera = useCameraCheck()
+  const start = useStartKycSession()
+  const [sessionUrl, setSessionUrl] = useState<string | null>(null)
+  // One key per attempt; kept after a network failure so "Try again" can't open a second session.
+  const attemptKey = useRef<string | null>(null)
+
+  const method = params.get("method") ?? (hasOpenSession(status.data) ? status.data?.method : null) ?? null
+  const methodName = method ? (METHOD_NAMES[method] ?? config.data?.methods.find((m) => m.key === method)?.label ?? "ID number") : ""
+
+  if (!method) return <Navigate to="/kyc/identity" replace />
+
+  if (status.data && (status.data.overall_status === "pending_review" || status.data.overall_status === "approved")) {
+    return <KycStatusView status={status.data} />
+  }
+
+  if (sessionUrl) {
+    return <DiditLauncher sessionUrl={sessionUrl} onFinished={() => navigate(KYC_RETURN_PATH)} />
+  }
+
+  const resuming = hasOpenSession(status.data)
+  const busy = camera.state === "checking" || start.isPending
+  const cameraProblem = camera.state !== "idle" && camera.state !== "checking" && camera.state !== "granted" ? CAMERA_HELP[camera.state] : null
+
+  async function handleStart() {
+    if (!method) return
+    const access = await camera.check()
+    if (access !== "granted") return
+    attemptKey.current ??= newIdempotencyKey()
+    try {
+      const session = await start.mutateAsync({ method, idempotencyKey: attemptKey.current })
+      attemptKey.current = null
+      setSessionUrl(session.session_url)
+    } catch (error) {
+      if (!(isApiError(error) && error.code === NETWORK_ERROR)) attemptKey.current = null
     }
-    // Progress comes from the server; refresh it rather than marking the step done locally.
-    void invalidateOnboarding(queryClient)
-    setApproved(true)
   }
 
   return (
-    <>
+    <div className="flex w-full flex-col gap-4">
+      {resuming && status.data && <KycStatusView status={status.data} hideAction compact />}
       <StepCard
-        title="Biometric Liveness Verification"
-        description="Ensure you are in good lighting. Look directly into the camera frame."
-        submitLabel="Take shot"
-        submitDisabled={status === "starting"}
-        onSubmit={takeShot}
-      >
-        <div className="flex w-full flex-col items-center gap-3">
-          <div className="relative flex h-[329px] w-full items-center justify-center overflow-clip rounded-[20px] border border-[rgb(255_255_255/13%)] bg-[#fff]">
-            {/* Faint full-frame backdrop behind the face oval */}
-            {stream ? (
-              <CameraVideo
-                stream={stream}
-                className="absolute inset-0 size-full -scale-x-100 rounded-[20px] object-cover opacity-[0.07]"
-              />
-            ) : (
-              <img
-                src="/images/kyc/selfie-backdrop.jpg"
-                alt=""
-                className="absolute inset-0 size-full max-w-none rounded-[20px] object-cover opacity-[0.07]"
-              />
+        title="Verify with Didit"
+        description={`Our verification partner, Didit, will check your ${methodName} and take a short selfie video. It takes about 2 minutes.`}
+        submitLabel={busy ? "Opening verification…" : resuming ? "Continue verification" : "Start verification"}
+        submitDisabled={busy}
+        onSubmit={() => void handleStart()}
+        footer={
+          <div aria-live="polite" className="flex flex-col gap-3">
+            {cameraProblem && (
+              <div role="alert" className="flex items-start gap-3 rounded-[12px] border border-[#f3d2c1] bg-[#fdf3ee] p-4">
+                <CameraOff aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-[#9a4512]" />
+                <div className="flex flex-col gap-1">
+                  <p className="text-sm leading-5 font-semibold text-ink-900">{cameraProblem.title}</p>
+                  <p className="text-sm leading-5 text-ink-700">{cameraProblem.body}</p>
+                  <p className="text-sm leading-5 text-ink-700">Then choose the button below to try again.</p>
+                </div>
+              </div>
             )}
-            <div className="relative size-[259px] overflow-hidden rounded-full border-[3.49px] border-[#093]">
-              {stream ? (
-                <video
-                  ref={(element) => {
-                    captureRef.current = element
-                    if (element && element.srcObject !== stream) element.srcObject = stream
-                  }}
-                  autoPlay
-                  playsInline
-                  muted
-                  aria-label="Camera preview"
-                  className="size-full -scale-x-100 object-cover"
-                />
-              ) : (
-                <img
-                  src="/images/kyc/selfie-face.jpg"
-                  alt="Example of a face positioned inside the oval"
-                  className="absolute top-[-0.33%] left-0 h-[133.33%] w-full max-w-none"
-                />
-              )}
-            </div>
+            {start.isError && (
+              <p role="alert" className="text-sm leading-5 text-destructive">
+                {startErrorMessage(start.error)}
+              </p>
+            )}
           </div>
-          <p className="w-full text-center text-sm leading-5 font-medium text-[#000]" aria-live="polite">
-            {status === "unavailable"
-              ? "Camera unavailable. Allow camera access in your browser to take a live photo."
-              : "Position your face inside the oval"}
-          </p>
-        </div>
+        }
+      >
+        <ol aria-label="What to expect" className="flex flex-col gap-4">
+          <Instruction icon={<ShieldCheck className="size-4" />}>
+            First, enter your {methodName} in Didit&apos;s secure form. PaySplit doesn&apos;t store the number: we keep
+            only the last 4 digits to show you.
+          </Instruction>
+          <Instruction icon={<ScanFace className="size-4" />}>
+            Then record a short selfie video. Keep your face centred in the frame.
+          </Instruction>
+          <Instruction icon={<Sun className="size-4" />}>Find good, even light. Avoid a bright window behind you.</Instruction>
+          <Instruction icon={<Glasses className="size-4" />}>Remove glasses, hats and anything covering your face.</Instruction>
+          <Instruction icon={<Timer className="size-4" />}>It takes about 2 minutes. Your browser will ask to use the camera.</Instruction>
+        </ol>
       </StepCard>
-      {approved && <IdentityApprovedModal />}
-    </>
+    </div>
   )
 }

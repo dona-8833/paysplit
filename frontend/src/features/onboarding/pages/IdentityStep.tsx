@@ -1,110 +1,124 @@
 import { useState } from "react"
-import { useNavigate } from "react-router"
+import { Link, useNavigate } from "react-router"
 
-import { ChoiceCards } from "@/components/ui/choice-cards"
-import { SegmentedControl } from "@/components/ui/segmented-control"
-import { TextField } from "@/components/ui/text-field"
-import { FileDropzone, StepCard } from "../components/KycFields"
-import { NIGERIA_METHOD_LABELS, useKyc, type NigeriaMethod, type Region } from "../kyc"
+import { Button } from "@/components/ui/button"
+import { ChoiceCards, type ChoiceOption } from "@/components/ui/choice-cards"
+import { StepCard } from "../components/KycFields"
+import { KycStatusView } from "../components/KycStatusCard"
+import { useKycConfig, useKycStatus } from "../hooks"
+import { hasOpenSession, livenessPath } from "../kyc-status"
+import type { KycMethod } from "../kyc-types"
 
-const REGION_OPTIONS: Array<{ value: Region; title: string; detail: string }> = [
-  { value: "nigeria", title: "Nigeria Identity", detail: "BVN + NIN" },
-  { value: "international", title: "International ID", detail: "Passport / Driver's License" },
-]
+/** Our one-line copy for the methods we know; other methods use the server's description. */
+const METHOD_COPY: Record<string, { short: string; detail: string }> = {
+  bvn: { short: "BVN", detail: "You'll enter your 11-digit BVN in the next step" },
+  nin: { short: "NIN", detail: "You'll enter your 11-digit NIN in the next step" },
+}
 
-const ID_NUMBER_PATTERN = /^\d{11}$/
+function methodOption(method: KycMethod): ChoiceOption<string> {
+  const copy = METHOD_COPY[method.key]
+  return {
+    value: method.key,
+    title: copy ? `${method.label} (${copy.short})` : method.label,
+    detail: copy?.detail ?? method.description,
+  }
+}
 
+function Loading() {
+  return (
+    <div role="status" aria-label="Loading verification options" className="flex flex-col gap-3 p-6">
+      <span className="h-5 w-48 animate-pulse rounded bg-[#e9ecef]" />
+      <span className="h-4 w-72 animate-pulse rounded bg-[#e9ecef]" />
+    </div>
+  )
+}
+
+/**
+ * FR-04: choose the ID to verify with (from GET /kyc/config). The number itself is entered inside
+ * Didit's flow on the next screen; PaySplit never collects it. An open verification is continued
+ * rather than started again.
+ */
 export function IdentityStep() {
   const navigate = useNavigate()
-  const { data, update } = useKyc()
+  const config = useKycConfig()
+  const status = useKycStatus({ poll: true })
+  const [method, setMethod] = useState("")
   const [error, setError] = useState<string>()
-  const method = NIGERIA_METHOD_LABELS[data.nigeriaMethod]
-  const isNigeria = data.region === "nigeria"
 
-  function handleSubmit() {
-    if (isNigeria) {
-      if (!ID_NUMBER_PATTERN.test(data.idNumber.trim())) {
-        setError(`Your ${method.short} is the 11-digit number linked to your phone`)
-        return
-      }
-      setError(undefined)
-      navigate("/kyc/identity/verify")
-    } else {
-      if (!data.document) {
-        setError("Upload a photo of your document to continue")
-        return
-      }
-      setError(undefined)
-      navigate("/kyc/liveness")
-    }
+  if (config.isPending || status.isPending) return <Loading />
+  if (config.isError || status.isError) {
+    return (
+      <div role="alert" className="flex flex-col items-start gap-3 p-6 font-inter">
+        <p className="text-sm text-ink-700">We couldn&apos;t load the verification options. Please try again.</p>
+        <Button
+          type="button"
+          variant="brand"
+          onClick={() => void Promise.all([config.refetch(), status.refetch()])}
+        >
+          Try again
+        </Button>
+      </div>
+    )
   }
 
-  return (
-    <StepCard
-      title="Select Verification Region"
-      description="Provide government identification credentials corresponding to your country."
-      submitLabel={isNigeria ? `Verify ${method.short}` : "Submit for verification"}
-      onSubmit={handleSubmit}
-    >
-      <ChoiceCards
-        name="region"
-        label="Verification region"
-        value={data.region}
-        options={REGION_OPTIONS}
-        onChange={(region) => {
-          setError(undefined)
-          update({ region })
-        }}
-      />
+  const current = status.data
+  // Open, in review or approved: show where things stand instead of starting over.
+  if (hasOpenSession(current) || current.overall_status === "pending_review" || current.overall_status === "approved") {
+    return <KycStatusView status={current} />
+  }
 
-      {isNigeria ? (
-        <div className="flex w-full flex-col gap-1.5">
-          <SegmentedControl<NigeriaMethod>
-            label="Select Identity Verification Method *"
-            value={data.nigeriaMethod}
-            options={[
-              { value: "bvn", label: NIGERIA_METHOD_LABELS.bvn.long },
-              { value: "nin", label: NIGERIA_METHOD_LABELS.nin.long },
-            ]}
-            onChange={(nigeriaMethod) => update({ nigeriaMethod })}
-          />
-          <TextField
-            label={method.long}
-            hideLabel
-            inputMode="numeric"
-            maxLength={11}
-            placeholder="e.g,. 22234918239"
-            value={data.idNumber}
-            onChange={(event) => update({ idNumber: event.target.value.replace(/\D/g, "") })}
-            error={error}
-          />
-          <p className="text-sm leading-5 text-ink-600">
-            {method.hint} Your identifier is strictly encrypted and transmitted via secure TLS to the approved
-            verification provider. It is never logged in plaintext.
-          </p>
-        </div>
-      ) : (
-        <div className="flex w-full flex-col gap-1.5">
-          <SegmentedControl
-            label="Select Identity Verification Method *"
-            value={data.internationalMethod}
-            options={[
-              { value: "passport", label: "Passport" },
-              { value: "drivers-license", label: "Driver’s License" },
-            ]}
-            onChange={(internationalMethod) => update({ internationalMethod })}
-          />
-          <FileDropzone
-            label={data.internationalMethod === "passport" ? "Passport photo page" : "Driver’s license"}
-            file={data.document}
-            onChange={(document) => {
+  const methods = config.data.methods
+  if (methods.length === 0) {
+    return (
+      <div role="status" className="flex flex-col items-start gap-3 rounded-[20px] bg-[#fff] p-6 font-inter">
+        <h2 className="text-lg leading-6 font-semibold text-ink-900">Verification isn&apos;t available yet</h2>
+        <p className="text-sm leading-5 text-ink-700">
+          We can&apos;t verify IDs for your country yet. Check that your country is right in your profile.
+        </p>
+        <Button asChild variant="brand">
+          <Link to="/kyc/profile">Review profile</Link>
+        </Button>
+      </div>
+    )
+  }
+
+  function handleSubmit() {
+    if (!methods.some((option) => option.key === method)) {
+      setError("Choose the ID you want to verify with")
+      return
+    }
+    navigate(livenessPath(method))
+  }
+
+  const errorId = "identity-method-error"
+  return (
+    <div className="flex w-full flex-col gap-4">
+      {current.overall_status !== "not_started" && <KycStatusView status={current} hideAction compact />}
+      <StepCard
+        title="Identity Verification"
+        description="Choose the ID you'll verify with. You'll enter the number securely with our verification partner, Didit, in the next step."
+        submitLabel="Continue"
+        onSubmit={handleSubmit}
+      >
+        <div className="flex w-full flex-col gap-1.5" aria-describedby={error ? errorId : undefined}>
+          <ChoiceCards
+            name="kyc-method"
+            label="Identity verification method"
+            showLabel
+            value={method}
+            options={methods.map(methodOption)}
+            onChange={(value) => {
               setError(undefined)
-              update({ document })
+              setMethod(value)
             }}
           />
-          {error && <p className="text-sm leading-5 text-destructive">{error}</p>}
+          {error && (
+            <p id={errorId} role="alert" className="text-sm leading-5 text-destructive">
+              {error}
+            </p>
+          )}
         </div>
-      )}
-    </StepCard>
+      </StepCard>
+    </div>
   )
 }

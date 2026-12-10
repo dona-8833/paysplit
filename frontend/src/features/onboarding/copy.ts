@@ -29,6 +29,7 @@ export const ACTION_LABELS: Record<Action, string> = {
   move_wallet_to_salary: "move money to your salary account",
   view_salary_account: "see your salary account",
   run_split_now: "run a split now",
+  start_kyc: "start identity verification",
 }
 
 /** Verb phrase for the step that unlocks something: "Verify your identity" + " to " + action. */

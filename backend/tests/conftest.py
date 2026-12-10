@@ -26,6 +26,7 @@ from app.main import create_app
 from app.modules.audit.models import AuditLog
 from app.modules.auth import service as auth_service
 from app.modules.auth.models import AuthToken, RefreshSession
+from app.modules.kyc.models import KycEvent, KycVerification, WebhookEvent
 from app.modules.notifications.models import Notification
 from app.modules.users.models import User
 
@@ -103,6 +104,9 @@ def database(tmp_path: Path) -> Iterator[tuple[Engine, sessionmaker[Session]]]:
         RefreshSession.__table__,
         Notification.__table__,
         AuditLog.__table__,
+        KycVerification.__table__,
+        KycEvent.__table__,
+        WebhookEvent.__table__,
     ]
     Base.metadata.create_all(engine, tables=tables)
     AuditLog.__table__.c.metadata.server_default = audit_default

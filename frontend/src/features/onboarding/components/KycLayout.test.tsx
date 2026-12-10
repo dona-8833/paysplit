@@ -2,6 +2,7 @@ import { screen } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
 import { clearAccessToken, setAccessToken } from "@/lib/api-client"
+import { makeKycStatus } from "@/test/fixtures/kyc"
 import { makeOnboarding, withStep } from "@/test/fixtures/onboarding"
 import { mockApi, renderRoutes } from "@/test/render"
 
@@ -13,9 +14,9 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-function renderKyc(onboarding: Onboarding, path: string) {
+function renderKyc(onboarding: Onboarding, path: string, kycStatus = makeKycStatus()) {
   setAccessToken("jwt")
-  mockApi({ "/me/onboarding": [200, onboarding] })
+  mockApi({ "/me/onboarding": [200, onboarding], "/kyc/status": [200, kycStatus] })
   return renderRoutes(
     [
       {
@@ -48,11 +49,19 @@ describe("KYC wizard resumes from server progress", () => {
   })
 
   it("keeps locked steps closed and says what unlocks them", async () => {
+    const onboarding = withStep(withStep(makeOnboarding(), "profile", { status: "not_started" }), "identity", {
+      status: "locked",
+    })
+    renderKyc(onboarding, "/kyc/identity")
+    expect(await screen.findByRole("heading", { name: "Identity verification is locked" })).toBeInTheDocument()
+    expect(screen.getByText("Complete your profile first to unlock this step.")).toBeInTheDocument()
+    expect(screen.getByRole("link", { name: "Go to Profile basics" })).toHaveAttribute("href", "/kyc/profile")
+    expect(screen.queryByText("Identity form")).not.toBeInTheDocument()
+  })
+
+  it("opens the Didit screen with the identity step, whatever the server says about liveness", async () => {
     renderKyc(makeOnboarding(), "/kyc/liveness")
-    expect(await screen.findByRole("heading", { name: "Liveness check is locked" })).toBeInTheDocument()
-    expect(screen.getByText("Verify your identity first to unlock this step.")).toBeInTheDocument()
-    expect(screen.getByRole("link", { name: "Go to Identity verification" })).toHaveAttribute("href", "/kyc/identity")
-    expect(screen.queryByText("Liveness form")).not.toBeInTheDocument()
+    expect(await screen.findByText("Liveness form")).toBeInTheDocument()
   })
 
   it("waits on steps under review", async () => {
@@ -60,9 +69,15 @@ describe("KYC wizard resumes from server progress", () => {
       status: "pending_review",
       blocking_reason: "KYC_PENDING_REVIEW",
     })
-    renderKyc(onboarding, "/kyc/identity")
-    expect(await screen.findByRole("heading", { name: "Identity verification: in review" })).toBeInTheDocument()
-    expect(screen.getByText("Your verification is being reviewed. We'll email you when it's done.")).toBeInTheDocument()
+    const status = makeKycStatus({
+      overall_status: "pending_review",
+      next_action: { code: "WAIT_FOR_REVIEW", message: "We're reviewing your documents.", step: "identity" },
+    })
+    renderKyc(onboarding, "/kyc/identity", status)
+    expect(await screen.findByText("Pending review")).toBeInTheDocument()
+    expect(screen.getByText("We're reviewing your documents.")).toBeInTheDocument()
+    // Waiting for review offers no button, and the form stays closed.
+    expect(screen.queryByRole("link", { name: /verification/i })).not.toBeInTheDocument()
     expect(screen.queryByText("Identity form")).not.toBeInTheDocument()
   })
 

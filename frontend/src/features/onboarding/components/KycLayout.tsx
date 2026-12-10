@@ -1,4 +1,3 @@
-import { useState } from "react"
 import { cn } from "cn"
 import { Lock } from "lucide-react"
 import { Link, Navigate, Outlet, useLocation } from "react-router"
@@ -6,11 +5,13 @@ import { Link, Navigate, Outlet, useLocation } from "react-router"
 import { PageHeader } from "@/components/layout/AppShell"
 import { Button } from "@/components/ui/button"
 import { STEP_STATUS_LABELS, blockingReasonText, unlockPhrase } from "../copy"
-import { useOnboarding } from "../hooks"
-import { INITIAL_KYC_DATA, KYC_STAGES, KYC_STAGE_KEYS, KYC_STEPS, type KycContext, type KycData } from "../kyc"
+import { isReturnPath } from "../didit"
+import { useKycStatus, useOnboarding } from "../hooks"
+import { KYC_STAGES, KYC_STAGE_KEYS, KYC_STEPS } from "../kyc"
 import { stepPath } from "../step-routes"
 import { findStep, isActionable, unlockingStep } from "../steps"
 import type { Onboarding, OnboardingStep } from "../types"
+import { KycStatusCard } from "./KycStatusCard"
 
 function KycStepper({ currentStage, onboarding }: { currentStage: number; onboarding: Onboarding }) {
   return (
@@ -140,6 +141,21 @@ function StepStatusPanel({ step, onboarding }: { step: OnboardingStep; onboardin
   )
 }
 
+/** Identity or liveness done or in review: the verification status, and a way on once it's done. */
+function VerificationPanel({ step, onboarding }: { step: OnboardingStep; onboarding: Onboarding }) {
+  const next = continuePath(onboarding)
+  return (
+    <div className="flex flex-col items-start gap-4">
+      <KycStatusCard poll className="w-full" />
+      {step.status === "complete" && next !== stepPath(step.key) && (
+        <Button asChild variant="brand">
+          <Link to={next}>Continue</Link>
+        </Button>
+      )}
+    </div>
+  )
+}
+
 /** /kyc lands on the first KYC step the user can still act on (FR-02: resume where they left off). */
 export function KycIndexRedirect() {
   const onboarding = useOnboarding()
@@ -148,26 +164,28 @@ export function KycIndexRedirect() {
   return <Navigate to={stepPath(open ?? "profile")} replace />
 }
 
-/** "Complete KYC" page: server-driven stepper on the left, the routed step on the right. */
+/** Identity and liveness happen in one Didit session, so their status is the verification's status. */
+const VERIFICATION_STEPS: readonly string[] = ["identity", "liveness"]
+
+/**
+ * "Complete KYC" page: server-driven stepper on the left, the routed step on the right. Also hosts
+ * the return route from Didit. While a verification is in progress or in review, the status is
+ * polled on every KYC page.
+ */
 export function KycLayout() {
   const { pathname } = useLocation()
   const onboarding = useOnboarding()
-  const [data, setData] = useState<KycData>(INITIAL_KYC_DATA)
-  const routePath = pathname.replace(/^\/kyc\/?/, "")
+  useKycStatus({ poll: true })
+  const isReturn = isReturnPath(pathname)
+  const routePath = isReturn ? "liveness" : pathname.replace(/^\/kyc\/?/, "")
   const index = Math.max(0, KYC_STEPS.findIndex((step) => step.path === routePath))
   const step = KYC_STEPS[index]
-  // International IDs are reviewed from the uploaded document, so they skip the BVN code step.
-  const previousStep =
-    step.path === "liveness" && data.region === "international" ? "identity" : KYC_STEPS[index - 1]?.path
-  const nextStep =
-    step.path === "identity" && data.region === "international" ? "liveness" : KYC_STEPS[index + 1]?.path
+  const previousStep = KYC_STEPS[index - 1]?.path
+  const nextStep = isReturn ? undefined : KYC_STEPS[index + 1]?.path
 
-  const context: KycContext = {
-    data,
-    update: (patch) => setData((current) => ({ ...current, ...patch })),
-  }
-
-  const serverStep = findStep(onboarding.data, step.key)
+  // One Didit session covers identity and liveness, and it starts on the liveness screen, so that
+  // screen opens and closes with the identity step (the server's liveness step lags behind it).
+  const serverStep = findStep(onboarding.data, step.key === "liveness" ? "identity" : step.key)
   const isIndex = routePath === ""
 
   let body
@@ -187,10 +205,15 @@ export function KycLayout() {
         </Button>
       </div>
     )
-  } else if (!isIndex && serverStep && !isActionable(serverStep)) {
-    body = <StepStatusPanel step={serverStep} onboarding={onboarding.data} />
+  } else if (!isIndex && !isReturn && serverStep && !isActionable(serverStep)) {
+    body =
+      VERIFICATION_STEPS.includes(serverStep.key) && serverStep.status !== "locked" ? (
+        <VerificationPanel step={serverStep} onboarding={onboarding.data} />
+      ) : (
+        <StepStatusPanel step={serverStep} onboarding={onboarding.data} />
+      )
   } else {
-    body = <Outlet context={context} />
+    body = <Outlet />
   }
 
   return (

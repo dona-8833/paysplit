@@ -21,8 +21,10 @@ import { LandingPage } from "@/features/landing/LandingPage"
 import { KycIndexRedirect, KycLayout } from "@/features/onboarding/components/KycLayout"
 import { IdentityStep } from "@/features/onboarding/pages/IdentityStep"
 import { LivenessStep } from "@/features/onboarding/pages/LivenessStep"
+import { OnboardingRedirect } from "@/features/onboarding/components/OnboardingRedirect"
+import { KYC_RETURN_PATH, LEGACY_KYC_RETURN_PATH } from "@/features/onboarding/didit"
+import { KycReturnPage } from "@/features/onboarding/pages/KycReturnPage"
 import { ProfileBasicsStep } from "@/features/onboarding/pages/ProfileBasicsStep"
-import { VerifyIdStep } from "@/features/onboarding/pages/VerifyIdStep"
 import { SetupWizard } from "@/features/onboarding/setup/SetupWizard"
 import { SalaryAccountPage } from "@/features/salary-account/SalaryAccountPage"
 
@@ -62,10 +64,23 @@ export const router = createBrowserRouter([
                   { index: true, element: <KycIndexRedirect /> },
                   { path: "profile", element: <ProfileBasicsStep /> },
                   { path: "identity", element: <IdentityStep /> },
-                  { path: "identity/verify", element: <VerifyIdStep /> },
                   { path: "liveness", element: <LivenessStep /> },
                 ],
               },
+              {
+                // Didit sends people back here; the page syncs with the server and shows the status.
+                path: KYC_RETURN_PATH,
+                element: <KycLayout />,
+                children: [{ index: true, element: <KycReturnPage /> }],
+              },
+              {
+                path: LEGACY_KYC_RETURN_PATH,
+                element: <KycLayout />,
+                children: [{ index: true, element: <KycReturnPage /> }],
+              },
+              // /onboarding resumes at the server's next step.
+              { path: "/onboarding", element: <OnboardingRedirect /> },
+              { path: "/onboarding/kyc", element: <OnboardingRedirect kyc /> },
               {
                 // The setup wizard opens over the dashboard it configures.
                 path: "/setup",

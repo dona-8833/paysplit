@@ -31,6 +31,7 @@ export function SelectField({ label, options, placeholder, leading, error, class
           id={id}
           value={value}
           aria-invalid={error ? true : undefined}
+          aria-describedby={error ? `${id}-error` : undefined}
           className={cn(
             "h-full min-w-0 flex-1 cursor-pointer appearance-none bg-transparent pr-12 text-base leading-6 outline-none",
             empty && placeholder ? "text-ink-500" : "text-[#000]",
@@ -61,7 +62,11 @@ export function SelectField({ label, options, placeholder, leading, error, class
           className="pointer-events-none absolute right-[14px] block size-6"
         />
       </div>
-      {error && <p className="text-sm leading-5 text-destructive">{error}</p>}
+      {error && (
+        <p id={`${id}-error`} className="text-sm leading-5 text-destructive">
+          {error}
+        </p>
+      )}
     </div>
   )
 }

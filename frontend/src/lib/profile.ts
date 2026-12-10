@@ -3,7 +3,8 @@ import { createStore } from "@/lib/store"
 
 /**
  * The signed-in user's profile and preferences, shared by the header, dashboard and settings.
- * Placeholder (from the design) until the profile API exists; changes reset on reload.
+ * Placeholder (from the design) for what the API doesn't serve yet; changes reset on reload.
+ * Country and phone come from GET /me/profile (features/onboarding useProfile), not from here.
  */
 
 export type NotificationChannel = "push" | "sms" | "email"
@@ -27,8 +28,6 @@ export type Profile = {
   firstName: string
   lastName: string
   email: string
-  countryCode: string
-  phone: string
   employer: string
   /** Naira. */
   monthlySalary: number
@@ -44,14 +43,10 @@ export type Profile = {
   notifications: Record<NotificationChannel, Record<NotificationEvent, boolean>>
 }
 
-export const COUNTRY_CODES = ["+234", "+1", "+44", "+233", "+254"] as const
-
 const INITIAL_PROFILE: Profile = {
   firstName: DEMO_USER.firstName,
   lastName: "Clarke",
   email: "paulclarke@gmail.com",
-  countryCode: "+234",
-  phone: "8035674567",
   employer: "Talent Nation",
   monthlySalary: 850_000,
   payday: 28,

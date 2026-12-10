@@ -1,13 +1,8 @@
 import { describe, expect, it } from "vitest"
 
-import { formatDotDate, formatPhone, formatMemberSince, validatePasswordChange, validateProfile, type ProfileDraft } from "./profile-form"
+import { formatDotDate, formatMemberSince, validatePasswordChange, validateProfile, type ProfileDraft } from "./profile-form"
 
 const draft: ProfileDraft = {
-  firstName: "Paul",
-  lastName: "Clarke",
-  email: "paul@example.com",
-  countryCode: "+234",
-  phone: "8035674567",
   employer: "Talent Nation",
   monthlySalary: "850000",
   payday: "28",
@@ -19,8 +14,8 @@ describe("profile form", () => {
   })
 
   it("flags missing and malformed fields", () => {
-    const errors = validateProfile({ ...draft, firstName: " ", email: "paul@", phone: "12", monthlySalary: "" })
-    expect(Object.keys(errors).sort()).toEqual(["email", "firstName", "monthlySalary", "phone"])
+    const errors = validateProfile({ ...draft, employer: " ", monthlySalary: "" })
+    expect(Object.keys(errors).sort()).toEqual(["employer", "monthlySalary"])
   })
 
   it("checks password changes", () => {
@@ -31,12 +26,6 @@ describe("profile form", () => {
       confirm: "Passwords don't match",
     })
     expect(validatePasswordChange("same1234", "same1234", "same1234").next).toBe("Choose a password you haven't used here")
-  })
-
-  it("groups phone numbers for display", () => {
-    expect(formatPhone("8035674567")).toBe("803 567 4567")
-    expect(formatPhone("80356")).toBe("803 56")
-    expect(formatPhone("80")).toBe("80")
   })
 
   it("formats dates as in the design", () => {

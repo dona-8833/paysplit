@@ -46,7 +46,7 @@ class Settings(BaseSettings):
     didit_webhook_secret_previous: str = ""
     didit_workflow_id_ng_bvn: str = ""
     didit_workflow_id_ng_nin: str = ""
-    kyc_return_url: str = "http://localhost:5173/onboarding/verification"
+    kyc_return_url: str = "http://localhost:5173/onboarding/kyc/return"
     identity_hmac_key: str = "development-identity-hmac-key-change-me"
     kyc_max_sessions_per_day: int = 3
 
@@ -74,6 +74,12 @@ class Settings(BaseSettings):
             raise ValueError(
                 f"Unsafe secrets for ENVIRONMENT={self.environment}: " + "; ".join(problems)
             )
+        return self
+
+    @model_validator(mode="after")
+    def refuse_fake_kyc_in_production(self) -> "Settings":
+        if self.environment.lower() == "production" and self.kyc_provider == "fake":
+            raise ValueError("KYC_PROVIDER=fake is not allowed in production")
         return self
 
     @property

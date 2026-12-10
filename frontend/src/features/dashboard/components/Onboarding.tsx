@@ -5,6 +5,7 @@ import { Link } from "react-router"
 
 import { Button } from "@/components/ui/button"
 import { CornerDialog, CornerDialogTitle } from "@/components/ui/corner-dialog"
+import { KycStatusBadge, KycStatusCard } from "@/features/onboarding/components/KycStatusCard"
 import { unlockPhrase } from "@/features/onboarding/copy"
 import { groupProgress, onboardingGroups, type OnboardingGroup } from "@/features/onboarding/groups"
 import { useOnboarding } from "@/features/onboarding/hooks"
@@ -106,6 +107,11 @@ function OnboardingStepsDialog({ open, onClose, onboarding }: OnboardingStepsDia
             <GroupRow key={group.id} group={group} onNavigate={onClose} />
           ))}
         </ol>
+        {onboarding.kyc_status !== "not_started" && (
+          <div className="px-[19px] pb-[19px]">
+            <KycStatusCard compact />
+          </div>
+        )}
       </div>
     </CornerDialog>
   )
@@ -185,6 +191,11 @@ export function OnboardingCard() {
           <p className="text-sm leading-5 text-[#171918]">
             Verify your account to unlock splitting and get a dedicated account number
           </p>
+          {data.kyc_status !== "not_started" && (
+            <p className="flex flex-wrap items-center gap-2 text-xs leading-5 text-[#555653]">
+              Identity verification: <KycStatusBadge status={data.kyc_status} />
+            </p>
+          )}
         </div>
       </div>
       <button

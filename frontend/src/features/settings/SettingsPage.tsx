@@ -1,4 +1,5 @@
 import { PageHeader } from "@/components/layout/AppShell"
+import { KycStatusCard } from "@/features/onboarding/components/KycStatusCard"
 import { AccountSidebar } from "./components/AccountSidebar"
 import { NotificationSettings } from "./components/NotificationSettings"
 import { ProfileCard } from "./components/ProfileCard"
@@ -15,6 +16,7 @@ export function SettingsPage() {
         <div className="grid items-start gap-4 rounded-[32px] border border-[#e4e4e4] bg-[#fff] p-2 md:p-[15px] xl:grid-cols-[420px_minmax(0,1fr)]">
           <div className="flex min-w-0 flex-col gap-[9px]">
             <ProfileCard />
+            <KycStatusCard compact />
             <AccountSidebar />
           </div>
           <SettingsPanel>

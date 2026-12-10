@@ -11,10 +11,12 @@ from app.api.v1.router import api_router
 from app.core.config import Settings, get_settings
 from app.core.exceptions import AppError, app_error_handler
 from app.db.session import dispose_engine, initialize_engine
+from app.modules.kyc.jurisdictions import validate_workflows
 
 
 @asynccontextmanager
 async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+    validate_workflows()
     initialize_engine()
     try:
         yield

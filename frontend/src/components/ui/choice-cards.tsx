@@ -46,13 +46,13 @@ export function ChoiceCards<T extends string>({ name, label, showLabel, value, o
                 <span className="flex min-w-0 flex-1 flex-col">
                   <span
                     className={cn(
-                      "truncate leading-[1.55] font-medium",
+                      "leading-[1.55] font-medium break-words",
                       selected ? "text-[#000]" : "text-[#131316]",
                     )}
                   >
                     {option.title}
                   </span>
-                  <span className="truncate leading-[1.4] text-[#888]">{option.detail}</span>
+                  <span className="leading-[1.4] break-words text-[#888]">{option.detail}</span>
                 </span>
               </span>
               {selected ? (

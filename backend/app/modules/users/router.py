@@ -6,20 +6,29 @@ from sqlalchemy.orm import Session
 
 from app.api.deps import require_email_verified
 from app.db.session import get_db
+from app.modules.audit.service import record
+from app.modules.kyc.models import KycVerification
 from app.modules.users import service
 from app.modules.users.eligibility import onboarding
 from app.modules.users.models import User
-from app.modules.users.schemas import CapabilityOut, OnboardingOut, OnboardingStepOut
-from app.modules.users.schemas import ProfileOut, ProfileUpdate
 from app.modules.users.profile import normalize_profile
-from app.modules.audit.service import record
-from app.modules.kyc.models import KycVerification
+from app.modules.users.schemas import (
+    CapabilityOut,
+    OnboardingOut,
+    OnboardingStepOut,
+    ProfileOut,
+    ProfileUpdate,
+)
 
 router = APIRouter(prefix="/me", tags=["users"])
 
 
 def profile_out(user: User) -> ProfileOut:
-    masked = f"{'*' * max(0, len(user.phone_e164) - 4)}{user.phone_e164[-4:]}" if user.phone_e164 else None
+    masked = (
+        f"{'*' * max(0, len(user.phone_e164) - 4)}{user.phone_e164[-4:]}"
+        if user.phone_e164
+        else None
+    )
     return ProfileOut(
         first_name=user.first_name,
         last_name=user.last_name,

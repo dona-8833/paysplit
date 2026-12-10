@@ -77,6 +77,8 @@ def test_production_refuses_default_or_short_secrets(monkeypatch: pytest.MonkeyP
     monkeypatch.setenv("ENVIRONMENT", "production")
     monkeypatch.setenv("DATABASE_URL", "sqlite://")
     monkeypatch.setenv("TOKEN_HMAC_SECRET", "h" * 40)
+    # Production also refuses the fake KYC provider; this test is about the token secrets.
+    monkeypatch.setenv("KYC_PROVIDER", "didit")
 
     monkeypatch.setenv("JWT_SECRET", DEFAULT_JWT_SECRET)
     with pytest.raises(ValidationError, match="JWT_SECRET"):
