@@ -213,7 +213,8 @@ describe("wallet detail (FR-10, FR-13)", () => {
     expect(screen.getByText("₦50.00")).toBeInTheDocument()
     expect(screen.queryByRole("button", { name: /Move to Salary Account/ })).not.toBeInTheDocument()
     expect(screen.getByRole("button", { name: "Reconfigure rule" })).toBeInTheDocument()
-    expect(screen.getByRole("link", { name: "View all transactions" })).toHaveAttribute("href", "/transactions?wallet=w1")
+    expect(screen.getByRole("link", { name: "View all transactions" })).toHaveAttribute("href", "/transactions?wallet_id=w1")
+    expect(screen.getByRole("button", { name: "Download statement" })).toBeInTheDocument()
 
     await user.click(screen.getByRole("button", { name: "Remove" }))
     await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Remove" }))

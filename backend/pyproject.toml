@@ -12,6 +12,8 @@ dependencies = [
   "argon2-cffi>=23.1",
   "email-validator>=2.2",
   "fastapi>=0.115",
+  # The Paystack and Didit clients call out over HTTP.
+  "httpx>=0.27",
   "pydantic-settings>=2.6",
   "psycopg[binary]>=3.2",
   "pyjwt>=2.10",
@@ -23,7 +25,8 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = [
-  "httpx>=0.27",
+  # Starlette's TestClient uses httpx2 (plain httpx is deprecated there).
+  "httpx2>=2.18",
   "pytest>=8.3",
   "ruff>=0.8",
   "mypy>=1.13",
@@ -42,3 +45,13 @@ target-version = "py312"
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP"]
+
+[tool.mypy]
+# Teaches mypy how pydantic models and settings are built (e.g. settings read from the environment).
+plugins = ["pydantic.mypy"]
+# `mypy` alone checks the app and its tests.
+files = ["app", "tests"]
+# Pytest puts tests/ and each test's folder on the import path ("from fakes.email ...",
+# "from split_helpers ..."); mirror that so modules get the same names.
+mypy_path = ["tests", "tests/integration", "tests/unit"]
+explicit_package_bases = true

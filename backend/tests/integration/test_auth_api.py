@@ -3,12 +3,13 @@
 import re
 from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
+from typing import Any
 
 import pytest
 from conftest import ManualClock
 from fakes.email import FakeEmailClient
 from fastapi.testclient import TestClient
-from httpx import Response
+from httpx2 import Response
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -42,7 +43,7 @@ def user_by_email(session: Session, email: str) -> User:
     return user
 
 
-def assert_error(response: Response, status: int, code: str) -> dict[str, object]:
+def assert_error(response: Response, status: int, code: str) -> dict[str, Any]:
     assert response.status_code == status
     body = response.json()
     assert set(body) == {"error"}

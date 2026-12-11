@@ -15,8 +15,9 @@ import { RuleDetailPage } from "@/features/split-rules/RuleDetailPage"
 import { SplitRulesPage } from "@/features/split-rules/SplitRulesPage"
 import { ExecutionDetailPage } from "@/features/splits/ExecutionDetailPage"
 import { SplitHistoryPage } from "@/features/splits/SplitHistoryPage"
-import { ComingSoon } from "@/components/common/ComingSoon"
-import { TransactionsPage } from "@/features/transactions/TransactionsPage"
+import { ReceiptPage } from "@/features/transactions/pages/ReceiptPage"
+import { TransactionDetailPage } from "@/features/transactions/pages/TransactionDetailPage"
+import { TransactionsPage } from "@/features/transactions/pages/TransactionsPage"
 import { LoginModal } from "@/features/auth/pages/LoginModal"
 import { SignupModal } from "@/features/auth/pages/SignupModal"
 import { VerifyEmailModal } from "@/features/auth/pages/VerifyEmailModal"
@@ -97,9 +98,8 @@ export const router = createBrowserRouter([
               },
               { path: "/dashboard", element: <DashboardPage /> },
               { path: "/transactions", element: <TransactionsPage /> },
-              // FR-22/23 placeholders, so links from split details already resolve.
-              { path: "/transactions/:transactionId", element: <ComingSoon title="Transaction details" /> },
-              { path: "/transactions/:transactionId/receipt", element: <ComingSoon title="Receipt" /> },
+              { path: "/transactions/:transactionId", element: <TransactionDetailPage /> },
+              { path: "/transactions/:transactionId/receipt", element: <ReceiptPage /> },
               { path: "/wallet", element: <DestinationsPage /> },
               { path: "/wallet/:walletId", element: <WalletDetailPage /> },
               { path: "/wallet/beneficiaries/:beneficiaryId", element: <BeneficiaryDetailPage /> },

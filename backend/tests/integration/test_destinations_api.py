@@ -86,11 +86,12 @@ def fund(db_session: Session, wallet_id: str, amount: int) -> None:
     wallet = db_session.get(Wallet, UUID(wallet_id))
     assert wallet is not None
     target = db_session.get(LedgerAccount, wallet.ledger_account_id)
+    assert target is not None
     source = create_account(db_session, f"test-income:{uuid4()}", "salary")
     source.balance_minor = amount
     post_journal(
         db_session, "split", f"fund:{uuid4()}", [(source, "D", amount), (target, "C", amount)]
-    )  # type: ignore[list-item]
+    )
     db_session.commit()
 
 

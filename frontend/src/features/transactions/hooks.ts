@@ -1,0 +1,49 @@
+import { useInfiniteQuery, useQuery } from "@tanstack/react-query"
+
+import { useSignedIn } from "@/features/destinations/hooks"
+import { isApiError } from "@/lib/api-client"
+
+import { getReceipt, getTransaction, listTransactions } from "./api"
+import { receiptKey, transactionKey, transactionListKey } from "./keys"
+import type { TransactionDetail, TransactionFilters } from "./types"
+
+export const HISTORY_PAGE_SIZE = 20
+/** A pending or retrying transaction is refreshed this often while its page is open. */
+export const TRANSACTION_POLL_MS = 15_000
+
+/** GET /transactions with "Load more": each page continues from the last page's cursor. */
+export function useTransactions(filters: TransactionFilters) {
+  return useInfiniteQuery({
+    queryKey: transactionListKey(filters),
+    queryFn: ({ pageParam }) => listTransactions(filters, pageParam, HISTORY_PAGE_SIZE),
+    initialPageParam: null as string | null,
+    getNextPageParam: (page) => page.next_cursor,
+    enabled: useSignedIn(),
+  })
+}
+
+/** Still waiting on an outcome: pending, retrying, or anything the bank hasn't confirmed. */
+export function isSettling(detail: Pick<TransactionDetail, "display_status" | "is_uncertain"> | undefined) {
+  return Boolean(detail?.is_uncertain) || detail?.display_status === "pending" || detail?.display_status === "retrying"
+}
+
+/** GET /transactions/{id}; polled every 15 s while it's pending, retrying or uncertain. */
+export function useTransaction(id: string | undefined) {
+  return useQuery({
+    queryKey: transactionKey(id ?? ""),
+    queryFn: () => getTransaction(id!),
+    enabled: useSignedIn() && Boolean(id),
+    refetchInterval: (query) => (isSettling(query.state.data) ? TRANSACTION_POLL_MS : false),
+    refetchIntervalInBackground: false,
+  })
+}
+
+/** GET /transactions/{id}/receipt. A 409 (not available yet) is an answer, not something to retry. */
+export function useReceipt(id: string | undefined) {
+  return useQuery({
+    queryKey: receiptKey(id ?? ""),
+    queryFn: () => getReceipt(id!),
+    enabled: useSignedIn() && Boolean(id),
+    retry: (count, error) => !(isApiError(error) && error.status < 500) && count < 1,
+  })
+}

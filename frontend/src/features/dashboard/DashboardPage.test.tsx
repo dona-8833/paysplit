@@ -6,14 +6,11 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 import { RequireAuth } from "@/app/guards/RequireAuth"
 import { router } from "@/app/router"
 import { clearAccessToken, setAccessToken } from "@/lib/api-client"
-import { POPULATED_DASHBOARD } from "@/test/fixtures/dashboard"
+import { makeEmptySummary, makeSummary } from "@/test/fixtures/dashboard"
 import { ALLOWED, makeOnboarding, withStep } from "@/test/fixtures/onboarding"
 import { makeSalaryAccount } from "@/test/fixtures/salary-account"
 import { apiErrorBody, jsonResponse, mockApi, renderRoute } from "@/test/render"
 
-import { OverviewCards } from "./components/OverviewCards"
-import { RecentActivity } from "./components/RecentActivity"
-import { WalletsPanel } from "./components/WalletsPanel"
 import { DashboardPage } from "./DashboardPage"
 
 afterEach(() => {
@@ -161,10 +158,10 @@ describe("dashboard onboarding card", () => {
     renderDashboard()
 
     expect(screen.getByRole("heading", { name: "Loading your onboarding progress" })).toBeInTheDocument()
-    expect(await screen.findByText("We couldn't load your onboarding progress.")).toBeInTheDocument()
+    const failed = await screen.findByText("We couldn't load your onboarding progress.")
 
     fail = false
-    await userEvent.click(screen.getByRole("button", { name: "Try again" }))
+    await userEvent.click(within(failed.closest("section")!).getByRole("button", { name: "Try again" }))
     expect(await screen.findByRole("button", { name: "Complete Onboarding" })).toBeInTheDocument()
   })
 
@@ -177,48 +174,134 @@ describe("dashboard onboarding card", () => {
   })
 
   it("shows empty states instead of placeholder figures", async () => {
-    mockApi({ "/me/onboarding": [200, makeOnboarding()] })
+    mockApi({ "/me/onboarding": [200, makeOnboarding()], "/dashboard/summary": [200, makeEmptySummary()] })
     renderDashboard()
 
     // No account yet: the state and how to unlock it, not a balance.
     expect(await screen.findByText("Salary account is locked")).toBeInTheDocument()
     expect(screen.getByText("Verify your identity to set up your salary account.")).toBeInTheDocument()
-    expect(screen.queryByText("₦0.00")).not.toBeInTheDocument()
-    expect(screen.getByText("No set rule")).toBeInTheDocument()
+    expect(screen.getByText("Available once your salary account is active")).toBeInTheDocument()
     expect(screen.getByText("No activity yet")).toBeInTheDocument()
     expect(screen.getByText("No wallet yet")).toBeInTheDocument()
-    expect(screen.queryByText(/from last month/)).not.toBeInTheDocument()
+    expect(screen.getByText("No splits yet")).toBeInTheDocument()
+    expect(screen.getByText("No money movements yet")).toBeInTheDocument()
     // The salary account card and Run Now both point to identity verification.
     const unlocks = screen.getAllByRole("link", { name: "How to unlock" })
     expect(unlocks.map((link) => link.getAttribute("href"))).toEqual(["/kyc/identity", "/kyc/identity"])
   })
 })
 
-describe("dashboard components with data", () => {
-  it("render balances and split figures", async () => {
+describe("dashboard summary (FR-21)", () => {
+  function renderWithSummary(summary = makeSummary(), entry = "/dashboard") {
     setAccessToken("jwt")
-    mockApi({
-      "/me/onboarding": [200, makeOnboarding({ capabilities: { request_salary_account: ALLOWED, view_salary_account: ALLOWED } })],
-      // The balance comes from the salary account (kobo in PaySplit's ledger), not the placeholder data.
-      "/salary-account": [200, makeSalaryAccount({ balance_minor: 850_000_00 })],
+    const fetchMock = mockApi({
+      "/me/onboarding": [200, makeOnboarding({ is_complete: true, next_step: null, capabilities: { run_split_now: ALLOWED, view_salary_account: ALLOWED } })],
+      "/dashboard/summary": [200, summary],
     })
-    renderRoute("/", <OverviewCards data={POPULATED_DASHBOARD} />)
-    expect(await screen.findByText(/₦850,000/)).toBeInTheDocument()
-    expect(screen.getByText("0123456789 · PaySplit Bank")).toBeInTheDocument()
-    expect(screen.getByText("6 Split running")).toBeInTheDocument()
-    expect(screen.getByText("72% of Salary")).toBeInTheDocument()
+    return { fetchMock, ...renderRoute("/dashboard", <DashboardPage />, entry) }
+  }
+
+  it("labels every period figure with its period and keeps pending money out of success totals", async () => {
+    renderWithSummary()
+    const overview = await screen.findByRole("region", { name: "Account overview" })
+    expect(within(overview).getAllByText("This month · 1–11 Dec 2026")[0]).toBeInTheDocument()
+    expect(overview).toHaveTextContent("Salary received")
+    expect(overview).toHaveTextContent("₦850,000.00")
+    expect(overview).toHaveTextContent("1 payment")
+    expect(overview).toHaveTextContent("₦50,000.00 being confirmed")
+    expect(overview).toHaveTextContent("Moved back from wallets: ₦10,000.00")
+    expect(overview).toHaveTextContent("Returned transfers: ₦5,000.00")
+    expect(overview).toHaveTextContent("Wallets ₦400,000.00 · Beneficiaries ₦100,000.00")
+    expect(overview).toHaveTextContent("₦25,000.00 on its way to beneficiaries")
+    // Total allocated is the successful figure only.
+    expect(overview).toHaveTextContent("₦500,000.00")
   })
 
-  it("render activity rows and wallets", () => {
-    const activity = renderRoute("/", <RecentActivity activities={POPULATED_DASHBOARD.activities} total={7} />)
-    expect(activity.container).toHaveTextContent("-₦850,000")
-    expect(activity.container).toHaveTextContent("+₦150,000")
-    expect(activity.container).toHaveTextContent("Showing 2 of 7 activity entries")
-    activity.unmount()
+  it("shows the salary account with copy, share, test badge and unsplit amount", async () => {
+    renderWithSummary()
+    const account = (await screen.findByRole("heading", { name: /In your salary account/ })).closest("section")!
+    expect(account).toHaveTextContent("₦300,000.00")
+    expect(account).toHaveTextContent("of which not yet split: ₦120,000.00")
+    expect(within(account).getByText("Test account")).toBeInTheDocument()
+    expect(within(account).getByRole("button", { name: "Copy account number" })).toBeInTheDocument()
+    expect(within(account).getByRole("button", { name: "Share account details" })).toBeInTheDocument()
+  })
 
-    const wallets = renderRoute("/", <WalletsPanel wallets={POPULATED_DASHBOARD.walletList} />)
-    expect(wallets.container).toHaveTextContent("Emergency Buffer")
-    expect(wallets.container.querySelector('img[src="/images/dashboard/wallet-investment.svg"]')).not.toBeNull()
+  it("marks dates as expected estimates, warns on awaited salary and offers Run Now", async () => {
+    renderWithSummary()
+    const status = (await screen.findByRole("heading", { name: "Salary and splits" })).closest("section")!
+    expect(status).toHaveTextContent("Expected next salary")
+    expect(status).toHaveTextContent("Expected next split")
+    expect(within(status).getAllByRole("button", { name: /^Estimate:/ })).toHaveLength(2)
+    expect(status).toHaveTextContent("hasn't arrived yet")
+    expect(status).toHaveTextContent("₦120,000.00 ready to split")
+    expect(within(status).getByRole("button", { name: "Run Now" })).not.toHaveAttribute("aria-disabled")
+  })
+
+  it("hides Run Now when there is nothing to split, and explains other reasons", async () => {
+    const { unmount } = renderWithSummary(makeSummary({ run_now: { allowed: false, reason_code: "NO_UNALLOCATED_FUNDS", message: null, unallocated_minor: 0 } }))
+    await screen.findByRole("heading", { name: "Salary and splits" })
+    expect(screen.queryByRole("button", { name: "Run Now" })).not.toBeInTheDocument()
+    unmount()
+
+    renderWithSummary(makeSummary({ run_now: { allowed: false, reason_code: "SPLIT_IN_PROGRESS", message: "A split is already running.", unallocated_minor: 0 } }))
+    const button = await screen.findByRole("button", { name: "Run Now" })
+    expect(button).toHaveAttribute("aria-disabled", "true")
+    expect(screen.getByText("A split is already running.")).toBeInTheDocument()
+  })
+
+  it("lists attention items with links and warning style", async () => {
+    renderWithSummary()
+    const list = (await screen.findByRole("heading", { name: "Needs your attention" })).closest("section")!
+    const items = within(list).getAllByRole("listitem")
+    expect(items[0]).toHaveTextContent("Warning: Your November salary hasn't arrived yet.")
+    expect(within(items[1]).getByRole("link", { name: "View transfers" })).toHaveAttribute(
+      "href",
+      "/transactions?type=beneficiary_transfer&status=failed",
+    )
+  })
+
+  it("shows the last split, wallets and recent activity with links", async () => {
+    renderWithSummary()
+    const partition = (await screen.findByRole("heading", { name: "Last split" })).closest("section")!
+    expect(within(partition).getByRole("link", { name: /View split/ })).toHaveAttribute("href", expect.stringMatching(/^\/splits\/executions\//))
+    const wallets = screen.getByRole("heading", { name: "Wallets" }).closest("section")!
+    expect(within(wallets).getByRole("link", { name: /Rent/ })).toHaveAttribute("href", "/wallet/w1")
+    expect(within(wallets).getByRole("progressbar", { name: "Rent: 50% of target" })).toBeInTheDocument()
+    const activity = screen.getByRole("heading", { name: /Recent activity/ }).closest("section")!
+    expect(within(activity).getByRole("link", { name: "View all" })).toHaveAttribute("href", "/transactions")
+    expect(within(activity).getByRole("link", { name: /Salary from Acme Ltd/ })).toHaveAttribute("href", "/transactions/t1")
+    // The chart has a table for screen readers.
+    expect(screen.getByRole("table", { name: "Monthly cash flow" })).toBeInTheDocument()
+  })
+
+  it("keeps the period in the URL and asks the server for it", async () => {
+    const { fetchMock } = renderWithSummary(makeSummary(), "/dashboard?period=last_month")
+    await screen.findByRole("region", { name: "Account overview" })
+    const summaryCalls = () => fetchMock.mock.calls.map(([input]) => String(input)).filter((url) => url.includes("/dashboard/summary"))
+    expect(summaryCalls()[0]).toContain("period=last_month")
+    expect(screen.getByLabelText("Period")).toHaveValue("last_month")
+
+    await userEvent.selectOptions(screen.getByLabelText("Period"), "custom")
+    // A custom range isn't sent until both dates are chosen.
+    const before = summaryCalls().length
+    expect(screen.getByLabelText("From")).toBeInTheDocument()
+    expect(summaryCalls()).toHaveLength(before)
+  })
+
+  it("shows an inline retry per section when the summary fails", async () => {
+    let fail = true
+    setAccessToken("jwt")
+    mockApi({
+      "/me/onboarding": [200, makeOnboarding({ is_complete: true, next_step: null })],
+      "/dashboard/summary": () => (fail ? jsonResponse(500, apiErrorBody("SERVER", "Down")) : jsonResponse(200, makeSummary())),
+    })
+    renderRoute("/dashboard", <DashboardPage />)
+    expect(await screen.findByText("We couldn't load your totals.")).toBeInTheDocument()
+    expect(screen.getByText("We couldn't load your wallets.")).toBeInTheDocument()
+    fail = false
+    await userEvent.click(screen.getAllByRole("button", { name: "Try again" })[0])
+    expect(await screen.findByRole("region", { name: "Account overview" })).toBeInTheDocument()
   })
 })
 

@@ -15,6 +15,7 @@ from app.modules.ledger.models import LedgerEntry, LedgerJournal
 from app.modules.ledger.service import create_account, post_journal
 from app.modules.salary_account import service as salary_service
 from app.modules.split_rules.service import delete_rules_for, linked_rule_for
+from app.modules.transactions.service import new_transaction
 from app.modules.users.eligibility import Action
 from app.modules.users.models import User
 from app.modules.users.policy import assert_allowed
@@ -291,6 +292,23 @@ def move_to_salary(
         [(source, "D", data.amount_minor), (destination, "C", data.amount_minor)],
         description=f"Moved from {wallet.name} to salary account",
     )
+    transaction = new_transaction(
+        session,
+        user_id=user.id,
+        type="wallet_to_salary",
+        status="successful",
+        direction="internal",
+        description=f"From {wallet.name} wallet to salary account",
+        source_label=f"{wallet.name} wallet",
+        destination_label="Salary account",
+        source_type="wallet",
+        source_id=wallet.id,
+        destination_type="salary_account",
+        destination_id=account.id,
+        amount_minor=data.amount_minor,
+        completed_at=journal.posted_at,
+    )
+    journal.transaction_id = transaction.id
     record(
         session,
         "wallet.moved_to_salary",

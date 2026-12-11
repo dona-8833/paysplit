@@ -5,14 +5,14 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from itertools import count
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 from uuid import UUID
 
 import pytest
 from fakes.email import FakeEmailClient
 from fastapi import Depends
 from fastapi.testclient import TestClient
-from sqlalchemy import BigInteger, create_engine, event, text
+from sqlalchemy import BigInteger, DefaultClause, Table, create_engine, event, text
 from sqlalchemy.dialects.postgresql import BYTEA, CITEXT, INET
 from sqlalchemy.engine import Engine
 from sqlalchemy.ext.compiler import compiles
@@ -33,6 +33,7 @@ from app.modules.notifications.models import Notification
 from app.modules.salary_account.models import SalaryAccount, SalaryPayment
 from app.modules.split_rules.models import SplitRule
 from app.modules.splits.models import SplitAllocation, SplitExecution
+from app.modules.transactions.models import Transaction
 from app.modules.users.models import User
 from app.modules.wallets.models import Wallet
 
@@ -107,30 +108,33 @@ def database(tmp_path: Path) -> Iterator[tuple[Engine, sessionmaker[Session]]]:
         connection.execute("PRAGMA foreign_keys=ON")
         connection.create_function("now", 0, lambda: datetime.now(UTC).isoformat(" "))
 
-    audit_default = AuditLog.__table__.c.metadata.server_default
-    AuditLog.__table__.c.metadata.server_default = text("'{}'")
-    tables = [
-        User.__table__,
-        AuthToken.__table__,
-        RefreshSession.__table__,
-        Notification.__table__,
-        AuditLog.__table__,
-        KycVerification.__table__,
-        KycEvent.__table__,
-        WebhookEvent.__table__,
-        SalaryAccount.__table__,
-        SalaryPayment.__table__,
-        LedgerAccount.__table__,
-        LedgerJournal.__table__,
-        LedgerEntry.__table__,
-        Wallet.__table__,
-        Beneficiary.__table__,
-        SplitRule.__table__,
-        SplitExecution.__table__,
-        SplitAllocation.__table__,
-    ]
+    audit_column = cast(Table, AuditLog.__table__).c.metadata
+    audit_default = audit_column.server_default
+    audit_column.server_default = DefaultClause(text("'{}'"))
+    models = (
+        User,
+        AuthToken,
+        RefreshSession,
+        Notification,
+        AuditLog,
+        KycVerification,
+        KycEvent,
+        WebhookEvent,
+        SalaryAccount,
+        SalaryPayment,
+        LedgerAccount,
+        LedgerJournal,
+        LedgerEntry,
+        Wallet,
+        Beneficiary,
+        SplitRule,
+        SplitExecution,
+        SplitAllocation,
+        Transaction,
+    )
+    tables = [cast(Table, model.__table__) for model in models]
     Base.metadata.create_all(engine, tables=tables)
-    AuditLog.__table__.c.metadata.server_default = audit_default
+    audit_column.server_default = audit_default
     factory = sessionmaker(bind=engine, autoflush=False, autocommit=False)
     try:
         yield engine, factory

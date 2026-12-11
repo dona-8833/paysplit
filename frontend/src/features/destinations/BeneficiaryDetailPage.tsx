@@ -6,6 +6,7 @@ import { MaskedField } from "@/components/common/MaskedField"
 import { MoneyText } from "@/components/common/MoneyText"
 import { StatusBadge } from "@/components/common/StatusBadge"
 import { Button } from "@/components/ui/button"
+import { receiptPath, transactionPath } from "@/features/splits/format"
 import { isApiError } from "@/lib/api-client"
 import { formatDate } from "@/lib/format"
 import { revealAccountNumber } from "./api"
@@ -182,11 +183,11 @@ function BeneficiaryDetailView({ person }: { person: BeneficiaryDetail }) {
             amount: <MoneyText minor={item.amount_minor} />,
             action: (
               <span className="flex gap-3">
-                <Link to={`/transactions?tx=${encodeURIComponent(item.id)}`} className="text-blue-500 hover:underline">
+                <Link to={transactionPath(item.id)} className="text-blue-500 hover:underline">
                   Details
                 </Link>
                 {item.receipt_available && (
-                  <Link to={`/transactions/${encodeURIComponent(item.id)}/receipt`} className="text-blue-500 hover:underline">
+                  <Link to={receiptPath(item.id)} className="text-blue-500 hover:underline">
                     Receipt
                   </Link>
                 )}

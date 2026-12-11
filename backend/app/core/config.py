@@ -69,6 +69,13 @@ class Settings(BaseSettings):
     wallet_custody: Literal["ledger"] = "ledger"
     max_wallets_per_user: int = 20
     max_beneficiaries_per_user: int = 50
+    statement_max_days: int = 366
+    statement_max_lines: int = 5000
+    history_page_max: int = 100
+    dashboard_recent_transactions: int = 5
+    dashboard_recent_splits: int = 3
+    receipt_issuer_name: str = "PaySplit"
+    receipt_support_email: str = "support@example.com"
     max_split_rules_per_user: int = 20
     run_now_preview_ttl_seconds: int = 600
     beneficiary_lookup_token_ttl_seconds: int = 600

@@ -1,8 +1,10 @@
 from datetime import timedelta
 from types import SimpleNamespace
+from typing import cast
 from uuid import uuid4
 
 import pytest
+from sqlalchemy.orm import Session
 
 from app.core.exceptions import AppError
 from app.core.security import generate_code, hash_code, utc_now
@@ -55,7 +57,7 @@ def test_verification_compares_code_hash_with_constant_time_compare(
     monkeypatch.setattr(service, "record", lambda *_: None)
     monkeypatch.setattr(service.hmac, "compare_digest", compare_digest)
 
-    service.verify(FakeSession(), "ada@example.com", code, "127.0.0.1")
+    service.verify(cast(Session, FakeSession()), "ada@example.com", code, "127.0.0.1")
 
     assert compared == [(token.token_hash, token.token_hash)]
 
@@ -86,7 +88,7 @@ def test_wrong_code_also_uses_constant_time_compare(monkeypatch: pytest.MonkeyPa
     monkeypatch.setattr(service.hmac, "compare_digest", compare_digest)
 
     with pytest.raises(AppError) as error:
-        service.verify(FakeSession(), "ada@example.com", "654321", "127.0.0.1")
+        service.verify(cast(Session, FakeSession()), "ada@example.com", "654321", "127.0.0.1")
 
     assert error.value.message == "The verification code is invalid or expired."
     assert calls == 1

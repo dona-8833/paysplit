@@ -42,7 +42,11 @@ def register(
             session.flush()
         except Exception:
             session.rollback()
-            user = get_by_email(session, str(data.email).lower())
+            # Someone registered the same email at the same moment: carry on with that account.
+            existing = get_by_email(session, str(data.email).lower())
+            if existing is None:
+                raise
+            user = existing
             duplicate = True
     if user.email_verified_at is not None:
         record(session, "auth.registration_duplicate", user.id, ip)
@@ -82,29 +86,27 @@ def register(
 
 def verify(session: Session, email: str, code: str, ip: str) -> tuple[User, str, int, str]:
     user = get_by_email(session, email.lower())
-    token = (
-        session.scalar(
+    token: AuthToken | None = None
+    if user is not None:
+        token = session.scalar(
             select(AuthToken)
             .where(
-                AuthToken.user_id == (user.id if user else UUID(int=0)),
+                AuthToken.user_id == user.id,
                 AuthToken.purpose == "verify_email",
                 AuthToken.used_at.is_(None),
                 AuthToken.invalidated_at.is_(None),
             )
             .order_by(AuthToken.created_at.desc())
         )
-        if user
-        else None
-    )
     now = utc_now()
-    valid = bool(
-        user
+    valid = (
+        user is not None
         and user.email_verified_at is None
-        and token
+        and token is not None
         and token.expires_at > now
         and hmac.compare_digest(token.token_hash, hash_code(user.id, "verify_email", code))
     )
-    if not valid:
+    if not valid or user is None or token is None:
         if token and user and user.email_verified_at is None and token.expires_at > now:
             token.failed_attempts += 1
             if token.failed_attempts >= 5:

@@ -115,7 +115,7 @@ type ErrorBody = { error?: { code?: unknown; message?: unknown; fields?: unknown
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   Boolean(value) && typeof value === "object" && !Array.isArray(value)
 
-async function toApiError(response: Response): Promise<ApiError> {
+export async function toApiError(response: Response): Promise<ApiError> {
   let body: ErrorBody | null = null
   try {
     body = (await response.json()) as ErrorBody

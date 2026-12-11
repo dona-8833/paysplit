@@ -2,7 +2,15 @@ import { useEffect, useState } from "react"
 import { cn } from "cn"
 import { Link } from "react-router"
 
+import { AccountDetailsCard } from "@/components/common/AccountDetailsCard"
+import { MoneyText } from "@/components/common/MoneyText"
+import { SalaryAccountView } from "@/features/salary-account/components/SalaryAccountView"
+import { ShareAccount } from "@/features/salary-account/components/ShareAccount"
+import { TestAccountBadge } from "@/features/salary-account/components/TestMode"
+import { shareText } from "@/features/salary-account/types"
 import { greeting, longDateParts } from "@/lib/format"
+
+import type { DashboardBalances, DashboardSalaryAccount } from "../types"
 
 const HERO_BACKGROUND = [
   "radial-gradient(446.4px 361.46px at 67% 318.92px, rgb(51 167 245 / 23%) 0%, rgb(51 167 245 / 17.2%) 45%, rgb(51 167 245 / 0%) 100%)",
@@ -76,10 +84,10 @@ type DashboardHeroProps = {
   /** Null until the signed-in user has loaded: the greeting then leaves the name out. */
   firstName: string | null
   notifications: string[]
-  onExport: () => void
+  onDownloadStatement: () => void
 }
 
-export function DashboardHero({ firstName, notifications, onExport }: DashboardHeroProps) {
+export function DashboardHero({ firstName, notifications, onDownloadStatement }: DashboardHeroProps) {
   const now = new Date()
   const { weekday, rest } = longDateParts(now)
 
@@ -102,10 +110,10 @@ export function DashboardHero({ firstName, notifications, onExport }: DashboardH
         <div className="flex shrink-0 gap-3">
           <button
             type="button"
-            onClick={onExport}
+            onClick={onDownloadStatement}
             className="flex h-[60px] items-center gap-2 rounded-[12px] border border-[rgb(255_255_255/45%)] bg-[rgb(0_0_0/20%)] px-5 text-sm leading-5 text-[#fff] transition-colors hover:bg-[rgb(255_255_255/8%)]"
           >
-            Export
+            Download statement
             <img src="/images/dashboard/export.svg" alt="" width={16} height={16} className="block size-4" />
           </button>
           <Link
@@ -117,6 +125,68 @@ export function DashboardHero({ firstName, notifications, onExport }: DashboardH
           </Link>
         </div>
       </div>
+    </section>
+  )
+}
+
+type SalaryAccountHeroProps = { account: DashboardSalaryAccount; balances: DashboardBalances }
+
+/**
+ * The salary account at the top of the overview: balance, number, name and bank with copy and
+ * share once it's active; otherwise its state and next step.
+ */
+export function SalaryAccountHero({ account, balances }: SalaryAccountHeroProps) {
+  const [showBalance, setShowBalance] = useState(true)
+
+  if (account.status !== "active" || !account.account_number) {
+    return (
+      <section aria-labelledby="salary-account-title" className="flex flex-col gap-3">
+        <h2 id="salary-account-title" className="text-base leading-5 text-[#171918]">
+          Salary account
+        </h2>
+        <SalaryAccountView variant="summary" />
+      </section>
+    )
+  }
+
+  const text = account.share_text ?? shareText(account)
+  const unallocated = balances.unallocated_salary_minor
+
+  return (
+    <section aria-labelledby="salary-account-title" className="flex flex-col gap-4">
+      <div className="flex flex-col gap-1">
+        <h2 id="salary-account-title" className="flex items-center gap-2 text-base leading-5 text-[#171918]">
+          In your salary account
+          {account.is_test && <TestAccountBadge />}
+        </h2>
+        <div className="flex items-center gap-4">
+          <p className="text-[40px] leading-[48px] font-bold text-[#171918]">
+            {balances.salary_account_minor === null ? "—" : showBalance ? <MoneyText minor={balances.salary_account_minor} /> : "₦*****"}
+          </p>
+          <button
+            type="button"
+            onClick={() => setShowBalance((value) => !value)}
+            aria-label={showBalance ? "Hide balance" : "Show balance"}
+            aria-pressed={!showBalance}
+            className="flex size-10 items-center justify-center rounded-full transition-colors hover:bg-[#eef2f6]"
+          >
+            <img src="/images/auth/eye.svg" alt="" width={24} height={24} className="block size-9" />
+          </button>
+        </div>
+        {unallocated > 0 && showBalance && (
+          <p className="text-sm leading-5 text-[#555653]">
+            of which not yet split: <MoneyText minor={unallocated} className="font-medium text-[#171918]" />
+          </p>
+        )}
+      </div>
+      <AccountDetailsCard
+        accountNumber={account.account_number}
+        details={[
+          { label: "Account Name", value: account.account_name ?? "—" },
+          { label: "Bank Name", value: account.bank_name ?? "—" },
+        ]}
+      />
+      {text && <ShareAccount text={text} />}
     </section>
   )
 }

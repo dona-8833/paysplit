@@ -214,3 +214,23 @@
   white-space: nowrap;
   clip-path: inset(50%);
 }
+
+/* Printing a receipt or statement: only the document, without the app's bars and buttons. */
+@media print {
+  header,
+  nav,
+  [data-print-hide] {
+    display: none !important;
+  }
+
+  body {
+    background: #fff !important;
+  }
+
+  [data-print-area] {
+    box-shadow: none !important;
+    border-color: #d4d4d4 !important;
+    margin: 0 !important;
+    max-width: none !important;
+  }
+}

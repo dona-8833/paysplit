@@ -5,10 +5,9 @@ import { EmptyState } from "@/components/common/EmptyState"
 import { FilterTabs, TableFooter, TablePanel, TableSearch } from "@/components/common/TablePanel"
 import { Button } from "@/components/ui/button"
 import { SegmentedControl } from "@/components/ui/segmented-control"
-import { PAGE_SIZE } from "@/features/transactions/data"
 import { useRowSelection } from "@/hooks/useRowSelection"
 import { useTableParams } from "@/hooks/useTableParams"
-import { paginate } from "@/lib/pagination"
+import { PAGE_SIZE, paginate } from "@/lib/pagination"
 import { BeneficiaryFormModal } from "./components/BeneficiaryFormModal"
 import { BeneficiaryTable } from "./components/BeneficiaryTable"
 import { DestinationsFrame } from "./components/DestinationsFrame"
@@ -109,7 +108,7 @@ function WalletsTab() {
       )}
       <p className="mt-4 px-4 text-sm leading-5 text-ink-600">
         Money in and out of your wallets is listed in{" "}
-        <Link to="/transactions?type=wallet" className="font-medium text-blue-500 underline">
+        <Link to="/transactions?type=wallet_allocation&type=wallet_to_salary" className="font-medium text-blue-500 underline">
           Transactions
         </Link>
         .

@@ -376,7 +376,11 @@ def onboarding(
     complete = {"complete"}
     completed_count = sum(step["status"] in complete for step in steps)
     next_step = next(
-        (step["key"] for step in steps if step["status"] not in {"complete", "pending_review"}),
+        (
+            StepKey(str(step["key"]))
+            for step in steps
+            if step["status"] not in {"complete", "pending_review"}
+        ),
         None,
     )
     return steps, next_step, completed_count == len(steps)

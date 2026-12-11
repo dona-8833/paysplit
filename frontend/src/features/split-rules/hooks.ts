@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tansta
 import { beneficiariesKey, useSignedIn, walletsKey } from "@/features/destinations/hooks"
 import { invalidateOnboarding } from "@/features/onboarding/hooks"
 import { useCursorPages } from "@/hooks/useCursorPages"
+import { invalidateMoneyViews } from "@/features/transactions/keys"
 
 import {
   activateRule,
@@ -54,6 +55,7 @@ export function invalidateRules(queryClient: QueryClient) {
     queryClient.invalidateQueries({ queryKey: walletsKey }),
     queryClient.invalidateQueries({ queryKey: beneficiariesKey }),
     queryClient.invalidateQueries({ queryKey: splitsOverviewKey }),
+    invalidateMoneyViews(queryClient),
     invalidateOnboarding(queryClient),
   ])
 }

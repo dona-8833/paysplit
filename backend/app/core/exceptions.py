@@ -22,7 +22,10 @@ class AppError(Exception):
         )
 
 
-async def app_error_handler(_: Request, error: AppError) -> JSONResponse:
+async def app_error_handler(_: Request, error: Exception) -> JSONResponse:
+    # Starlette types handlers with Exception; this one is only registered for AppError.
+    if not isinstance(error, AppError):
+        raise error
     body: dict[str, object] = {"code": error.code, "message": error.message, "fields": error.fields}
     if error.details is not None:
         body["details"] = error.details

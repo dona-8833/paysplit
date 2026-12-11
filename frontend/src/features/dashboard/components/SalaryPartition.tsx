@@ -1,114 +1,86 @@
 import { Link } from "react-router"
 
-import { formatNaira } from "@/lib/format"
-import type { DashboardData } from "../data"
+import { EmptyState } from "@/components/common/EmptyState"
+import { MoneyText } from "@/components/common/MoneyText"
+import { StatusBadge } from "@/components/common/StatusBadge"
+import { executionBadge, executionPath } from "@/features/splits/format"
+import type { ExecutionSummary } from "@/features/splits/types"
+import { formatDate } from "@/lib/format"
 
-const RADIUS = 88
-const STROKE = 13
-const CIRCUMFERENCE = 2 * Math.PI * RADIUS
-/** Gap between arc segments, in px along the ring (round caps eat into it). */
-const GAP = 4 + STROKE
+/** Wallets and beneficiaries are validated hues; pending is a grey hatch (not a success colour), remaining is the track. */
+const SEGMENTS = [
+  { key: "allocated_wallets_minor", label: "To wallets", color: "#2b9be6" },
+  { key: "transferred_beneficiaries_minor", label: "To beneficiaries", color: "#d0622a" },
+  { key: "pending_minor", label: "Pending", color: "#8a8d91", texture: true },
+  { key: "remaining_minor", label: "Remaining", color: "#e4e4e4" },
+] as const
 
-type Segment = { value: number; color: string }
+const PENDING_TEXTURE = "repeating-linear-gradient(45deg, #8a8d91 0 3px, #d9dadc 3px 6px)"
 
-/** Ring of arcs starting at 12 o'clock, clockwise, each proportional to its value. */
-function Donut({ segments }: { segments: Segment[] }) {
-  const total = segments.reduce((sum, segment) => sum + segment.value, 0)
-  const visible = segments.filter((segment) => segment.value > 0)
-  let offset = 0
+type SalaryPartitionProps = { execution: ExecutionSummary | null; timeZone?: string }
 
+/** The last split as one stacked bar: wallets, beneficiaries, pending and what stayed in the account. */
+export function SalaryPartition({ execution, timeZone }: SalaryPartitionProps) {
   return (
-    <svg width={196} height={196} viewBox="0 0 196 196" aria-hidden="true" className="absolute inset-0 -rotate-90">
-      {total === 0 || visible.length < 2 ? (
-        <circle cx={98} cy={98} r={RADIUS} fill="none" strokeWidth={STROKE} stroke={visible[0]?.color ?? "#e4e4e4"} />
-      ) : (
-        visible.map((segment) => {
-          const length = (segment.value / total) * CIRCUMFERENCE
-          const arc = (
-            <circle
-              key={segment.color}
-              cx={98}
-              cy={98}
-              r={RADIUS}
-              fill="none"
-              stroke={segment.color}
-              strokeWidth={STROKE}
-              strokeLinecap="round"
-              strokeDasharray={`${Math.max(length - GAP, 0.01)} ${CIRCUMFERENCE}`}
-              strokeDashoffset={-(offset + GAP / 2)}
-            />
-          )
-          offset += length
-          return arc
-        })
-      )}
-    </svg>
-  )
-}
-
-type PartitionItemProps = { amount: number; label: string; color: string; to: string }
-
-function PartitionItem({ amount, label, color, to }: PartitionItemProps) {
-  return (
-    <Link to={to} className="group flex min-w-0 flex-1 items-center gap-[10px] rounded-[8px] py-px pr-2 hover:bg-[#f9f9f9]">
-      <span className="h-[38px] w-1 shrink-0 rounded-[2px]" style={{ backgroundColor: color }} />
-      <span className="flex min-w-0 flex-1 flex-col">
-        <span className="truncate text-lg leading-[22px] font-medium text-[#171918]">{amount ? formatNaira(amount) : "₦0.0"}</span>
-        <span className="text-xs leading-[15px] text-[#555653]">{label}</span>
-      </span>
-      <img
-        src="/images/dashboard/chevron-right-sm.svg"
-        alt=""
-        width={20}
-        height={20}
-        className="block size-5 transition-transform group-hover:translate-x-0.5"
-      />
-    </Link>
-  )
-}
-
-type SalaryPartitionProps = { partition: DashboardData["partition"] }
-
-export function SalaryPartition({ partition }: SalaryPartitionProps) {
-  const total = partition.remaining + partition.wallets + partition.beneficiaries
-  const leftPercent = total ? `${Math.round((partition.remaining / total) * 100)}%` : "-%"
-
-  return (
-    <section
-      aria-labelledby="partition-title"
-      className="flex flex-col rounded-[24px] border border-[#e4e4e4] bg-[#f9f9f9] p-[7px] pt-0"
-    >
+    <section aria-labelledby="partition-title" className="flex flex-col rounded-[24px] border border-[#e4e4e4] bg-[#f9f9f9] p-[7px] pt-0 font-inter">
       <div className="flex h-[57px] items-center justify-between px-5">
         <h2 id="partition-title" className="text-lg leading-[22px] text-[#171918]">
-          Salary Partition
+          Last split
         </h2>
-        <Link to="/split-rules" className="flex items-center gap-[6px] text-base leading-5 text-blue-500 hover:underline">
-          See rules
+        <Link to="/splits" className="flex items-center gap-[6px] text-base leading-5 text-blue-500 hover:underline">
+          All splits
           <img src="/images/dashboard/chevron-right-blue.svg" alt="" width={20} height={20} className="block size-5" />
         </Link>
       </div>
-      <div className="flex flex-col items-center rounded-[20px] border border-[#e4e4e4] bg-[#fff] px-[19px] pt-[81px] pb-[19px]">
-        <div className="relative size-[196px]">
-          <Donut
-            segments={[
-              { value: partition.beneficiaries, color: "#171918" },
-              { value: partition.remaining, color: "#e4e4e4" },
-              { value: partition.wallets, color: "#33a7f5" },
-            ]}
-          />
-          <div className="absolute inset-[24px] flex flex-col items-center justify-center rounded-full bg-[#fff] shadow-[0_2px_12px_rgb(0_0_0/3%)]">
-            <div className="absolute inset-0 rounded-full border border-dashed border-[#d9d9d9]" />
-            <span className="text-[10px] leading-3 text-[#171918]">Salary Remaining</span>
-            <span className="mt-[9px] text-[22px] leading-[27px] font-semibold text-[#171918]">
-              {partition.remaining ? formatNaira(partition.remaining) : "₦0.0"}
-            </span>
-            <span className="mt-[9px] text-[10px] leading-3 text-[#11b01e]">{leftPercent} Left</span>
-          </div>
-        </div>
-        <div className="mt-[58px] flex w-full gap-6">
-          <PartitionItem amount={partition.wallets} label="Wallets" color="#33a7f5" to="/wallet" />
-          <PartitionItem amount={partition.beneficiaries} label="Beneficiaries" color="#171918" to="/wallet" />
-        </div>
+      <div className="flex flex-col gap-4 rounded-[20px] border border-[#e4e4e4] bg-[#fff] p-5">
+        {execution ? (
+          <>
+            <p className="flex flex-wrap items-center gap-2 text-sm text-[#555653]">
+              {formatDate(execution.executed_at, { timeZone })} · <MoneyText minor={execution.available_minor} className="text-[#171918]" /> split
+              <StatusBadge {...executionBadge(execution.status)} />
+            </p>
+            <div aria-hidden="true" className="flex h-4 w-full gap-[2px] overflow-hidden rounded-[4px] bg-[#f4f4f4]">
+              {SEGMENTS.map((segment) => {
+                const value = execution[segment.key]
+                if (value <= 0) return null
+                return (
+                  <span
+                    key={segment.key}
+                    className="h-full first:rounded-l-[4px] last:rounded-r-[4px]"
+                    // flex-grow takes the kobo amounts as weights: no float maths on the money itself.
+                    style={{ flexGrow: value, flexBasis: 0, background: "texture" in segment ? PENDING_TEXTURE : segment.color }}
+                  />
+                )
+              })}
+            </div>
+            <dl className="grid grid-cols-2 gap-3 text-sm">
+              {SEGMENTS.map((segment) => (
+                <div key={segment.key} className="flex items-start gap-2">
+                  <span
+                    aria-hidden="true"
+                    className="mt-1 size-3 shrink-0 rounded-[3px]"
+                    style={{ background: "texture" in segment ? PENDING_TEXTURE : segment.color }}
+                  />
+                  <span className="flex flex-col">
+                    <dt className="text-xs text-[#555653]">{segment.label}</dt>
+                    <dd className="font-medium text-[#171918]">
+                      <MoneyText minor={execution[segment.key]} />
+                    </dd>
+                  </span>
+                </div>
+              ))}
+            </dl>
+            <Link to={executionPath(execution.id)} className="self-start text-sm text-blue-500 hover:underline">
+              View split {execution.reference}
+            </Link>
+          </>
+        ) : (
+          <EmptyState message="No splits yet" description="When your salary is split, you'll see where it went here.">
+            <Link to="/split-rules" className="mt-1 text-sm text-blue-500 hover:underline">
+              See your rules
+            </Link>
+          </EmptyState>
+        )}
       </div>
     </section>
   )

@@ -1,3 +1,6 @@
+/** Rows per page in client-side paginated tables. */
+export const PAGE_SIZE = 10
+
 export type PageItem = number | "ellipsis-start" | "ellipsis-end"
 
 /**

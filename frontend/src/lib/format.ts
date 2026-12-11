@@ -84,3 +84,48 @@ export function previousMonthName(value: string, locale?: string) {
   date.setUTCMonth(date.getUTCMonth() - 1)
   return new Intl.DateTimeFormat(locale, { month: "long", timeZone: "UTC" }).format(date)
 }
+
+/** Short name of a zone at a moment, e.g. "WAT" for Africa/Lagos. */
+export function zoneName(timeZone: string, at = new Date()) {
+  const part = new Intl.DateTimeFormat("en-GB", { timeZone, timeZoneName: "short" })
+    .formatToParts(at)
+    .find((item) => item.type === "timeZoneName")?.value
+  // Lagos is reported as "GMT+1" by some engines; WAT is what people read.
+  return timeZone === "Africa/Lagos" ? "WAT" : (part ?? timeZone)
+}
+
+/** A timestamp as date and time in a zone: "21 Nov 2026, 12:00 pm", plus " WAT" with `withZone`. */
+export function formatDateTime(value: string, { timeZone = "Africa/Lagos", withZone = false }: { timeZone?: string; withZone?: boolean } = {}) {
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return value
+  const text = new Intl.DateTimeFormat("en-GB", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+    hour12: true,
+    timeZone,
+  }).format(date)
+  return withZone ? `${text} ${zoneName(timeZone, date)}` : text
+}
+
+/** Two calendar days as a range: "1–31 Dec 2026", "1 Nov – 11 Dec 2026", "1 Dec 2025 – 11 Jan 2026". */
+export function formatDayRange(from: string, to: string) {
+  const day = (value: string, options: Intl.DateTimeFormatOptions) =>
+    new Intl.DateTimeFormat("en-GB", { ...options, timeZone: "UTC" }).format(new Date(`${value}T12:00:00Z`))
+  if (from === to) return day(to, { day: "numeric", month: "short", year: "numeric" })
+  const sameYear = from.slice(0, 4) === to.slice(0, 4)
+  const sameMonth = sameYear && from.slice(5, 7) === to.slice(5, 7)
+  const end = day(to, { day: "numeric", month: "short", year: "numeric" })
+  if (sameMonth) return `${day(from, { day: "numeric" })}–${end}`
+  return `${day(from, sameYear ? { day: "numeric", month: "short" } : { day: "numeric", month: "short", year: "numeric" })} – ${end}`
+}
+
+/** Kobo as a short axis label: 1_250_000_00 -> "₦1.25m", 45_000_00 -> "₦45k". Integer maths only. */
+export function formatCompactMinor(minor: number) {
+  const sign = minor < 0 ? "-" : ""
+  const naira = Math.trunc(Math.abs(minor) / 100)
+  const compact = new Intl.NumberFormat("en-NG", { notation: "compact", maximumFractionDigits: 2 }).format(naira)
+  return `${sign}₦${compact.toLowerCase()}`
+}

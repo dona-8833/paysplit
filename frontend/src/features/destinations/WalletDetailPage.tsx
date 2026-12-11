@@ -7,6 +7,8 @@ import { MoneyText } from "@/components/common/MoneyText"
 import { StatCard } from "@/components/common/StatCard"
 import { Button } from "@/components/ui/button"
 import { ProgressBar } from "@/components/ui/progress-bar"
+import { transactionPath } from "@/features/splits/format"
+import { StatementModal } from "@/features/transactions/components/StatementModal"
 import { isApiError } from "@/lib/api-client"
 import { formatMinorNaira } from "@/lib/format"
 import { DestinationsFrame, DetailHeader } from "./components/DestinationsFrame"
@@ -75,6 +77,7 @@ function WalletDetailView({ wallet }: { wallet: WalletDetail }) {
   const [editing, setEditing] = useState(false)
   const [moving, setMoving] = useState(false)
   const [removing, setRemoving] = useState(false)
+  const [statementOpen, setStatementOpen] = useState(false)
   const remove = useDeleteWallet(wallet.id)
   const activity = useWalletActivity(wallet.id)
   const hasTarget = wallet.target_amount_minor !== null
@@ -179,7 +182,7 @@ function WalletDetailView({ wallet }: { wallet: WalletDetail }) {
             </span>
           ),
           action: (
-            <Link to={`/transactions?tx=${encodeURIComponent(item.id)}`} className="text-blue-500 hover:underline">
+            <Link to={transactionPath(item.id)} className="text-blue-500 hover:underline">
               Details
             </Link>
           ),
@@ -194,12 +197,18 @@ function WalletDetailView({ wallet }: { wallet: WalletDetail }) {
         onPrevious={activity.previous}
         onNext={activity.next}
         footer={
-          <Link to={`/transactions?wallet=${encodeURIComponent(wallet.id)}`} className="font-medium text-blue-500 hover:underline">
-            View all transactions
-          </Link>
+          <span className="flex flex-wrap items-center gap-4">
+            <Link to={`/transactions?wallet_id=${encodeURIComponent(wallet.id)}`} className="font-medium text-blue-500 hover:underline">
+              View all transactions
+            </Link>
+            <button type="button" onClick={() => setStatementOpen(true)} className="font-medium text-blue-500 hover:underline">
+              Download statement
+            </button>
+          </span>
         }
       />
 
+      <StatementModal open={statementOpen} onClose={() => setStatementOpen(false)} account={`wallet:${wallet.id}`} />
       <WalletFormModal open={editing} wallet={wallet} onClose={() => setEditing(false)} />
       <MoveFundsModal open={moving} wallet={wallet} onClose={() => setMoving(false)} />
       <RemoveDestinationDialog

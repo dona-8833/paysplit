@@ -30,6 +30,7 @@ class LedgerJournal(Base):
     kind: Mapped[str] = mapped_column(String, nullable=False)
     idempotency_key: Mapped[str] = mapped_column(String, unique=True, nullable=False)
     description: Mapped[str] = mapped_column(Text, nullable=False)
+    transaction_id: Mapped[UUID | None] = mapped_column(PGUUID(as_uuid=True))
     posted_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=text("now()"), nullable=False
     )

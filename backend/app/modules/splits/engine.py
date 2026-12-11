@@ -33,6 +33,7 @@ from app.modules.split_rules.models import SplitRule
 from app.modules.split_rules.readiness import destination_reason
 from app.modules.split_rules.service import Destination
 from app.modules.splits.models import SplitAllocation, SplitExecution
+from app.modules.transactions.service import new_transaction
 from app.modules.users.models import User
 
 SPLIT_KIND = "split"
@@ -291,6 +292,37 @@ def execute(
             )
             row.status, row.actual_minor = "successful", planned.requested_minor
             row.ledger_journal_id, row.transaction_status = journal.id, "successful"
+            session.add(row)
+            session.flush()
+            transaction = new_transaction(
+                session,
+                user_id=user.id,
+                type="wallet_allocation"
+                if destination.type == "wallet"
+                else "beneficiary_transfer",
+                status="successful",
+                direction="internal" if destination.type == "wallet" else "out",
+                description=(
+                    f"To {destination.name} wallet"
+                    if destination.type == "wallet"
+                    else f"Transfer to {destination.name}"
+                ),
+                source_label="Salary account",
+                destination_label=(
+                    f"{destination.name} "
+                    f"{'wallet' if destination.type == 'wallet' else 'beneficiary'}"
+                ),
+                destination_category=destination.category,
+                source_type="salary_account",
+                destination_type=destination.type,
+                destination_id=destination.id,
+                amount_minor=planned.requested_minor,
+                split_execution_id=execution.id,
+                split_allocation_id=row.id,
+                split_rule_id=rule.id,
+                completed_at=journal.posted_at,
+            )
+            journal.transaction_id = transaction.id
             execution.allocated_wallets_minor += planned.requested_minor
         session.add(row)
         rows.append(row)

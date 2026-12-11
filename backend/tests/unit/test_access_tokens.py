@@ -61,7 +61,7 @@ def test_round_trips_the_user_and_token_version() -> None:
             sign({k: v for k, v in claims().items() if k != "tv"}), id="missing token version"
         ),
         pytest.param(sign(claims(), algorithm="HS512"), id="other algorithm"),
-        pytest.param(jwt.encode(claims(), None, algorithm="none"), id="unsigned"),
+        pytest.param(jwt.encode(claims(), "", algorithm="none"), id="unsigned"),
         pytest.param("not-a-token", id="garbage"),
     ],
 )

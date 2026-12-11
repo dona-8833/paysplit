@@ -4,6 +4,7 @@ import { beneficiariesKey, useSignedIn, walletsKey } from "@/features/destinatio
 import { invalidateOnboarding, useCapability, type CapabilityState } from "@/features/onboarding/hooks"
 import { salaryAccountKey, salaryScheduleKey } from "@/features/salary-account/hooks"
 import { rulesKey } from "@/features/split-rules/hooks"
+import { invalidateMoneyViews } from "@/features/transactions/keys"
 import { useCursorPages } from "@/hooks/useCursorPages"
 
 import { runNowReason } from "./format"
@@ -62,6 +63,7 @@ export function useRunNow() {
         queryClient.invalidateQueries({ queryKey: walletsKey }),
         queryClient.invalidateQueries({ queryKey: beneficiariesKey }),
         queryClient.invalidateQueries({ queryKey: rulesKey }),
+        invalidateMoneyViews(queryClient),
         invalidateOnboarding(queryClient),
       ])
     },

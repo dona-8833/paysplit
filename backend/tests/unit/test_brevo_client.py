@@ -64,6 +64,7 @@ def test_sends_a_transactional_email_through_brevo(monkeypatch: pytest.MonkeyPat
     assert request.get_method() == "POST"
     assert request.get_header("Api-key") == "xkeysib-test"
     assert request.get_header("Content-type") == "application/json"
+    assert isinstance(request.data, bytes)
     assert json.loads(request.data) == {
         "sender": {"name": "PaySplit", "email": "hello@paysplit.example"},
         "to": [{"email": "ada@example.com"}],

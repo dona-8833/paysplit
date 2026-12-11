@@ -50,7 +50,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     add_cors(app, settings or get_settings())
     app.add_exception_handler(AppError, app_error_handler)
 
-    async def http_error_handler(_: Request, exc: HTTPException) -> JSONResponse:
+    async def http_error_handler(_: Request, exc: Exception) -> JSONResponse:
+        if not isinstance(exc, HTTPException):
+            raise exc
         code = "UNAUTHORIZED" if exc.status_code == 401 else "HTTP_ERROR"
         return JSONResponse(
             status_code=exc.status_code,
@@ -59,7 +61,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     app.add_exception_handler(HTTPException, http_error_handler)
 
-    async def provider_error_handler(_: Request, exc: ProviderError) -> JSONResponse:
+    async def provider_error_handler(_: Request, exc: Exception) -> JSONResponse:
+        if not isinstance(exc, ProviderError):
+            raise exc
         # The message carries the provider's status code and short error detail, never request data.
         logger.error("KYC provider call failed: %s", exc)
         return JSONResponse(
@@ -75,7 +79,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     app.add_exception_handler(ProviderError, provider_error_handler)
 
-    async def validation_handler(_, exc: RequestValidationError) -> JSONResponse:
+    async def validation_handler(_: Request, exc: Exception) -> JSONResponse:
+        if not isinstance(exc, RequestValidationError):
+            raise exc
         fields: dict[str, str] = {}
         for error in exc.errors():
             location = error.get("loc", ())

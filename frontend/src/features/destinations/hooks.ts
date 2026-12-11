@@ -4,6 +4,7 @@ import { useAccessToken } from "@/features/auth/hooks"
 import { useCursorPages } from "@/hooks/useCursorPages"
 import { invalidateOnboarding, newIdempotencyKey } from "@/features/onboarding/hooks"
 import { salaryAccountKey } from "@/features/salary-account/hooks"
+import { invalidateMoneyViews } from "@/features/transactions/keys"
 
 import {
   createBeneficiary,
@@ -131,6 +132,7 @@ export function useMoveToSalary(id: string) {
       Promise.all([
         invalidateWallets(queryClient, id),
         queryClient.invalidateQueries({ queryKey: salaryAccountKey }),
+        invalidateMoneyViews(queryClient),
       ]),
   })
 }

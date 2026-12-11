@@ -25,11 +25,15 @@ def current_user(
     if credentials is None:
         raise HTTPException(status_code=401, detail="Invalid access token")
     claims = decode_access_token(credentials.credentials)
+    if not claims:
+        raise HTTPException(status_code=401, detail="Invalid access token")
+    token_version = -1
     try:
-        user = get_by_id(session, UUID(str(claims["sub"]))) if claims else None
+        user = get_by_id(session, UUID(str(claims["sub"])))
+        token_version = int(str(claims.get("tv", -1)))
     except (ValueError, KeyError):
         user = None
-    if user is None or user.status != "active" or user.token_version != int(claims.get("tv", -1)):
+    if user is None or user.status != "active" or user.token_version != token_version:
         raise HTTPException(status_code=401, detail="Invalid access token")
     return user
 
