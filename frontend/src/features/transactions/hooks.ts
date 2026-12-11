@@ -3,8 +3,8 @@ import { useInfiniteQuery, useQuery } from "@tanstack/react-query"
 import { useSignedIn } from "@/features/destinations/hooks"
 import { isApiError } from "@/lib/api-client"
 
-import { getReceipt, getTransaction, listTransactions } from "./api"
-import { receiptKey, transactionKey, transactionListKey } from "./keys"
+import { getReceipt, getTransaction, getTransactionTrace, listTransactions } from "./api"
+import { receiptKey, traceKey, transactionKey, transactionListKey } from "./keys"
 import type { TransactionDetail, TransactionFilters } from "./types"
 
 export const HISTORY_PAGE_SIZE = 20
@@ -45,5 +45,15 @@ export function useReceipt(id: string | undefined) {
     queryFn: () => getReceipt(id!),
     enabled: useSignedIn() && Boolean(id),
     retry: (count, error) => !(isApiError(error) && error.status < 500) && count < 1,
+  })
+}
+
+/** GET /transactions/{id}/trace, fetched only once the "How this happened" section is opened. */
+export function useTransactionTrace(id: string, open: boolean) {
+  return useQuery({
+    queryKey: traceKey(id),
+    queryFn: () => getTransactionTrace(id),
+    enabled: useSignedIn() && open,
+    staleTime: 60_000,
   })
 }

@@ -1,8 +1,8 @@
 import { useState, type ReactNode } from "react"
 import { Link, useNavigate, useParams } from "react-router"
 
+import { ResourceNotFound } from "@/components/common/ResourceNotFound"
 import { ConfirmDialog } from "@/components/common/ConfirmDialog"
-import { EmptyState } from "@/components/common/EmptyState"
 import { LockedAction } from "@/components/common/LockedAction"
 import { MoneyText } from "@/components/common/MoneyText"
 import { StatusBadge } from "@/components/common/StatusBadge"
@@ -10,8 +10,10 @@ import { PageHeader } from "@/components/layout/AppShell"
 import { Button } from "@/components/ui/button"
 import { FormError } from "@/features/destinations/components/FormError"
 import { useTimeZone } from "@/features/onboarding/hooks"
-import { allocationBadge, executionPath } from "@/features/splits/format"
-import { isActionRestricted, isApiError } from "@/lib/api-client"
+import { executionPath } from "@/features/splits/format"
+import { statusPresentation } from "@/features/transactions/labels"
+import { isActionRestricted } from "@/lib/api-client"
+import { errorMessage, isNotFound } from "@/lib/errors"
 import { formatDate } from "@/lib/format"
 import { toast } from "@/lib/toast"
 
@@ -46,7 +48,7 @@ export function RuleDetailPage() {
       await action()
       after?.()
     } catch (error) {
-      if (!isActionRestricted(error)) toast({ tone: "error", message: isApiError(error) ? error.message : "Something went wrong." })
+      if (!isActionRestricted(error)) toast({ tone: "error", message: errorMessage(error) })
     }
   }
 
@@ -62,12 +64,8 @@ export function RuleDetailPage() {
         <PageHeader title="Split rule" breadcrumbs={crumbs} />
         <div className="px-4 md:px-9">
           {rule.isError ? (
-            isApiError(rule.error) && rule.error.status === 404 ? (
-              <EmptyState message="This rule doesn't exist" description="It may have been deleted. Past splits stay in your split history.">
-                <Link to="/split-rules" className="mt-2 text-sm text-blue-500 hover:underline">
-                  Back to split rules
-                </Link>
-              </EmptyState>
+            isNotFound(rule.error) ? (
+              <ResourceNotFound backTo="/split-rules" backLabel="Back to split rules" />
             ) : (
               <FormError error={rule.error}>
                 <Button type="button" variant="light-outline" className="self-start" onClick={() => rule.refetch()}>
@@ -186,7 +184,7 @@ export function RuleDetailPage() {
                 </thead>
                 <tbody>
                   {executions.data?.items.map((item) => {
-                    const itemBadge = allocationBadge(item.status)
+                    const itemBadge = statusPresentation(item.status, false, "allocation")
                     return (
                       <tr key={item.execution_id} className="border-t border-[#e4e4e4]">
                         <td className="px-4 py-3">{formatDate(item.executed_at, { timeZone })}</td>

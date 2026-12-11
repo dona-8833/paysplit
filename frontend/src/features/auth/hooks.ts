@@ -5,10 +5,12 @@ import {
   clearAccessToken,
   getAccessToken,
   isSessionChecked,
+  onSessionLost,
   onSessionRefreshed,
   setAccessToken,
   subscribeAccessToken,
 } from "@/lib/api-client"
+import { forgetVerification } from "@/features/onboarding/verification-store"
 import { resetProfile, updateProfile } from "@/lib/profile"
 import { resetToasts } from "@/lib/toast"
 
@@ -65,13 +67,25 @@ export function useLogout() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: () => logout().catch(() => undefined),
-    onSettled: () => {
-      clearAccessToken()
-      queryClient.clear()
-      resetProfile()
-      resetToasts()
-    },
+    onSettled: () => clearLocalSession(queryClient),
   })
+}
+
+/**
+ * Forgets everything held for the signed-in user: the access token, every cached response, the
+ * profile store, toasts and the KYC attempt id. Used on sign-out and when the session is lost.
+ */
+export function clearLocalSession(queryClient: QueryClient) {
+  clearAccessToken()
+  queryClient.clear()
+  resetProfile()
+  resetToasts()
+  forgetVerification()
+}
+
+/** A signed-in request got a 401 and the refresh failed: clear the session's data. */
+export function clearOnSessionLost(queryClient: QueryClient) {
+  return onSessionLost(() => clearLocalSession(queryClient))
 }
 
 export function useResendVerification() {

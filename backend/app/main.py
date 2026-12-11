@@ -5,12 +5,14 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import JSONResponse
 
 from app.api.health import router as health_router
 from app.api.v1.router import api_router
 from app.core.config import Settings, get_settings
 from app.core.exceptions import AppError, app_error_handler
+from app.core.http_security import SecurityHeadersMiddleware
 from app.db.session import dispose_engine, initialize_engine
 from app.integrations.kyc.base import ProviderError, ProviderTimeout
 from app.modules.kyc.jurisdictions import validate_workflows
@@ -39,15 +41,37 @@ def add_cors(app: FastAPI, settings: Settings) -> None:
         allow_origins=settings.cors_origins,
         allow_credentials=True,
         allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-        allow_headers=["Authorization", "Content-Type", "Accept", "Idempotency-Key"],
-        expose_headers=["Retry-After"],
+        allow_headers=[
+            "Authorization",
+            "Content-Type",
+            "Accept",
+            "Idempotency-Key",
+            "X-Step-Up-Token",
+        ],
+        # The frontend shows X-Request-ID as a support reference when something fails.
+        expose_headers=["Retry-After", "X-Request-ID"],
         max_age=600,
     )
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
-    app = FastAPI(title="PaySplit API", lifespan=lifespan)
-    add_cors(app, settings or get_settings())
+    active_settings = settings or get_settings()
+    production = active_settings.environment.lower() == "production"
+    app = FastAPI(
+        title="PaySplit API",
+        lifespan=lifespan,
+        docs_url=None if production else "/docs",
+        redoc_url=None if production else "/redoc",
+        openapi_url=None if production else "/openapi.json",
+    )
+    # Added first so CORS wraps it: a 500 built there still gets CORS headers, so the browser can
+    # read the error and its X-Request-ID.
+    app.add_middleware(SecurityHeadersMiddleware)
+    add_cors(app, active_settings)
+    if production and active_settings.trusted_hosts:
+        app.add_middleware(
+            TrustedHostMiddleware, allowed_hosts=active_settings.trusted_hosts.split(",")
+        )
     app.add_exception_handler(AppError, app_error_handler)
 
     async def http_error_handler(_: Request, exc: Exception) -> JSONResponse:

@@ -6,13 +6,14 @@ import { StatusBadge } from "@/components/common/StatusBadge"
 import { Button } from "@/components/ui/button"
 import { Modal, ModalActions, TextureHeader } from "@/components/ui/modal"
 import { FormError } from "@/features/destinations/components/FormError"
-import { newIdempotencyKey } from "@/features/onboarding/hooks"
 import { destinationText } from "@/features/split-rules/format"
 import { isApiError } from "@/lib/api-client"
+import { useIdempotencyKey, useSingleFlight } from "@/lib/idempotency"
 
-import { allocationBadge, executionBadge, executionPath, expectedOutcomeText, skippedText } from "../format"
-import { useRunNow, useRunNowPreview } from "../hooks"
-import type { AllocationStatus, ExecutionAllocation, ExecutionDetail, RunNowPreview } from "../types"
+import { allocationPresentation, executionPath, executionPresentation, expectedOutcomeText, skippedText } from "../format"
+import { useRunNow, useRunNowPreview, useSplitsOverview } from "../hooks"
+import type { ExecutionAllocation, ExecutionDetail, RunNowPreview } from "../types"
+import { UnallocatedPayments } from "./UnallocatedPayments"
 
 type RunNowModalProps = { open: boolean; onClose: () => void }
 
@@ -41,33 +42,33 @@ function RunNow({ onClose }: { onClose: () => void }) {
   const [notice, setNotice] = useState<string | null>(null)
   const [error, setError] = useState<unknown>(null)
   /** One key per reviewed preview: retries of the same confirmation resend it; a new preview gets a new one. */
-  const key = useRef<{ token: string; value: string } | null>(null)
+  const key = useIdempotencyKey([preview.data?.preview_token])
+  const singleFlight = useSingleFlight()
   const headingRef = useRef<HTMLHeadingElement>(null)
 
   useEffect(() => {
     if (result) headingRef.current?.focus()
   }, [result])
 
-  function keyFor(token: string) {
-    if (key.current?.token !== token) key.current = { token, value: newIdempotencyKey() }
-    return key.current.value
-  }
-
-  async function confirm() {
-    const data = preview.data
-    if (!data || run.isPending) return
-    setError(null)
-    setNotice(null)
-    try {
-      setResult(await run.mutateAsync({ previewToken: data.preview_token, idempotencyKey: keyFor(data.preview_token) }))
-    } catch (caught) {
-      if (isApiError(caught) && STALE_CODES.includes(caught.code)) {
-        setNotice("Something changed. Please review again.")
-        await preview.refetch()
-        return
+  function confirm() {
+    return singleFlight(async () => {
+      const data = preview.data
+      if (!data) return
+      setError(null)
+      setNotice(null)
+      try {
+        setResult(await run.mutateAsync({ previewToken: data.preview_token, idempotencyKey: key.current() }))
+        key.settle()
+      } catch (caught) {
+        key.settle(caught)
+        if (isApiError(caught) && STALE_CODES.includes(caught.code)) {
+          setNotice("Something changed. Please review again.")
+          await preview.refetch()
+          return
+        }
+        setError(caught)
       }
-      setError(caught)
-    }
+    })
   }
 
   return (
@@ -96,7 +97,7 @@ function RunNow({ onClose }: { onClose: () => void }) {
             ) : (
               <Review preview={preview.data} refreshing={preview.isFetching} />
             )}
-            <FormError error={error} />
+            <FormError error={error} onRetryUnconfirmed={() => void confirm()} retryPending={run.isPending} />
           </div>
           <ModalActions divider="medium" className="flex-col sm:flex-row">
             <Button type="button" variant="light-outline" size="xl" className="sm:flex-1" onClick={onClose}>
@@ -140,6 +141,7 @@ function PreviewError({ error, onRetry }: { error: unknown; onRetry: () => void 
 }
 
 function Review({ preview, refreshing }: { preview: RunNowPreview; refreshing: boolean }) {
+  const unallocated = useSplitsOverview().data?.unallocated_payments ?? []
   return (
     <>
       <h3 className="font-dm-sans text-lg leading-7 font-medium text-ink-900">Review your split</h3>
@@ -151,6 +153,7 @@ function Review({ preview, refreshing }: { preview: RunNowPreview; refreshing: b
           <Row label="From">{preview.source_payments.length} salary payments</Row>
         )}
       </dl>
+      <UnallocatedPayments payments={unallocated} className="flex flex-col gap-2 rounded-[14px] bg-[#f9f9f9] px-4 py-3" />
       <div aria-busy={refreshing}>
         <h4 className="pb-2 text-sm leading-5 font-medium text-ink-700">Your rules, in the order they run</h4>
         {preview.allocations.length === 0 ? (
@@ -191,16 +194,29 @@ function Review({ preview, refreshing }: { preview: RunNowPreview; refreshing: b
   )
 }
 
-const GROUPS: { status: AllocationStatus; title: string }[] = [
-  { status: "successful", title: "Done" },
-  { status: "pending", title: "Still processing" },
-  { status: "failed", title: "Failed" },
-  { status: "skipped", title: "Skipped" },
+type Group = "done" | "waiting" | "failed" | "skipped" | "other"
+
+/** Grouped by how each allocation is presented, so a transfer the bank is retrying never sits under "Failed". */
+const GROUPS: { group: Group; title: string }[] = [
+  { group: "done", title: "Done" },
+  { group: "waiting", title: "Waiting for the bank" },
+  { group: "failed", title: "Failed" },
+  { group: "skipped", title: "Skipped" },
+  { group: "other", title: "Other" },
 ]
 
+function groupOf(allocation: ExecutionAllocation): Group {
+  const presentation = allocationPresentation(allocation)
+  if (presentation.waitingOnBank) return "waiting"
+  if (presentation.tone === "success") return "done"
+  if (presentation.tone === "danger") return "failed"
+  if (allocation.status === "skipped") return "skipped"
+  return "other"
+}
+
 function Result({ execution, headingRef, onClose }: { execution: ExecutionDetail; headingRef: React.RefObject<HTMLHeadingElement | null>; onClose: () => void }) {
-  const badge = executionBadge(execution.status)
-  const byStatus = (status: AllocationStatus) => execution.allocations.filter((allocation) => allocation.status === status)
+  const badge = executionPresentation(execution.status)
+  const inGroup = (group: Group) => execution.allocations.filter((allocation) => groupOf(allocation) === group)
   return (
     <div className="flex w-full flex-col">
       <div aria-live="polite" className="flex w-full flex-col gap-4 px-6 pt-5">
@@ -211,11 +227,11 @@ function Result({ execution, headingRef, onClose }: { execution: ExecutionDetail
         {execution.status === "pending" || execution.status === "processing" ? (
           <p className="text-sm leading-5 text-ink-600">Some transfers are still processing. The split details update as they finish.</p>
         ) : null}
-        {GROUPS.map(({ status, title }) => {
-          const items = byStatus(status)
+        {GROUPS.map(({ group, title }) => {
+          const items = inGroup(group)
           if (items.length === 0) return null
           return (
-            <section key={status} aria-label={title} className="flex flex-col gap-2">
+            <section key={group} aria-label={title} className="flex flex-col gap-2">
               <h4 className="text-sm leading-5 font-medium text-ink-700">
                 {title} ({items.length})
               </h4>
@@ -243,14 +259,14 @@ function Result({ execution, headingRef, onClose }: { execution: ExecutionDetail
 }
 
 function ResultLine({ allocation }: { allocation: ExecutionAllocation }) {
-  const badge = allocationBadge(allocation.status)
+  const badge = allocationPresentation(allocation)
   return (
     <li className="flex items-start justify-between gap-4 border-t border-[#eef0f2] px-4 py-3 first:border-t-0">
       <span className="flex min-w-0 flex-col">
         <span className="text-sm leading-5 text-ink-900">{allocation.rule_name}</span>
         <span className="truncate text-xs leading-4 text-ink-600">{destinationText(allocation.destination)}</span>
         {allocation.status === "skipped" && <span className="text-xs leading-4 text-ink-600">{skippedText(allocation)}</span>}
-        {allocation.status === "failed" && allocation.reason_message && (
+        {badge.tone === "danger" && allocation.reason_message && (
           <span className="text-xs leading-4 text-[#a03d3d]">{allocation.reason_message}</span>
         )}
       </span>

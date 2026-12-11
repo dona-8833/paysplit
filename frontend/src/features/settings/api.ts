@@ -3,6 +3,7 @@ import { withStepUp } from "@/features/auth/step-up/step-up"
 import { api, type SessionPayload } from "@/lib/api-client"
 
 import type {
+  SecurityActivityPage,
   Closure,
   ClosureBody,
   ClosureResult,
@@ -59,6 +60,15 @@ export function getNotificationLog(cursor: string | null) {
   return api.get<NotificationLogPage>(`/me/notifications?${params}`)
 }
 
+export const SECURITY_ACTIVITY_PAGE_SIZE = 20
+
+/** GET /me/security-activity: sign-ins, password and email changes, step-ups, blocked attempts. */
+export function getSecurityActivity(cursor: string | null) {
+  const params = new URLSearchParams({ limit: String(SECURITY_ACTIVITY_PAGE_SIZE) })
+  if (cursor) params.set("cursor", cursor)
+  return api.get<SecurityActivityPage>(`/me/security-activity?${params}`)
+}
+
 const unsubscribePath = (token: string) => `/notifications/unsubscribe?${new URLSearchParams({ token })}`
 
 export function previewUnsubscribe(token: string) {
@@ -75,7 +85,7 @@ export function getClosure() {
 
 /** POST /me/closure (step-up). One Idempotency-Key per attempt; a network retry resends the same one. */
 export function requestClosure(body: ClosureBody, idempotencyKey: string, stepUpToken?: string) {
-  return api.post<ClosureResult>("/me/closure", body, withStepUp(stepUpToken, { "Idempotency-Key": idempotencyKey }))
+  return api.post<ClosureResult>("/me/closure", body, { ...withStepUp(stepUpToken), idempotencyKey })
 }
 
 /** DELETE /me/closure (step-up): withdraws a pending closure request. */

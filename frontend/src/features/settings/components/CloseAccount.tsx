@@ -1,4 +1,4 @@
-import { useId } from "react"
+import { useId, useState } from "react"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { useQueryClient } from "@tanstack/react-query"
 import { AlertTriangle, Clock } from "lucide-react"
@@ -11,13 +11,15 @@ import { SelectField } from "@/components/ui/select-field"
 import { TextField } from "@/components/ui/text-field"
 import { FormAlert } from "@/features/auth/components/FormAlert"
 import { describeError } from "@/features/auth/errors"
+import { clearLocalSession } from "@/features/auth/hooks"
 import { isStepUpCancelled } from "@/features/auth/step-up/step-up"
 import { SectionError, SectionSkeleton } from "@/features/dashboard/components/SectionState"
 import { useCapability } from "@/features/onboarding/hooks"
 import { routeFor } from "@/features/transactions/links"
-import { clearAccessToken, isApiError } from "@/lib/api-client"
+import { FormError } from "@/features/destinations/components/FormError"
+import { isApiError } from "@/lib/api-client"
 import { formatDateTime, formatMinorNaira } from "@/lib/format"
-import { resetProfile } from "@/lib/profile"
+import { isUnconfirmed, useIdempotencyKey, useSingleFlight } from "@/lib/idempotency"
 import { toast } from "@/lib/toast"
 
 import { useCancelClosure, useClosure, useRequestClosure } from "../hooks"
@@ -165,32 +167,44 @@ function ClosureForm({ closure }: { closure: Closure }) {
   const [reason, reasonText, confirmText] = useWatch({ control: form.control, name: ["reason_code", "reason_text", "confirm_text"] })
 
   const blocked = closure.blockers.length > 0 || (!closure.can_close_now && !closure.requires_support)
+  /** One key per closure attempt; a change of reason is a new attempt. */
+  const key = useIdempotencyKey([reason, reason === "other" ? reasonText : null])
+  const singleFlight = useSingleFlight()
+  /** The last attempt's outcome is unknown (network, 5xx): offer Retry with the same key. */
+  const [unconfirmed, setUnconfirmed] = useState<unknown>(null)
 
-  const submit = form.handleSubmit(async (values) => {
-    const body: ClosureBody = {
-      reason_code: values.reason_code as ClosureReason,
-      confirm_text: CLOSURE_CONFIRM_TEXT,
-      ...(values.reason_code === "other" ? { reason_text: values.reason_text } : {}),
-    }
-    try {
-      const result = await request.mutateAsync(body)
-      if (result.state === "closed") {
-        // Leave the signed-in pages first, then forget the session and everything cached.
-        navigate(ACCOUNT_CLOSED_PATH, { replace: true })
-        clearAccessToken()
-        queryClient.clear()
-        resetProfile()
-        return
+  const submit = form.handleSubmit((values) =>
+    singleFlight(async () => {
+      const body: ClosureBody = {
+        reason_code: values.reason_code as ClosureReason,
+        confirm_text: CLOSURE_CONFIRM_TEXT,
+        ...(values.reason_code === "other" ? { reason_text: values.reason_text } : {}),
       }
-      toast({ message: "Account closure requested." })
-    } catch (error) {
-      if (isStepUpCancelled(error)) return
-      if (isApiError(error) && (error.code === "CLOSURE_BLOCKED" || error.code === "CLOSURE_ALREADY_REQUESTED")) {
-        void closureState.refetch()
+      setUnconfirmed(null)
+      try {
+        const result = await request.mutateAsync({ body, idempotencyKey: key.current() })
+        key.settle()
+        if (result.state === "closed") {
+          // Leave the signed-in pages first, then forget the session and everything cached.
+          navigate(ACCOUNT_CLOSED_PATH, { replace: true })
+          clearLocalSession(queryClient)
+          return
+        }
+        toast({ message: "Account closure requested." })
+      } catch (error) {
+        if (isStepUpCancelled(error)) return
+        key.settle(error)
+        if (isUnconfirmed(error)) {
+          setUnconfirmed(error)
+          return
+        }
+        if (isApiError(error) && (error.code === "CLOSURE_BLOCKED" || error.code === "CLOSURE_ALREADY_REQUESTED")) {
+          void closureState.refetch()
+        }
+        form.setError("root", { message: describeError(error) })
       }
-      form.setError("root", { message: describeError(error) })
-    }
-  })
+    }),
+  )
 
   return (
     <form noValidate onSubmit={(event) => void submit(event)} aria-label="Close account" className="flex flex-col">
@@ -239,6 +253,7 @@ function ClosureForm({ closure }: { closure: Closure }) {
           </p>
         </fieldset>
         <FormAlert message={errors.root?.message ?? null} />
+        <FormError error={unconfirmed} onRetryUnconfirmed={() => void submit()} retryPending={request.isPending} />
         <Button
           type="submit"
           size="xl"

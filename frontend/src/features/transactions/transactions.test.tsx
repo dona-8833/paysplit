@@ -158,7 +158,7 @@ describe("transaction detail (FR-23)", () => {
     expect(value("Bank reference")).toHaveTextContent("NIP-123456")
     expect(value("Sender")).toHaveTextContent("ACME LTD")
     expect(value("Narration")).toHaveTextContent("DEC SALARY")
-    expect(value("To")).toHaveTextContent("******6789")
+    expect(value("To")).toHaveTextContent("••6789")
     expect(within(fields).getByRole("button", { name: "Copy reference" })).toBeInTheDocument()
     expect(screen.getByRole("heading", { name: "Timeline (WAT)" })).toBeInTheDocument()
     expect(screen.getByRole("link", { name: "View receipt" })).toHaveAttribute("href", "/transactions/t1/receipt")
@@ -215,7 +215,8 @@ describe("transaction detail (FR-23)", () => {
 
   it("explains a missing transaction", async () => {
     renderDetail(jsonResponse(404, apiErrorBody("NOT_FOUND", "Transaction not found.")))
-    expect(await screen.findByText("We couldn't find this transaction.")).toBeInTheDocument()
+    // The same words whether the id never existed or belongs to someone else.
+    expect(await screen.findByText("We couldn't find that. It may have been removed, or it isn't on your account.")).toBeInTheDocument()
     expect(screen.getByRole("link", { name: "Back to transactions" })).toHaveAttribute("href", "/transactions")
   })
 })
@@ -235,7 +236,7 @@ describe("receipt page (FR-23)", () => {
     expect(receipt).toHaveTextContent("TEST MODE")
     expect(receipt).toHaveTextContent("Fee₦0.00")
     expect(receipt).toHaveTextContent("1 Dec 2026, 10:00 am WAT")
-    expect(receipt).toHaveTextContent("******4321 · GTBank")
+    expect(receipt).toHaveTextContent("••4321 · GTBank")
     await userEvent.click(screen.getByRole("button", { name: "Print" }))
     expect(print).toHaveBeenCalled()
     expect(screen.getByRole("button", { name: "Print" }).closest("[data-print-hide]")).not.toBeNull()

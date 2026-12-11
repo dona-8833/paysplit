@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react"
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query"
 
 import { authMeKey, useAccessToken } from "@/features/auth/hooks"
 import type { UserOut } from "@/features/auth/schemas"
 import { useStepUp } from "@/features/auth/step-up/step-up"
-import { invalidateOnboarding, newIdempotencyKey, profileKey } from "@/features/onboarding/hooks"
-import { isApiError, NETWORK_ERROR, refreshAccessToken, setAccessToken } from "@/lib/api-client"
+import { invalidateOnboarding, profileKey } from "@/features/onboarding/hooks"
+import { refreshAccessToken, setAccessToken } from "@/lib/api-client"
 import { updateProfile as updateLocalProfile } from "@/lib/profile"
 
 import {
@@ -16,6 +16,7 @@ import {
   confirmUnsubscribe,
   getClosure,
   getNotificationLog,
+  getSecurityActivity,
   getNotificationPreferences,
   patchProfile,
   previewUnsubscribe,
@@ -37,11 +38,14 @@ export { profileKey }
 export const notificationPreferencesKey = ["me", "notification-preferences"] as const
 export const notificationsKey = ["me", "notifications"] as const
 export const closureKey = ["me", "closure"] as const
-const unsubscribeKey = ["notifications", "unsubscribe"] as const
+/** Refreshed after any password, email, phone or step-up action (FR-26). */
+export const securityActivityKey = ["me", "security-activity"] as const
 
-function isNetworkError(error: unknown) {
-  return isApiError(error) && error.code === NETWORK_ERROR
+/** A security-relevant change happened (or was attempted): the activity list is out of date. */
+export function invalidateSecurityActivity(queryClient: QueryClient) {
+  return queryClient.invalidateQueries({ queryKey: securityActivityKey })
 }
+const unsubscribeKey = ["notifications", "unsubscribe"] as const
 
 // --- Profile, email and password (FR-25) ---
 
@@ -58,6 +62,7 @@ export function useUpdateProfileDetails() {
       updateLocalProfile({ firstName: profile.first_name, lastName: profile.last_name })
       await invalidateOnboarding(queryClient)
     },
+    onSettled: () => invalidateSecurityActivity(queryClient),
   })
 }
 
@@ -80,6 +85,7 @@ export function useChangePassword() {
         void queryClient.invalidateQueries({ queryKey: authMeKey })
       } finally {
         setPending(false)
+        void invalidateSecurityActivity(queryClient)
       }
     },
     [queryClient],
@@ -95,6 +101,7 @@ export function useStartEmailChange() {
     mutationFn: (newEmail: string) => stepUp.run((token) => startEmailChange(newEmail, token)),
     gcTime: 0,
     onSuccess: () => queryClient.invalidateQueries({ queryKey: profileKey }),
+    onSettled: () => invalidateSecurityActivity(queryClient),
   })
 }
 
@@ -107,6 +114,7 @@ export function useConfirmEmailChange() {
       updateLocalProfile({ email: user.email })
       await Promise.all([queryClient.invalidateQueries({ queryKey: profileKey }), invalidateOnboarding(queryClient)])
     },
+    onSettled: () => invalidateSecurityActivity(queryClient),
   })
 }
 
@@ -115,6 +123,7 @@ export function useCancelEmailChange() {
   return useMutation({
     mutationFn: cancelEmailChange,
     onSuccess: () => queryClient.invalidateQueries({ queryKey: profileKey }),
+    onSettled: () => invalidateSecurityActivity(queryClient),
   })
 }
 
@@ -215,6 +224,18 @@ export function usePreferenceSaver({ onSaved, onError }: SaverCallbacks) {
   )
 }
 
+/** GET /me/security-activity with Load more. */
+export function useSecurityActivity() {
+  const token = useAccessToken()
+  return useInfiniteQuery({
+    queryKey: securityActivityKey,
+    queryFn: ({ pageParam }) => getSecurityActivity(pageParam),
+    initialPageParam: null as string | null,
+    getNextPageParam: (page) => page.next_cursor ?? undefined,
+    enabled: Boolean(token),
+  })
+}
+
 export function useNotificationLog() {
   const token = useAccessToken()
   return useInfiniteQuery({
@@ -249,37 +270,22 @@ export function useClosure({ enabled = true }: { enabled?: boolean } = {}) {
 }
 
 /**
- * POST /me/closure through step-up. One Idempotency-Key per attempt: a network failure is retried
- * with it, and pressing the button again after a network failure reuses it too.
+ * POST /me/closure through step-up. The caller owns the Idempotency-Key (useIdempotencyKey): an
+ * unconfirmed attempt is retried by the user with the same key, never resent silently.
  */
 export function useRequestClosure() {
   const queryClient = useQueryClient()
   const stepUp = useStepUp()
-  const attemptKey = useRef<string | null>(null)
   return useMutation({
-    mutationFn: (body: ClosureBody) => {
-      attemptKey.current ??= newIdempotencyKey()
-      const key = attemptKey.current
-      return stepUp.run(async (token) => {
-        try {
-          return await requestClosure(body, key, token)
-        } catch (error) {
-          if (!isNetworkError(error)) throw error
-          return requestClosure(body, key, token)
-        }
-      })
-    },
+    mutationFn: ({ body, idempotencyKey }: { body: ClosureBody; idempotencyKey: string }) =>
+      stepUp.run((token) => requestClosure(body, idempotencyKey, token)),
     onSuccess: async (result) => {
-      attemptKey.current = null
       if (result.state === "closing") {
         queryClient.setQueryData<Closure>(closureKey, (current) =>
           current ? { ...current, state: "closing", request: result.request } : current,
         )
         await Promise.all([queryClient.invalidateQueries({ queryKey: closureKey }), invalidateOnboarding(queryClient)])
       }
-    },
-    onError: (error) => {
-      if (!isNetworkError(error)) attemptKey.current = null
     },
   })
 }

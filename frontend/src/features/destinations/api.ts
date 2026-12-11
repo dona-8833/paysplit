@@ -66,7 +66,7 @@ export function moveToSalary(walletId: string, amountMinor: number, idempotencyK
   return api.post<MoveResult>(
     `/wallets/${id(walletId)}/move-to-salary`,
     { amount_minor: amountMinor },
-    { headers: { "Idempotency-Key": idempotencyKey } },
+    { idempotencyKey },
   )
 }
 

@@ -2,7 +2,7 @@ import { Link } from "react-router"
 
 import { MoneyText } from "@/components/common/MoneyText"
 import { StatusBadge } from "@/components/common/StatusBadge"
-import { executionBadge, executionPath, transactionPath, TRIGGER_LABELS } from "@/features/splits/format"
+import { executionPath, executionPresentation, transactionPath, TRIGGER_LABELS } from "@/features/splits/format"
 import type { ExecutionSummary } from "@/features/splits/types"
 import { TestTag, TransactionAmount, TransactionStatus } from "@/features/transactions/components/TransactionBits"
 import type { TransactionListItem } from "@/features/transactions/types"
@@ -44,7 +44,7 @@ export function RecentActivity({ splits, transactions, timeZone = "Africa/Lagos"
                     </span>
                     <span className="flex shrink-0 items-center gap-3">
                       <MoneyText minor={split.available_minor} />
-                      <StatusBadge {...executionBadge(split.status)} />
+                      <StatusBadge tone={executionPresentation(split.status).tone} label={executionPresentation(split.status).label} />
                     </span>
                   </Link>
                 </li>

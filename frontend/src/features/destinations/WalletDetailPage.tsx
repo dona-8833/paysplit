@@ -1,6 +1,7 @@
 import { useState } from "react"
-import { Link, Navigate, useNavigate, useParams } from "react-router"
+import { Link, useNavigate, useParams } from "react-router"
 
+import { ResourceNotFound } from "@/components/common/ResourceNotFound"
 import { CategoryTag } from "@/components/common/CategoryTag"
 import { LockedAction } from "@/components/common/LockedAction"
 import { MoneyText } from "@/components/common/MoneyText"
@@ -9,7 +10,7 @@ import { Button } from "@/components/ui/button"
 import { ProgressBar } from "@/components/ui/progress-bar"
 import { transactionPath } from "@/features/splits/format"
 import { StatementModal } from "@/features/transactions/components/StatementModal"
-import { isApiError } from "@/lib/api-client"
+import { isNotFound } from "@/lib/errors"
 import { formatMinorNaira } from "@/lib/format"
 import { DestinationsFrame, DetailHeader } from "./components/DestinationsFrame"
 import { HistoryTable } from "./components/HistoryTable"
@@ -36,7 +37,13 @@ export function WalletDetailPage() {
     )
   }
   if (wallet.isError) {
-    if (isApiError(wallet.error) && wallet.error.status === 404) return <Navigate to="/wallet" replace />
+    if (isNotFound(wallet.error)) {
+      return (
+        <DestinationsFrame current="Wallet">
+          <ResourceNotFound backTo="/wallet" backLabel="Back to wallets" className="m-4" />
+        </DestinationsFrame>
+      )
+    }
     return (
       <DestinationsFrame current="Wallet">
         <div role="alert" className="flex flex-col items-center gap-3 p-8 text-sm text-ink-700">
@@ -173,7 +180,8 @@ function WalletDetailView({ wallet }: { wallet: WalletDetail }) {
           id: item.id,
           reference: item.reference,
           description: item.description ?? (item.direction === "in" ? "Split from salary" : "Moved to salary account"),
-          status: item.status,
+          status: item.display_status ?? item.status,
+          isUncertain: item.is_uncertain,
           createdAt: item.created_at,
           amount: (
             <span className={item.direction === "in" ? "text-[#3f7a4c]" : undefined}>
@@ -181,11 +189,11 @@ function WalletDetailView({ wallet }: { wallet: WalletDetail }) {
               <MoneyText minor={item.amount_minor} />
             </span>
           ),
-          action: (
-            <Link to={transactionPath(item.id)} className="text-blue-500 hover:underline">
+          action: item.transaction_id ? (
+            <Link to={transactionPath(item.transaction_id)} className="text-blue-500 hover:underline">
               Details
             </Link>
-          ),
+          ) : null,
         }))}
         isLoading={activity.isPending}
         isError={activity.isError}

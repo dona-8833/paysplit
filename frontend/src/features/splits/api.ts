@@ -28,7 +28,7 @@ export async function runNow(previewToken: string, idempotencyKey: string): Prom
     await api.post<Raw>(
       "/splits/run-now",
       { preview_token: previewToken },
-      { headers: { "Idempotency-Key": idempotencyKey } },
+      { idempotencyKey },
     ),
   )
 }

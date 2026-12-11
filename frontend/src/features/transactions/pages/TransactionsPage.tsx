@@ -15,7 +15,7 @@ import { StatementModal } from "../components/StatementModal"
 import { TransactionFiltersBar } from "../components/TransactionFilters"
 import { TransactionTable } from "../components/TransactionTable"
 import { useTransactions } from "../hooks"
-import { STATUS_BADGES, TYPE_LABELS } from "../labels"
+import { statusPresentation, TYPE_LABELS } from "../labels"
 import { filtersFromParams, hasActiveFilters } from "../schemas"
 import type { StatementAccount, TransactionFilters } from "../types"
 
@@ -25,7 +25,7 @@ function useFilterSummary(filters: TransactionFilters) {
   const beneficiaries = useBeneficiaries().data ?? []
   const parts: string[] = []
   if (filters.type.length) parts.push(`Type: ${filters.type.map((type) => TYPE_LABELS[type]).join(", ")}`)
-  if (filters.status.length) parts.push(`Status: ${filters.status.map((status) => STATUS_BADGES[status].label).join(", ")}`)
+  if (filters.status.length) parts.push(`Status: ${filters.status.map((status) => statusPresentation(status).label).join(", ")}`)
   if (filters.wallet_id) parts.push(`Wallet: ${wallets.find((wallet) => wallet.id === filters.wallet_id)?.name ?? "selected wallet"}`)
   if (filters.beneficiary_id) {
     parts.push(`Beneficiary: ${beneficiaries.find((person) => person.id === filters.beneficiary_id)?.name ?? "selected beneficiary"}`)

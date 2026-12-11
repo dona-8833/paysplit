@@ -276,7 +276,7 @@ describe("return from Didit (FR-05)", () => {
     renderAt("/onboarding/kyc/return?status=Approved", <KycReturnPage />)
     expect(screen.getByText("Checking your verification…")).toBeInTheDocument()
     expect(await screen.findByText("Pending review")).toBeInTheDocument()
-    expect(screen.getByText(/BVN:/)).toHaveTextContent("BVN: *******4821")
+    expect(screen.getByText(/BVN:/)).toHaveTextContent("BVN: ••4821")
     expect(screen.queryByText("Approved")).not.toBeInTheDocument()
     expect(calls(fetchMock, "POST", "/sync")).toHaveLength(1)
   })

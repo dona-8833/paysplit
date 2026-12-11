@@ -1,12 +1,15 @@
 import { useState, type ReactNode } from "react"
 import { Link, useParams } from "react-router"
 
+import { ResourceNotFound } from "@/components/common/ResourceNotFound"
 import { MoneyText } from "@/components/common/MoneyText"
 import { PageHeader } from "@/components/layout/AppShell"
 import { Button } from "@/components/ui/button"
 import { transactionPath } from "@/features/splits/format"
 import { isApiError } from "@/lib/api-client"
+import { isNotFound } from "@/lib/errors"
 import { formatDateTime } from "@/lib/format"
+import { maskAccount } from "@/lib/mask"
 
 import { receiptPdfPath } from "../api"
 import { fetchFile, saveFile } from "../download"
@@ -109,6 +112,15 @@ export function ReceiptPage() {
     )
   }
 
+  if (isNotFound(query.error)) {
+    return (
+      <div className="flex w-full max-w-[1440px] flex-col">
+        {header}
+        <ResourceNotFound backTo="/transactions" backLabel="Back to transactions" className="mx-4 md:mx-9" />
+      </div>
+    )
+  }
+
   if (query.isError || !receipt) {
     const unavailable = isApiError(query.error) && query.error.code === "RECEIPT_NOT_AVAILABLE"
     return (
@@ -169,13 +181,13 @@ export function ReceiptPage() {
             </Row>
             <Row label="From">
               {receipt.source.label}
-              {receipt.source.masked_account && <span className="block font-mono text-xs text-[#555653]">{receipt.source.masked_account}</span>}
+              {receipt.source.masked_account && <span className="block font-mono text-xs text-[#555653]">{maskAccount(receipt.source.masked_account)}</span>}
             </Row>
             <Row label="To">
               {receipt.destination.label}
               {(receipt.destination.masked_account || receipt.destination.bank_name) && (
                 <span className="block text-xs text-[#555653]">
-                  {[receipt.destination.masked_account, receipt.destination.bank_name].filter(Boolean).join(" · ")}
+                  {[maskAccount(receipt.destination.masked_account), receipt.destination.bank_name].filter(Boolean).join(" · ")}
                 </span>
               )}
             </Row>

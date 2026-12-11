@@ -85,7 +85,16 @@ class Settings(BaseSettings):
     email_change_code_ttl_minutes: int = 15
     record_retention_years: int = 5
     support_email: str = "support@example.com"
+    trusted_hosts: str = ""
+    max_request_bytes: int = 1_048_576
+    max_webhook_bytes: int = 262_144
     max_split_rules_per_user: int = 20
+    # GET /system/status (FR-28). "delayed" forces the banner on, "ok" forces it off; empty means
+    # decide from stuck transfers. The message is shown to users and must never name a provider.
+    payouts_status_override: str = ""
+    payouts_status_message: str = ""
+    payouts_delay_after_minutes: int = 30
+    payouts_delay_min_stuck: int = 3
     run_now_preview_ttl_seconds: int = 600
     beneficiary_lookup_token_ttl_seconds: int = 600
     beneficiary_enc_keys: dict[str, str] = Field(

@@ -1,18 +1,19 @@
 /**
  * Shared fetch wrapper for the PaySplit API.
  *
- * - Base URL comes from VITE_API_BASE_URL; every path is under /api/v1.
+ * - Base URL comes from VITE_API_BASE_URL (through src/config/env.ts); every path is under /api/v1.
  * - Requests send cookies (`credentials: "include"`) so the HttpOnly refresh cookie travels.
  * - The access token lives only in this module's memory: never localStorage or sessionStorage.
  *   After a reload it is recovered with POST /auth/refresh, which reads the HttpOnly cookie.
  * - A 401 on an authenticated request triggers one refresh and one retry.
  */
 
+import { getEnv } from "@/config/env"
+
 const API_PREFIX = "/api/v1"
 
 export function apiBaseUrl() {
-  const base = import.meta.env.VITE_API_BASE_URL ?? ""
-  return `${base.replace(/\/+$/, "")}${API_PREFIX}`
+  return `${getEnv().apiBaseUrl.replace(/\/+$/, "")}${API_PREFIX}`
 }
 
 let accessToken: string | null = null
@@ -81,6 +82,8 @@ export class ApiError extends Error {
   readonly details: Record<string, unknown> | null
   /** Seconds to wait, from the Retry-After header (429 responses). */
   readonly retryAfter?: number
+  /** The server's id for this request (X-Request-ID, or details.request_id): a support reference. */
+  readonly requestId: string | null
 
   constructor(options: {
     status: number
@@ -89,6 +92,7 @@ export class ApiError extends Error {
     fields?: Record<string, string> | null
     details?: Record<string, unknown> | null
     retryAfter?: number
+    requestId?: string | null
   }) {
     super(options.message)
     this.name = "ApiError"
@@ -97,6 +101,7 @@ export class ApiError extends Error {
     this.fields = options.fields ?? null
     this.details = options.details ?? null
     this.retryAfter = options.retryAfter
+    this.requestId = options.requestId ?? null
   }
 }
 
@@ -127,13 +132,16 @@ export async function toApiError(response: Response): Promise<ApiError> {
   }
   const error = body?.error
   const fields = isRecord(error?.fields) ? (error.fields as Record<string, string>) : null
+  const details = isRecord(error?.details) ? error.details : null
+  const bodyRequestId = typeof details?.request_id === "string" ? details.request_id : null
   return new ApiError({
     status: response.status,
     code: typeof error?.code === "string" ? error.code : `HTTP_${response.status}`,
     message: typeof error?.message === "string" ? error.message : response.statusText || "Request failed",
     fields,
-    details: isRecord(error?.details) ? error.details : null,
+    details,
     retryAfter: parseRetryAfter(response.headers.get("Retry-After")),
+    requestId: bodyRequestId ?? response.headers.get("X-Request-ID"),
   })
 }
 
@@ -157,7 +165,24 @@ export function onActionRestricted(listener: (error: ApiError) => void) {
   }
 }
 
-type RequestOptions = Omit<RequestInit, "body"> & { body?: unknown }
+type RequestOptions = Omit<RequestInit, "body"> & {
+  body?: unknown
+  /** Sent as the Idempotency-Key header. Get it from useIdempotencyKey (lib/idempotency.ts). */
+  idempotencyKey?: string
+}
+
+const sessionLostListeners = new Set<() => void>()
+
+/**
+ * Called when a signed-in request got a 401 and the refresh failed: the session is gone. The app
+ * registers one listener that clears the query cache and anything else held for the user.
+ */
+export function onSessionLost(listener: () => void) {
+  sessionLostListeners.add(listener)
+  return () => {
+    sessionLostListeners.delete(listener)
+  }
+}
 
 /**
  * Calls `${apiBaseUrl()}${path}` and returns the parsed JSON body, or throws an ApiError.
@@ -180,6 +205,7 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
     const session = await refreshAccessToken().catch(() => null)
     if (!session) {
       clearAccessToken()
+      sessionLostListeners.forEach((listener) => listener())
       throw error
     }
     return rawRequest<T>(path, options)
@@ -188,11 +214,12 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
 
 async function rawRequest<T>(
   path: string,
-  { body, headers, ...init }: RequestOptions = {},
+  { body, headers, idempotencyKey, ...init }: RequestOptions = {},
   withToken = true,
 ): Promise<T> {
   const requestHeaders = new Headers(headers)
   requestHeaders.set("Accept", "application/json")
+  if (idempotencyKey) requestHeaders.set("Idempotency-Key", idempotencyKey)
   if (body !== undefined) requestHeaders.set("Content-Type", "application/json")
   if (withToken && accessToken) requestHeaders.set("Authorization", `Bearer ${accessToken}`)
 

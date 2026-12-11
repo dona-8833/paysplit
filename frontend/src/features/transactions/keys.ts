@@ -12,6 +12,7 @@ export const transactionsKey = ["transactions"] as const
 export const transactionListKey = (filters: TransactionFilters) => ["transactions", filters] as const
 export const transactionKey = (id: string) => ["transactions", id] as const
 export const receiptKey = (id: string) => ["transactions", id, "receipt"] as const
+export const traceKey = (id: string) => ["transactions", id, "trace"] as const
 
 /** Money moved: refresh the dashboard and every transaction view. */
 export function invalidateMoneyViews(queryClient: QueryClient) {

@@ -86,9 +86,14 @@ class WalletOut(WalletSummaryOut):
 
 class ActivityItem(BaseModel):
     id: str
+    # The transaction behind this posting, for its detail page; null if there isn't one.
+    transaction_id: UUID | None = None
     reference: str
     type: str
     status: str
+    # Same meaning as on transactions: what to show, and whether the outcome is still unknown.
+    display_status: str
+    is_uncertain: bool = False
     amount_minor: int
     direction: Literal["in", "out"]
     description: str | None

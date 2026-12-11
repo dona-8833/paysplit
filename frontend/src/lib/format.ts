@@ -129,3 +129,13 @@ export function formatCompactMinor(minor: number) {
   const compact = new Intl.NumberFormat("en-NG", { notation: "compact", maximumFractionDigits: 2 }).format(naira)
   return `${sign}₦${compact.toLowerCase()}`
 }
+
+/** A pay cycle ("2026-12", or any date in that month) as "Dec 2026". Unknown shapes are shown as sent. */
+export function formatPayCycle(value: string | null | undefined) {
+  if (!value) return ""
+  const match = /^(\d{4})-(\d{2})/.exec(value)
+  if (!match) return value
+  const [year, month] = [Number(match[1]), Number(match[2])]
+  if (month < 1 || month > 12) return value
+  return new Intl.DateTimeFormat("en-GB", { month: "short", year: "numeric", timeZone: "UTC" }).format(new Date(Date.UTC(year, month - 1, 15)))
+}

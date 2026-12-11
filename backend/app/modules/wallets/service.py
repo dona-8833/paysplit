@@ -153,9 +153,12 @@ def activity(session: Session, wallet: Wallet, cursor: str | None, limit: int) -
     items = [
         ActivityItem(
             id=str(journal.id),
+            transaction_id=journal.transaction_id,
             reference=reference(journal.id),
             type=journal.kind,
+            # Ledger postings are final, so wallet activity is never uncertain.
             status="successful",
+            display_status="successful",
             amount_minor=entry.amount_minor,
             direction="in" if entry.side == "C" else "out",
             description=journal.description or ACTIVITY_DESCRIPTIONS.get(journal.kind),

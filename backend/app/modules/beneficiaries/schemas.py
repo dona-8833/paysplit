@@ -104,6 +104,8 @@ class TransferOut(BaseModel):
     id: UUID
     reference: str
     status: str
+    display_status: str
+    is_uncertain: bool = False
     amount_minor: int
     created_at: datetime
     receipt_available: bool

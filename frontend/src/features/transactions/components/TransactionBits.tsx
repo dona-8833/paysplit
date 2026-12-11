@@ -4,7 +4,7 @@ import { HintTooltip } from "@/components/common/HintTooltip"
 import { MoneyText } from "@/components/common/MoneyText"
 import { StatusBadge } from "@/components/common/StatusBadge"
 
-import { isWaitingOnBank, statusBadge, UNCERTAIN_HINT } from "../labels"
+import { statusPresentation, UNCERTAIN_HINT } from "../labels"
 import type { Direction, DisplayStatus } from "../types"
 
 type AmountProps = {
@@ -51,9 +51,9 @@ type StatusProps = {
 
 /** Status pill for a transaction; waiting rows explain that the bank hasn't answered yet. */
 export function TransactionStatus({ item, inLink = false }: StatusProps) {
-  const badge = statusBadge(item)
+  const badge = statusPresentation(item.display_status, item.is_uncertain)
   const pill = <StatusBadge tone={badge.tone} label={badge.label} />
-  if (!isWaitingOnBank(item)) return pill
+  if (!badge.waitingOnBank) return pill
   if (inLink) {
     return (
       <span title={UNCERTAIN_HINT} className="inline-flex">

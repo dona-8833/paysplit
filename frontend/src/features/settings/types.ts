@@ -101,3 +101,21 @@ export type ClosureReason = (typeof CLOSURE_REASONS)[number]["value"]
 export type ClosureBody = { reason_code: ClosureReason; reason_text?: string; confirm_text: "CLOSE" }
 
 export type ClosureResult = { state: "closed" } | { state: "closing"; request: ClosureRequest }
+
+// --- Security activity (FR-26) ---
+
+export type SecurityOutcome = "success" | "denied" | "failed" | (string & {})
+
+export type SecurityActivityItem = {
+  id: string
+  action: string
+  label: string
+  category: string
+  outcome: SecurityOutcome
+  at: string
+  ip_masked: string | null
+  device: string | null
+}
+
+/** GET /me/security-activity?cursor&limit. */
+export type SecurityActivityPage = { items: SecurityActivityItem[]; next_cursor: string | null }

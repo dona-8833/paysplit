@@ -130,6 +130,7 @@ export function makeSplitsOverview(overrides: Partial<SplitsOverview> = {}): Spl
   return {
     unallocated_minor: 85_000_000,
     unallocated_payment_count: 1,
+    unallocated_payments: [],
     run_now: { allowed: true, reason_code: null, message: null },
     last_execution: null,
     next_expected_split_date: "2026-12-28",

@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react"
-import { Link, Navigate, useNavigate, useParams } from "react-router"
+import { Link, useNavigate, useParams } from "react-router"
 
+import { ResourceNotFound } from "@/components/common/ResourceNotFound"
 import { CategoryTag } from "@/components/common/CategoryTag"
 import { MaskedField } from "@/components/common/MaskedField"
 import { MoneyText } from "@/components/common/MoneyText"
@@ -8,6 +9,7 @@ import { StatusBadge } from "@/components/common/StatusBadge"
 import { Button } from "@/components/ui/button"
 import { receiptPath, transactionPath } from "@/features/splits/format"
 import { isApiError } from "@/lib/api-client"
+import { isNotFound } from "@/lib/errors"
 import { formatDate } from "@/lib/format"
 import { revealAccountNumber } from "./api"
 import { BeneficiaryFormModal } from "./components/BeneficiaryFormModal"
@@ -36,7 +38,13 @@ export function BeneficiaryDetailPage() {
     )
   }
   if (beneficiary.isError) {
-    if (isApiError(beneficiary.error) && beneficiary.error.status === 404) return <Navigate to="/wallet?tab=beneficiaries" replace />
+    if (isNotFound(beneficiary.error)) {
+      return (
+        <DestinationsFrame current="Beneficiary">
+          <ResourceNotFound backTo="/wallet?tab=beneficiaries" backLabel="Back to beneficiaries" className="m-4" />
+        </DestinationsFrame>
+      )
+    }
     return (
       <DestinationsFrame current="Beneficiary">
         <div role="alert" className="flex flex-col items-center gap-3 p-8 text-sm text-ink-700">
@@ -178,7 +186,8 @@ function BeneficiaryDetailView({ person }: { person: BeneficiaryDetail }) {
             id: item.id,
             reference: item.reference,
             description: `Transfer to ${person.name}`,
-            status: item.status,
+            status: item.display_status ?? item.status,
+            isUncertain: item.is_uncertain,
             createdAt: item.created_at,
             amount: <MoneyText minor={item.amount_minor} />,
             action: (

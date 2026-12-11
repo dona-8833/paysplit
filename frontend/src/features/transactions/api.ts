@@ -10,6 +10,8 @@ import {
   type TransactionFilters,
   type TransactionListItem,
   type TransactionPage,
+  type TraceAttempt,
+  type TransactionTrace,
 } from "./types"
 
 type Raw = Record<string, unknown>
@@ -92,4 +94,27 @@ export const receiptPdfPath = (transactionId: string) => `/transactions/${id(tra
 
 export function statementPath(account: StatementAccount, from: string, to: string, format: StatementFormat) {
   return `/transactions/statement?${new URLSearchParams({ account, from, to, format })}`
+}
+
+const list = <T,>(value: unknown): T[] => (Array.isArray(value) ? (value as T[]) : [])
+
+/** GET /transactions/{id}/trace. Lists the server leaves out are empty, not a crash. */
+export async function getTransactionTrace(transactionId: string): Promise<TransactionTrace> {
+  const raw = await api.get<Raw>(`/transactions/${id(transactionId)}/trace`)
+  const payout = isRecord(raw.payout) ? (raw.payout as Raw) : null
+  return {
+    ...(raw as unknown as TransactionTrace),
+    salary_payments: list(raw.salary_payments),
+    execution: isRecord(raw.execution) ? (raw.execution as unknown as TransactionTrace["execution"]) : null,
+    allocation: isRecord(raw.allocation) ? (raw.allocation as unknown as TransactionTrace["allocation"]) : null,
+    rule: isRecord(raw.rule) ? (raw.rule as unknown as TransactionTrace["rule"]) : null,
+    payout: payout
+      ? { reference: String(payout.reference ?? ""), attempts: [...list<TraceAttempt>(payout.attempts)].sort((a, b) => a.attempt - b.attempt) }
+      : null,
+    ledger: list(raw.ledger),
+    related_transaction: isRecord(raw.related_transaction)
+      ? (raw.related_transaction as unknown as TransactionTrace["related_transaction"])
+      : null,
+    executions_fed: list(raw.executions_fed),
+  }
 }

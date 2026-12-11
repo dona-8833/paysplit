@@ -1,7 +1,7 @@
 import type { ReactNode } from "react"
 import { Link, useParams } from "react-router"
 
-import { EmptyState } from "@/components/common/EmptyState"
+import { ResourceNotFound } from "@/components/common/ResourceNotFound"
 import { MoneyText } from "@/components/common/MoneyText"
 import { StatCard } from "@/components/common/StatCard"
 import { StatusBadge } from "@/components/common/StatusBadge"
@@ -10,10 +10,11 @@ import { Button } from "@/components/ui/button"
 import { FormError } from "@/features/destinations/components/FormError"
 import { useTimeZone } from "@/features/onboarding/hooks"
 import { allocationValueText, destinationText } from "@/features/split-rules/format"
-import { isApiError } from "@/lib/api-client"
+import { isNotFound } from "@/lib/errors"
 import { formatDate } from "@/lib/format"
 
-import { allocationBadge, executionBadge, receiptPath, skippedText, statusWords, transactionPath, TRIGGER_LABELS } from "./format"
+import { allocationPresentation, executionPresentation, receiptPath, skippedText, transactionPath, TRIGGER_LABELS } from "./format"
+import { statusPresentation } from "@/features/transactions/labels"
 import { isUnsettled, useExecution } from "./hooks"
 import type { ExecutionAllocation } from "./types"
 
@@ -34,12 +35,8 @@ export function ExecutionDetailPage() {
         <PageHeader title="Split details" breadcrumbs={crumbs} />
         <div className="px-4 md:px-9">
           {execution.isError ? (
-            isApiError(execution.error) && execution.error.status === 404 ? (
-              <EmptyState message="We couldn't find this split">
-                <Link to="/splits" className="mt-2 text-sm text-blue-500 hover:underline">
-                  Back to split history
-                </Link>
-              </EmptyState>
+            isNotFound(execution.error) ? (
+              <ResourceNotFound backTo="/splits" backLabel="Back to split history" />
             ) : (
               <FormError error={execution.error}>
                 <Button type="button" variant="light-outline" className="self-start" onClick={() => execution.refetch()}>
@@ -58,7 +55,7 @@ export function ExecutionDetailPage() {
   }
 
   const data = execution.data
-  const badge = executionBadge(data.status)
+  const badge = executionPresentation(data.status)
 
   return (
     <div className="flex w-full max-w-[1440px] flex-col">
@@ -144,8 +141,9 @@ function Tag({ children }: { children: ReactNode }) {
 }
 
 function AllocationRow({ allocation }: { allocation: ExecutionAllocation }) {
-  const badge = allocationBadge(allocation.status)
   const transaction = allocation.transaction
+  const badge = allocationPresentation(allocation)
+  const latest = transaction ? statusPresentation(transaction.status, false, "allocation") : badge
   return (
     <tr className="border-t border-[#e4e4e4] align-top">
       <td className="px-4 py-3 tabular-nums">{allocation.priority}</td>
@@ -171,8 +169,8 @@ function AllocationRow({ allocation }: { allocation: ExecutionAllocation }) {
         <div className="flex flex-col gap-1">
           {allocation.status === "skipped" && <span className="text-ink-700">{skippedText(allocation)}</span>}
           {(allocation.status === "pending" || allocation.status === "failed") && (
-            <span className={allocation.status === "failed" ? "text-[#a03d3d]" : "text-ink-700"}>
-              Latest status: {statusWords(transaction?.status ?? allocation.status)}
+            <span className={latest.tone === "danger" ? "text-[#a03d3d]" : "text-ink-700"}>
+              Latest status: {latest.label}
               {allocation.reason_message ? `. ${allocation.reason_message}` : ""}
             </span>
           )}

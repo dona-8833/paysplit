@@ -23,9 +23,20 @@ export type ExecutionSummary = {
   status: ExecutionStatus
 }
 
+/** A confirmed salary payment that no split has used, and why (FR-28). */
+export type UnallocatedPayment = {
+  id: string
+  amount_minor: number
+  confirmed_at: string | null
+  pay_cycle: string | null
+  reason_code: "CYCLE_ALREADY_SPLIT" | "NOT_ELIGIBLE" | "NO_ACTIVE_RULES" | (string & {})
+  message: string
+}
+
 export type SplitsOverview = {
   unallocated_minor: number
   unallocated_payment_count: number
+  unallocated_payments: UnallocatedPayment[]
   run_now: RunNowAllowance
   last_execution: ExecutionSummary | null
   next_expected_split_date: string | null
@@ -109,6 +120,7 @@ export function toOverview(raw: Raw): SplitsOverview {
   return {
     unallocated_minor: typeof raw.unallocated_minor === "number" ? raw.unallocated_minor : 0,
     unallocated_payment_count: typeof raw.unallocated_payment_count === "number" ? raw.unallocated_payment_count : 0,
+    unallocated_payments: list<UnallocatedPayment>(raw.unallocated_payments),
     run_now: {
       allowed: runNow.allowed === true,
       reason_code: typeof runNow.reason_code === "string" ? runNow.reason_code : null,

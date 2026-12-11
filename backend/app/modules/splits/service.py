@@ -1,6 +1,7 @@
 """Split overview, Run Now preview, and split history (FR-18 to FR-20)."""
 
 import logging
+from datetime import datetime
 from uuid import UUID
 
 from sqlalchemy import select
@@ -26,6 +27,7 @@ from app.modules.splits.schemas import (
     RunNowAllowance,
     SourcePaymentOut,
     TransactionOut,
+    UnallocatedPaymentOut,
 )
 from app.modules.users.eligibility import Action
 from app.modules.users.models import User
@@ -151,13 +153,68 @@ def last_execution(session: Session, user_id: UUID) -> SplitExecution | None:
     )
 
 
+def pay_cycle(payment: SalaryPayment) -> str:
+    """The month a payment counts towards, as the engine stamps it on a split."""
+    return (payment.confirmed_at or payment.received_at).strftime("%Y-%m")
+
+
+def _month(cycle: str) -> str:
+    return datetime.strptime(cycle, "%Y-%m").strftime("%B %Y")
+
+
+def unallocated_out(
+    session: Session, user: User, payments: list[SalaryPayment], allowance: RunNowAllowance
+) -> list[UnallocatedPaymentOut]:
+    """Each waiting payment with why it hasn't been split, so a second payment explains itself."""
+    cycles = {pay_cycle(p) for p in payments}
+    split_cycles = (
+        set(
+            session.scalars(
+                select(SplitExecution.pay_cycle).where(
+                    SplitExecution.user_id == user.id, SplitExecution.pay_cycle.in_(cycles)
+                )
+            )
+        )
+        if cycles
+        else set()
+    )
+    items = []
+    for payment in payments:
+        cycle = pay_cycle(payment)
+        if not allowance.allowed and allowance.reason_code == "NO_ACTIVE_RULES":
+            code, message = "NO_ACTIVE_RULES", "Activate a split rule to split this payment."
+        elif not allowance.allowed and allowance.reason_code != "NO_UNALLOCATED_FUNDS":
+            code = "NOT_ELIGIBLE"
+            message = allowance.message or "Your account can't split salary right now."
+        elif cycle in split_cycles:
+            code = "CYCLE_ALREADY_SPLIT"
+            message = (
+                f"Your {_month(cycle)} salary was already split. Use Run Now to split this one too."
+            )
+        else:
+            code, message = "AWAITING_SPLIT", "This will be split next. You can also use Run Now."
+        items.append(
+            UnallocatedPaymentOut(
+                id=payment.id,
+                amount_minor=payment.amount_minor,
+                confirmed_at=payment.confirmed_at,
+                pay_cycle=cycle,
+                reason_code=code,
+                message=message,
+            )
+        )
+    return items
+
+
 def overview(session: Session, user: User) -> OverviewOut:
     payments = engine.unsplit_payments(session, user.id)
     last = last_execution(session, user.id)
+    allowance = run_now_allowance(session, user)
     return OverviewOut(
         unallocated_minor=sum(p.amount_minor for p in payments),
         unallocated_payment_count=len(payments),
-        run_now=run_now_allowance(session, user),
+        unallocated_payments=unallocated_out(session, user, payments, allowance),
+        run_now=allowance,
         last_execution=summary_out(last) if last else None,
         next_expected_split_date=salary_service.schedule(session, user)["next_expected_split_date"],  # type: ignore[arg-type]
     )

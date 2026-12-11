@@ -1,6 +1,6 @@
 import type { BadgeTone } from "@/components/common/StatusBadge"
 
-import type { Direction, DisplayStatus, TransactionType } from "./types"
+import type { Direction, TransactionType } from "./types"
 
 /** The one place transaction types, statuses and directions get their words and tones. */
 
@@ -14,13 +14,48 @@ export const TYPE_LABELS: Record<TransactionType, string> = {
   refund: "Refund",
 }
 
-/** Pending and retrying share the waiting tone; only "successful" is ever green. */
-export const STATUS_BADGES: Record<DisplayStatus, { tone: BadgeTone; label: string }> = {
-  successful: { tone: "success", label: "Successful" },
-  pending: { tone: "pending", label: "Pending" },
-  retrying: { tone: "pending", label: "Retrying" },
-  failed: { tone: "danger", label: "Failed" },
-  reversed: { tone: "neutral", label: "Reversed" },
+/** What a status looks like: its words, its colour family, and the "waiting for the bank" hint. */
+export type StatusPresentation = { tone: BadgeTone; label: string; waitingOnBank: boolean }
+
+/** What the status belongs to. Only the wording of a few shared statuses differs between them. */
+export type StatusSubject = "transaction" | "allocation" | "execution"
+
+const WAITING: StatusPresentation = { tone: "pending", label: "Waiting for the bank", waitingOnBank: true }
+
+/**
+ * The one mapping from a transfer, allocation or split status to what the user sees (FR-27/28).
+ * Only "successful" is green. Retrying, processing and uncertain transfers wait in amber and are
+ * never called failed: the bank may still pay, and "Failed" would invite a second payment.
+ * Unknown statuses are shown neutrally in their own words, never as a success.
+ */
+export function statusPresentation(
+  displayStatus: string,
+  isUncertain = false,
+  subject: StatusSubject = "transaction",
+): StatusPresentation {
+  if (isUncertain || displayStatus === "retrying") {
+    return subject === "transaction" ? { tone: "pending", label: "Retrying", waitingOnBank: true } : WAITING
+  }
+  switch (displayStatus) {
+    case "successful":
+      return { tone: "success", label: "Successful", waitingOnBank: false }
+    case "pending":
+    case "processing":
+      if (subject === "allocation") return WAITING
+      return { tone: "pending", label: subject === "execution" && displayStatus === "processing" ? "Processing" : "Pending", waitingOnBank: false }
+    case "failed":
+      return { tone: "danger", label: "Failed", waitingOnBank: false }
+    case "reversed":
+      return { tone: "neutral", label: "Reversed", waitingOnBank: false }
+    case "partially_completed":
+      return { tone: "attention", label: "Partially completed", waitingOnBank: false }
+    case "skipped":
+      return { tone: "neutral", label: "Skipped", waitingOnBank: false }
+    default: {
+      const words = displayStatus.replace(/_/g, " ")
+      return { tone: "neutral", label: words.charAt(0).toUpperCase() + words.slice(1), waitingOnBank: false }
+    }
+  }
 }
 
 export const DIRECTION_LABELS: Record<Direction, string> = {
@@ -38,18 +73,9 @@ export function typeLabel(type: string, fallback?: string) {
   return TYPE_LABELS[type as TransactionType] ?? fallback ?? type
 }
 
-/**
- * Badge for a transaction. An uncertain transfer is shown as waiting even if its raw status says
- * failed: we don't know yet, and failure wording would invite a second payment.
- */
-export function statusBadge(item: { display_status: DisplayStatus | string; is_uncertain?: boolean }) {
-  if (item.is_uncertain) return STATUS_BADGES.retrying
-  return STATUS_BADGES[item.display_status as DisplayStatus] ?? { tone: "neutral" as const, label: item.display_status }
-}
-
 /** Whether the row should carry the "waiting for the bank" hint. */
 export function isWaitingOnBank(item: { display_status: string; is_uncertain?: boolean }) {
-  return Boolean(item.is_uncertain) || item.display_status === "retrying"
+  return statusPresentation(item.display_status, item.is_uncertain).waitingOnBank
 }
 
 /** Wallet and beneficiary categories, e.g. "savings" -> "Savings". */

@@ -18,12 +18,13 @@ import { useChangePassword } from "../hooks"
 import { passwordChangeSchema, type PasswordChangeValues } from "../schemas"
 import { ChangeEmailDialog } from "./ChangeEmailDialog"
 import { PendingEmailBanner } from "./PendingEmailBanner"
+import { SecurityActivity } from "./SecurityActivity"
 import { SettingsPanel, SettingsSection } from "./SettingsSection"
 
 const PASSWORD_FIELDS = ["current_password", "new_password", "confirm_password"] as const
 const EMPTY: PasswordChangeValues = { current_password: "", new_password: "", confirm_password: "" }
 
-/** /settings/security: change password, and the sign-in email (FR-25). */
+/** /settings/security: change password, the sign-in email (FR-25) and recent security activity (FR-26). */
 export function SecuritySection() {
   const profile = useProfile()
   return (
@@ -38,6 +39,7 @@ export function SecuritySection() {
           <EmailRow email={profile.data.email} masked={profile.data.email_masked ?? profile.data.email} />
         )}
       </SettingsSection>
+      <SecurityActivity />
     </SettingsPanel>
   )
 }

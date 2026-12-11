@@ -127,3 +127,62 @@ export const NO_FILTERS: TransactionFilters = {
 /** Statement account: the salary account or one wallet. */
 export type StatementAccount = "salary" | `wallet:${string}`
 export type StatementFormat = "csv" | "pdf"
+
+// --- Trace (FR-27): how a transaction came about, from salary to ledger ---
+
+export type TraceSalaryPayment = { id: string; reference: string; amount_minor: number; confirmed_at: string | null; pay_cycle: string | null }
+
+export type TraceExecution = {
+  id: string
+  reference: string
+  trigger: string
+  pay_cycle: string | null
+  status: string
+  executed_at: string
+}
+
+export type TraceAllocation = {
+  id: string
+  position: number
+  status: string
+  reason_code: string | null
+  reason_message: string | null
+  requested_minor: number
+  actual_minor: number
+  available_before_minor: number
+}
+
+/** The rule as it was when the split ran (a later edit doesn't change this). */
+export type TraceRule = {
+  id: string | null
+  name: string
+  version: number | null
+  method: "percentage" | "fixed"
+  value: number
+  priority: number
+  deleted: boolean
+}
+
+export type TraceAttempt = { attempt: number; kind: string; at: string; label: string }
+
+export type TraceLedgerLine = {
+  journal_kind: string
+  label: string
+  posted_at: string
+  amount_minor: number
+  from_label: string
+  to_label: string
+}
+
+/** GET /transactions/{id}/trace. */
+export type TransactionTrace = {
+  transaction: { id: string; reference: string; type: string; type_label: string; status: string; display_status: string }
+  salary_payments: TraceSalaryPayment[]
+  execution: TraceExecution | null
+  allocation: TraceAllocation | null
+  rule: TraceRule | null
+  payout: { reference: string; attempts: TraceAttempt[] } | null
+  ledger: TraceLedgerLine[]
+  related_transaction: { id: string; reference: string; type: string; status: string } | null
+  executions_fed: { id: string; reference: string; status: string }[]
+}

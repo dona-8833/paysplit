@@ -6,6 +6,7 @@ import { SelectField } from "@/components/ui/select-field"
 import { TextField } from "@/components/ui/text-field"
 import { isApiError } from "@/lib/api-client"
 import { toast } from "@/lib/toast"
+import { maskAccount } from "@/lib/mask"
 import { resolveAccount } from "../api"
 import { ruleLink, wantsRule } from "../format"
 import { useBanks, useCreateBeneficiary, useUpdateBeneficiary } from "../hooks"
@@ -240,7 +241,7 @@ function BeneficiaryForm({ onClose, beneficiary, onSaved }: Omit<BeneficiaryForm
               inputMode="numeric"
               autoComplete="off"
               maxLength={10}
-              placeholder={beneficiary ? `Leave blank to keep ${beneficiary.account_number_masked}` : "10 digits"}
+              placeholder={beneficiary ? `Leave blank to keep ${maskAccount(beneficiary.account_number_masked)}` : "10 digits"}
               value={values.accountNumber}
               aria-describedby={lookupId}
               onChange={(event) => set("accountNumber", event.target.value.replace(/\D/g, "").slice(0, 10))}

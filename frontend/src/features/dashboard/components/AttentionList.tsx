@@ -3,6 +3,8 @@ import { AlertTriangle, Info } from "lucide-react"
 import { Link } from "react-router"
 
 import { MoneyText } from "@/components/common/MoneyText"
+import { UnallocatedPayments } from "@/features/splits/components/UnallocatedPayments"
+import { useSplitsOverview } from "@/features/splits/hooks"
 import { routeFor } from "@/features/transactions/links"
 
 import type { AttentionItem } from "../types"
@@ -21,6 +23,9 @@ const LINK_TEXT: Record<string, string> = {
 
 /** One row per thing that needs attention, each linking to where it's resolved. */
 export function AttentionList({ items }: { items: AttentionItem[] }) {
+  const hasUnallocated = items.some((item) => item.code === "UNALLOCATED_SALARY")
+  const overview = useSplitsOverview()
+  const unallocated = hasUnallocated ? (overview.data?.unallocated_payments ?? []) : []
   if (items.length === 0) return null
   return (
     <section aria-labelledby="attention-title" className="rounded-[24px] border border-[#e4e4e4] bg-[#fff] p-5 font-inter">
@@ -51,6 +56,7 @@ export function AttentionList({ items }: { items: AttentionItem[] }) {
                       (<MoneyText minor={item.amount_minor} />)
                     </>
                   )}
+                  {item.code === "UNALLOCATED_SALARY" && <UnallocatedPayments payments={unallocated} className="mt-2 flex flex-col gap-2" />}
                 </span>
               </span>
               {to && (

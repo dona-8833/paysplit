@@ -173,3 +173,101 @@ class ReceiptData(BaseModel):
     issuer: ReceiptIssuer
     generated_at: datetime
     is_test: bool
+
+
+# --- Trace (FR-27): how a transaction came about, from salary to ledger ---
+
+
+class TraceTransaction(BaseModel):
+    id: UUID
+    reference: str
+    type: str
+    type_label: str
+    status: str
+    display_status: str
+
+
+class TraceSalaryPayment(BaseModel):
+    id: UUID
+    reference: str
+    amount_minor: int
+    confirmed_at: datetime | None
+    pay_cycle: str | None
+
+
+class TraceExecution(BaseModel):
+    id: UUID
+    reference: str
+    trigger: str
+    pay_cycle: str | None
+    status: str
+    executed_at: datetime
+
+
+class TraceAllocation(BaseModel):
+    id: UUID
+    position: int
+    status: str
+    reason_code: str | None
+    reason_message: str | None
+    requested_minor: int
+    actual_minor: int
+    available_before_minor: int
+
+
+class TraceRule(BaseModel):
+    """The rule as the split copied it; later edits don't change this."""
+
+    id: UUID | None
+    name: str
+    version: int | None
+    method: str
+    value: int
+    priority: int
+    deleted: bool
+
+
+class TraceAttempt(BaseModel):
+    attempt: int
+    kind: str
+    at: datetime
+    label: str
+
+
+class TracePayout(BaseModel):
+    reference: str
+    attempts: list[TraceAttempt]
+
+
+class TraceLedgerLine(BaseModel):
+    journal_kind: str
+    label: str
+    posted_at: datetime
+    amount_minor: int
+    from_label: str
+    to_label: str
+
+
+class TraceRelated(BaseModel):
+    id: UUID
+    reference: str
+    type: str
+    status: str
+
+
+class TraceExecutionRef(BaseModel):
+    id: UUID
+    reference: str
+    status: str
+
+
+class TransactionTrace(BaseModel):
+    transaction: TraceTransaction
+    salary_payments: list[TraceSalaryPayment]
+    execution: TraceExecution | None
+    allocation: TraceAllocation | None
+    rule: TraceRule | None
+    payout: TracePayout | None
+    ledger: list[TraceLedgerLine]
+    related_transaction: TraceRelated | None
+    executions_fed: list[TraceExecutionRef]

@@ -76,7 +76,7 @@ describe("destinations lists (FR-09, FR-12)", () => {
       "GET /beneficiaries": ok([makeBeneficiary(), makeBeneficiary({ id: "b2", name: "Landlord", verified: false })]),
     })
     renderRoutes(ROUTES, "/wallet?tab=beneficiaries")
-    expect(await screen.findAllByText("******4857")).toHaveLength(2)
+    expect(await screen.findAllByText("••4857")).toHaveLength(2)
     const landlord = screen.getByText("Landlord").closest("[role=row]") as HTMLElement
     expect(within(landlord).getByText("Not verified")).toBeInTheDocument()
     const mum = screen.getByText("Mum").closest("[role=row]") as HTMLElement
@@ -159,7 +159,7 @@ describe("move to salary account (FR-11)", () => {
 
     expect(await screen.findByText("Step 2 of 3: Confirm")).toBeInTheDocument()
     expect(screen.getByText("Fee").nextSibling).toHaveTextContent("₦0.00")
-    expect(screen.getByText(/Salary account \*+6789/)).toBeInTheDocument()
+    expect(screen.getByText(/Salary account ••6789/)).toBeInTheDocument()
 
     await user.click(screen.getByRole("button", { name: "Move ₦25,000.00" }))
     await user.click(await screen.findByRole("button", { name: "Try again" }))
@@ -223,6 +223,24 @@ describe("wallet detail (FR-10, FR-13)", () => {
     await waitFor(() => expect(router.state.location.pathname).toBe("/wallet"))
     const deletes = callsTo(fetchMock, "DELETE", "/wallets/w1").map(([input]) => new URL(String(input)).search)
     expect(deletes).toEqual(["", "?delete_rule=true"])
+  })
+
+  it("links wallet activity to its transaction, not the ledger posting", async () => {
+    const entry = { reference: "PS-TXN-1", type: "split", status: "successful", amount_minor: 1_000, direction: "in", description: "Split from salary", created_at: "2026-12-01T08:00:00Z" }
+    serveApi({
+      "GET /me/onboarding": onboarding,
+      "GET /wallets/w1": ok(makeWalletDetail()),
+      "GET /wallets/w1/activity": ok({
+        items: [
+          { ...entry, id: "journal-1", transaction_id: "txn-1" },
+          { ...entry, id: "journal-2", reference: "PS-TXN-2", transaction_id: null },
+        ],
+        next_cursor: null,
+      }),
+    })
+    renderRoutes(ROUTES, "/wallet/w1")
+    const links = await screen.findAllByRole("link", { name: "Details" })
+    expect(links.map((link) => link.getAttribute("href"))).toEqual(["/transactions/txn-1"])
   })
 
   it("asks to move the balance before removing a wallet with money", async () => {
@@ -345,7 +363,7 @@ describe("beneficiary detail (FR-13)", () => {
     const { queryClient } = renderRoutes(ROUTES, "/wallet/beneficiaries/b1")
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
 
-    expect(await screen.findByText("******4857")).toBeInTheDocument()
+    expect(await screen.findByText("••4857")).toBeInTheDocument()
     expect(screen.getByRole("link", { name: "Receipt" })).toHaveAttribute("href", "/transactions/t5/receipt")
     expect(screen.getByRole("button", { name: "Create split rule" })).toBeInTheDocument()
 
@@ -356,6 +374,6 @@ describe("beneficiary detail (FR-13)", () => {
 
     await act(() => vi.advanceTimersByTimeAsync(REVEAL_MS))
     expect(screen.queryByText("1029384857")).not.toBeInTheDocument()
-    expect(screen.getByText("******4857")).toBeInTheDocument()
+    expect(screen.getByText("••4857")).toBeInTheDocument()
   })
 })

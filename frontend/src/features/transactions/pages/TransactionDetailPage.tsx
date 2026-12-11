@@ -1,19 +1,23 @@
 import type { ReactNode } from "react"
 import { Link, useParams } from "react-router"
 
+import { ResourceNotFound } from "@/components/common/ResourceNotFound"
 import { CategoryTag } from "@/components/common/CategoryTag"
 import { CopyButton } from "@/components/common/CopyButton"
+import { ErrorReference } from "@/components/common/ErrorReference"
 import { MoneyText } from "@/components/common/MoneyText"
 import { PageHeader } from "@/components/layout/AppShell"
 import { Button } from "@/components/ui/button"
 import { useTimeZone } from "@/features/onboarding/hooks"
 import { executionPath, receiptPath, transactionPath, TRIGGER_LABELS } from "@/features/splits/format"
-import { isApiError } from "@/lib/api-client"
+import { isNotFound } from "@/lib/errors"
 import { formatDateTime } from "@/lib/format"
+import { maskAccount } from "@/lib/mask"
 
+import { TraceSection } from "../components/TraceSection"
 import { MutedTag, TestTag, TransactionAmount, TransactionStatus } from "../components/TransactionBits"
 import { isSettling, useTransaction } from "../hooks"
-import { categoryLabel, isWaitingOnBank, RECEIPT_UNAVAILABLE, statusBadge, typeLabel, UNCERTAIN_HINT } from "../labels"
+import { categoryLabel, isWaitingOnBank, RECEIPT_UNAVAILABLE, statusPresentation, typeLabel, UNCERTAIN_HINT } from "../labels"
 import { routeFor } from "../links"
 import type { TransactionDetail, TransactionSource } from "../types"
 
@@ -53,7 +57,7 @@ function Party({ party }: { party: TransactionSource }) {
       ) : (
         <span>{party.label}</span>
       )}
-      {party.masked_account && <span className="font-mono text-xs text-[#555653]">{party.masked_account}</span>}
+      {party.masked_account && <span className="font-mono text-xs text-[#555653]">{maskAccount(party.masked_account)}</span>}
     </>
   )
 }
@@ -86,27 +90,25 @@ export function TransactionDetailPage() {
   }
 
   if (query.isError || !detail) {
-    const notFound = isApiError(query.error) && query.error.status === 404
     return (
       <div className="flex w-full max-w-[1440px] flex-col">
         {header}
-        <div role="alert" className="mx-4 flex flex-col items-start gap-3 rounded-[24px] border border-[#e4e4e4] bg-[#fff] p-6 md:mx-9">
-          <p className="text-base text-[#171918]">{notFound ? "We couldn't find this transaction." : "We couldn't load this transaction."}</p>
-          {notFound ? (
-            <Link to="/transactions" className="text-sm text-blue-500 hover:underline">
-              Back to transactions
-            </Link>
-          ) : (
+        {isNotFound(query.error) ? (
+          <ResourceNotFound backTo="/transactions" backLabel="Back to transactions" className="mx-4 md:mx-9" />
+        ) : (
+          <div role="alert" className="mx-4 flex flex-col items-start gap-3 rounded-[24px] border border-[#e4e4e4] bg-[#fff] p-6 md:mx-9">
+            <p className="text-base text-[#171918]">We couldn&apos;t load this transaction.</p>
+            <ErrorReference error={query.error} />
             <Button type="button" variant="light-outline" onClick={() => void query.refetch()}>
               Try again
             </Button>
-          )}
-        </div>
+          </div>
+        )}
       </div>
     )
   }
 
-  const badge = statusBadge(detail)
+  const badge = statusPresentation(detail.display_status, detail.is_uncertain)
   const message = statusMessage(detail)
   const nextStep = detail.status_detail?.next_step
   const { destination, source, split, salary_payment: payment, related_transaction: related } = detail
@@ -248,6 +250,8 @@ export function TransactionDetailPage() {
             </ol>
           </section>
         )}
+
+        <TraceSection transactionId={detail.id} timeZone={timeZone} />
       </div>
     </div>
   )

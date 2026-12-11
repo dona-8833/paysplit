@@ -41,6 +41,43 @@ describe("Run Now (FR-18)", () => {
     expect(screen.getByText("₦743,750.00")).toBeInTheDocument()
   })
 
+  it("lists salary that is waiting to be split, with the server's reason", async () => {
+    serveApi({
+      "GET /me/onboarding": ok(makeOnboarding()),
+      "GET /splits/run-now/preview": ok(makePreview()),
+      "GET /splits/overview": ok({
+        unallocated_payments: [
+          {
+            id: "sp9",
+            amount_minor: 20_000_000,
+            confirmed_at: "2026-12-05T08:00:00Z",
+            pay_cycle: "2026-12",
+            reason_code: "CYCLE_ALREADY_SPLIT",
+            message: "This pay cycle was already split.",
+          },
+        ],
+      }),
+    })
+    renderRoute("/", <RunNowModal open onClose={vi.fn()} />)
+    const list = await screen.findByRole("list", { name: "Salary not split yet" })
+    expect(within(list).getByText("This pay cycle was already split.")).toBeInTheDocument()
+    expect(within(list).getByText("₦200,000.00")).toBeInTheDocument()
+  })
+
+  it("sends one request when confirm is clicked twice", async () => {
+    const fetchMock = serveApi({
+      "GET /me/onboarding": ok(makeOnboarding()),
+      "GET /splits/run-now/preview": ok(makePreview()),
+      "POST /splits/run-now": () => new Promise<Response>((resolve) => setTimeout(() => resolve(ok(makeExecutionDetail())), 50)),
+    })
+    renderRoute("/", <RunNowModal open onClose={vi.fn()} />)
+    const confirm = await screen.findByRole("button", { name: "Confirm and split" })
+    const user = userEvent.setup()
+    await user.dblClick(confirm)
+    await screen.findByRole("region", { name: "Done" })
+    expect(callsTo(fetchMock, "POST", "/splits/run-now")).toHaveLength(1)
+  })
+
   it("says when there's nothing to split", async () => {
     serveApi({ "GET /me/onboarding": ok(makeOnboarding()), "GET /splits/run-now/preview": fail(409, "NO_UNALLOCATED_FUNDS") })
     renderRoute("/", <RunNowModal open onClose={vi.fn()} />)
@@ -57,8 +94,9 @@ describe("Run Now (FR-18)", () => {
     renderRoute("/", <RunNowModal open onClose={vi.fn()} />)
     const user = userEvent.setup()
     await user.click(await screen.findByRole("button", { name: "Confirm and split" }))
-    expect(await screen.findByText("Try again shortly.")).toBeInTheDocument()
-    await user.click(screen.getByRole("button", { name: "Confirm and split" }))
+    // A 503 may have run the split: the user is told so, and Retry resends the same key.
+    expect(await screen.findByText(/We couldn't confirm this went through/)).toBeInTheDocument()
+    await user.click(screen.getByRole("button", { name: "Retry" }))
 
     const heading = await screen.findByRole("heading", { name: /Split pending/ })
     expect(heading).toHaveFocus()
@@ -70,7 +108,7 @@ describe("Run Now (FR-18)", () => {
     expect(JSON.parse(String(posts[0][1]?.body))).toEqual({ preview_token: "pv-1" })
 
     expect(within(screen.getByRole("region", { name: "Done" })).getByText("Trip savings")).toBeInTheDocument()
-    expect(within(screen.getByRole("region", { name: "Still processing" })).getByText("Upkeep")).toBeInTheDocument()
+    expect(within(screen.getByRole("region", { name: "Waiting for the bank" })).getByText("Upkeep")).toBeInTheDocument()
     expect(within(screen.getByRole("region", { name: "Skipped" })).getByText(/Needed ₦900,000.00, ₦693,750.00 was available/)).toBeInTheDocument()
     expect(screen.getByRole("link", { name: "View split details" })).toHaveAttribute("href", "/splits/executions/e1")
   })
@@ -129,7 +167,7 @@ describe("split detail (FR-20)", () => {
     expect(screen.getByText("Rule deleted")).toBeInTheDocument()
     expect(screen.getByText("Archived")).toBeInTheDocument()
     expect(screen.getByText("Skipped: insufficient funds. Needed ₦900,000.00, ₦693,750.00 was available.")).toBeInTheDocument()
-    expect(screen.getByText("Latest status: Processing")).toBeInTheDocument()
+    expect(screen.getByText("Latest status: Waiting for the bank")).toBeInTheDocument()
     expect(screen.getByRole("link", { name: "Transaction PS-T-1" })).toHaveAttribute("href", "/transactions/t1")
     expect(screen.getByRole("link", { name: "Receipt" })).toHaveAttribute("href", "/transactions/t1/receipt")
 

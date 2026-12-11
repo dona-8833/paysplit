@@ -1,8 +1,9 @@
 import type { ReactNode } from "react"
 import { cn } from "cn"
 
-import { StatusBadge, type BadgeTone } from "@/components/common/StatusBadge"
+import { StatusBadge } from "@/components/common/StatusBadge"
 import { Button } from "@/components/ui/button"
+import { statusPresentation } from "@/features/transactions/labels"
 import { formatDate } from "@/lib/format"
 
 export type HistoryRow = {
@@ -10,23 +11,11 @@ export type HistoryRow = {
   reference: string
   description: string
   status: string
+  /** The bank hasn't confirmed the outcome: shown as waiting, never as failed. */
+  isUncertain?: boolean
   createdAt: string
   amount: ReactNode
   action?: ReactNode
-}
-
-const TONES: Record<string, BadgeTone> = {
-  successful: "success",
-  success: "success",
-  completed: "success",
-  pending: "pending",
-  processing: "pending",
-  failed: "danger",
-  reversed: "neutral",
-}
-
-function statusLabel(status: string) {
-  return status.charAt(0).toUpperCase() + status.slice(1).replace(/_/g, " ")
 }
 
 type HistoryTableProps = {
@@ -89,7 +78,7 @@ export function HistoryTable(props: HistoryTableProps) {
                   <td className="px-4 py-3">{row.description}</td>
                   <td className="px-4 py-3 whitespace-nowrap">{formatDate(row.createdAt)}</td>
                   <td className="px-4 py-3">
-                    <StatusBadge tone={TONES[row.status.toLowerCase()] ?? "neutral"} label={statusLabel(row.status)} />
+                    <RowStatus status={row.status} isUncertain={row.isUncertain} />
                   </td>
                   <td className="px-4 py-3 text-right font-semibold whitespace-nowrap">{row.amount}</td>
                   <td className="px-4 py-3 whitespace-nowrap">{row.action}</td>
@@ -115,4 +104,9 @@ export function HistoryTable(props: HistoryTableProps) {
       </div>
     </section>
   )
+}
+
+function RowStatus({ status, isUncertain }: { status: string; isUncertain?: boolean }) {
+  const presentation = statusPresentation(status.toLowerCase(), isUncertain)
+  return <StatusBadge tone={presentation.tone} label={presentation.label} />
 }

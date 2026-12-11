@@ -3,7 +3,7 @@ import { Link } from "react-router"
 import { EmptyState } from "@/components/common/EmptyState"
 import { MoneyText } from "@/components/common/MoneyText"
 import { StatusBadge } from "@/components/common/StatusBadge"
-import { executionBadge, executionPath } from "@/features/splits/format"
+import { executionPath, executionPresentation } from "@/features/splits/format"
 import type { ExecutionSummary } from "@/features/splits/types"
 import { formatDate } from "@/lib/format"
 
@@ -37,7 +37,7 @@ export function SalaryPartition({ execution, timeZone }: SalaryPartitionProps) {
           <>
             <p className="flex flex-wrap items-center gap-2 text-sm text-[#555653]">
               {formatDate(execution.executed_at, { timeZone })} · <MoneyText minor={execution.available_minor} className="text-[#171918]" /> split
-              <StatusBadge {...executionBadge(execution.status)} />
+              <StatusBadge tone={executionPresentation(execution.status).tone} label={executionPresentation(execution.status).label} />
             </p>
             <div aria-hidden="true" className="flex h-4 w-full gap-[2px] overflow-hidden rounded-[4px] bg-[#f4f4f4]">
               {SEGMENTS.map((segment) => {

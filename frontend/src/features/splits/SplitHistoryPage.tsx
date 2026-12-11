@@ -10,7 +10,7 @@ import { useTableParams } from "@/hooks/useTableParams"
 import { formatDate } from "@/lib/format"
 
 import { RunNowButton } from "./components/RunNowButton"
-import { executionBadge, executionPath, TRIGGER_LABELS } from "./format"
+import { executionPath, executionPresentation, TRIGGER_LABELS } from "./format"
 import { useExecutions } from "./hooks"
 import { EXECUTION_FILTERS, type ExecutionFilter } from "./types"
 
@@ -99,7 +99,7 @@ function HistoryTable({ filter, onFilter }: { filter: ExecutionFilter; onFilter:
             </thead>
             <tbody>
               {items.map((execution) => {
-                const badge = executionBadge(execution.status)
+                const badge = executionPresentation(execution.status)
                 const date = formatDate(execution.executed_at, { timeZone })
                 return (
                   <tr key={execution.id} className="border-t border-[#e4e4e4]">

@@ -12,9 +12,14 @@ from app.core.exceptions import AppError
 from app.core.rate_limit import limiter
 from app.db.session import get_db
 from app.modules.beneficiaries.models import Beneficiary
-from app.modules.transactions import documents
+from app.modules.transactions import documents, trace
 from app.modules.transactions.models import Transaction
-from app.modules.transactions.schemas import ReceiptData, TransactionDetail, TransactionPage
+from app.modules.transactions.schemas import (
+    ReceiptData,
+    TransactionDetail,
+    TransactionPage,
+    TransactionTrace,
+)
 from app.modules.transactions.service import LAGOS, item, list_transactions
 from app.modules.users.models import User
 from app.modules.wallets.models import Wallet
@@ -145,6 +150,16 @@ def receipt_pdf(
     return _file(
         documents.receipt_pdf(data), "application/pdf", f"paysplit-receipt-{data.reference}.pdf"
     )
+
+
+@router.get("/{transaction_id}/trace", response_model=TransactionTrace)
+def transaction_trace(
+    transaction_id: UUID,
+    user: User = Depends(require_email_verified),
+    session: Session = Depends(get_db),
+) -> TransactionTrace:
+    """FR-27: salary payment, split, rule as it was, transfer attempts and ledger postings."""
+    return trace.build(session, _owned(session, user, transaction_id))
 
 
 @router.get("/{transaction_id}", response_model=TransactionDetail)

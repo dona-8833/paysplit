@@ -3,7 +3,7 @@ import { cn } from "cn"
 
 import { useBeneficiaries, useWallets } from "@/features/destinations/hooks"
 
-import { STATUS_BADGES, TYPE_LABELS } from "../labels"
+import { statusPresentation, TYPE_LABELS } from "../labels"
 import { SEARCH_MIN_LENGTH } from "../schemas"
 import { DISPLAY_STATUSES, TRANSACTION_TYPES, type TransactionFilters } from "../types"
 
@@ -61,7 +61,7 @@ function MultiSelect<T extends string>({ label, options, selected, onChange }: M
 }
 
 const TYPE_OPTIONS = TRANSACTION_TYPES.map((value) => ({ value, label: TYPE_LABELS[value] }))
-const STATUS_OPTIONS = DISPLAY_STATUSES.map((value) => ({ value, label: STATUS_BADGES[value].label }))
+const STATUS_OPTIONS = DISPLAY_STATUSES.map((value) => ({ value, label: statusPresentation(value).label }))
 
 type DestinationOption = { value: string; label: string }
 

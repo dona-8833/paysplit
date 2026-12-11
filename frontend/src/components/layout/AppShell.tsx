@@ -5,6 +5,7 @@ import { ArrowLeftRight, LayoutDashboard, Settings, Split, Wallet, type LucideIc
 
 import { useFirstName } from "@/features/auth/hooks"
 import { ClosureBanner } from "@/features/settings/components/ClosureBanner"
+import { SystemStatusBanner } from "@/features/system/SystemStatusBanner"
 import { useProfile } from "@/lib/profile"
 import { ProfileMenu } from "./ProfileMenu"
 
@@ -183,6 +184,7 @@ export function AppShell() {
     <div className="flex min-h-screen flex-col bg-[#fbfdff] font-inter text-[#171918] [color-scheme:light]">
       <TopBar />
       <ClosureBanner />
+      <SystemStatusBanner />
       <main className="flex w-full flex-1 flex-col items-center pb-[calc(104px+env(safe-area-inset-bottom))] lg:pb-10">
         <Outlet />
       </main>

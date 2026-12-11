@@ -67,10 +67,15 @@ export type WalletInput = {
 export type Page<T> = { items: T[]; next_cursor: string | null }
 
 export type WalletActivity = {
+  /** The ledger journal's id, not a transaction id. */
   id: string
+  /** The transaction to open for details; null when the posting has none. */
+  transaction_id?: string | null
   reference: string
   type: string
   status: string
+  display_status?: string
+  is_uncertain?: boolean
   amount_minor: number
   direction: "in" | "out"
   description: string | null
@@ -135,6 +140,10 @@ export type Transfer = {
   id: string
   reference: string
   status: string
+  /** What to show; older servers leave it out, and status is used instead. */
+  display_status?: string
+  /** An unconfirmed transfer shows as waiting, never as failed. */
+  is_uncertain?: boolean
   amount_minor: number
   created_at: string
   receipt_available: boolean

@@ -1,4 +1,5 @@
 import { cn } from "cn"
+import { maskAccount } from "@/lib/mask"
 
 type MaskedFieldProps = {
   label: string
@@ -15,12 +16,11 @@ type MaskedFieldProps = {
 }
 
 /**
- * A label and a value with all but the last four characters hidden. Values that arrive already
- * masked (e.g. "*******4821") stay as they are, unless the caller passes the revealed value.
+ * A label and a value shown as "••" and its last four characters, whether it arrives full, as
+ * "******4821" or as "••4821". The revealed value, when the caller passes one, is shown instead.
  */
 export function MaskedField({ label, value, className, revealedValue, onToggleReveal, revealPending }: MaskedFieldProps) {
-  const maskedValue = value.length > 4 ? `${"*".repeat(value.length - 4)}${value.slice(-4)}` : value
-  const shown = revealedValue ?? maskedValue
+  const shown = revealedValue ?? maskAccount(value)
 
   return (
     <span className={cn("inline-flex flex-wrap items-center gap-x-2", className)}>

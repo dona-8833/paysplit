@@ -32,9 +32,21 @@ class ExecutionSummaryOut(BaseModel):
     status: ExecutionStatus
 
 
+class UnallocatedPaymentOut(BaseModel):
+    """A confirmed salary payment no split has used yet, with why, in the user's words."""
+
+    id: UUID
+    amount_minor: int
+    confirmed_at: datetime | None
+    pay_cycle: str | None
+    reason_code: str
+    message: str
+
+
 class OverviewOut(BaseModel):
     unallocated_minor: int
     unallocated_payment_count: int
+    unallocated_payments: list[UnallocatedPaymentOut] = []
     run_now: RunNowAllowance
     last_execution: ExecutionSummaryOut | None
     next_expected_split_date: str | None

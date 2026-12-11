@@ -202,7 +202,5 @@ export function useSyncKycSession() {
   })
 }
 
-/** A new Idempotency-Key for one attempt to start a verification. */
-export function newIdempotencyKey() {
-  return crypto.randomUUID()
-}
+/** A new Idempotency-Key for one attempt (the shared generator in lib/idempotency.ts). */
+export { newIdempotencyKey } from "@/lib/idempotency"

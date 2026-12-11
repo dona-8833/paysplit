@@ -6,6 +6,7 @@ import { StatusBadge } from "@/components/common/StatusBadge"
 import { TableEmpty } from "@/components/common/TablePanel"
 import { TableCheckbox } from "@/components/ui/table-checkbox"
 import type { useRowSelection } from "@/hooks/useRowSelection"
+import { maskAccount } from "@/lib/mask"
 import { categoryLabel, type BeneficiarySummary } from "../types"
 
 const COLUMNS = "grid grid-cols-[42px_250px_231px_205px_203px_minmax(100px,1fr)_90px] items-center pr-[11px] pl-[14px]"
@@ -68,7 +69,7 @@ export function BeneficiaryTable({ labelledBy, rows, total, selection, onEdit, o
                 {person.bank_name}
               </span>
               <span role="cell" className="tracking-[0.3px]">
-                {person.account_number_masked}
+                {maskAccount(person.account_number_masked)}
               </span>
               <span role="cell">
                 <CategoryTag>{categoryLabel(person.category, "beneficiary")}</CategoryTag>

@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 
 import { apiErrorBody, jsonResponse, mockFetch } from "@/test/render"
 
-import { api, ApiError, clearAccessToken, getAccessToken, NETWORK_ERROR, setAccessToken } from "./api-client"
+import { api, ApiError, clearAccessToken, getAccessToken, NETWORK_ERROR, onSessionLost, setAccessToken } from "./api-client"
 
 afterEach(() => {
   clearAccessToken()
@@ -68,4 +68,41 @@ describe("api client", () => {
 
     await expect(api.get("/auth/me")).rejects.toMatchObject({ status: 0, code: NETWORK_ERROR })
   })
+
+  it("sends idempotencyKey as the Idempotency-Key header", async () => {
+    const fetchMock = mockFetch()
+    fetchMock.mockResolvedValueOnce(jsonResponse(200, {}))
+
+    await api.post("/splits/run-now", {}, { idempotencyKey: "key-1" })
+
+    expect(new Headers(fetchMock.mock.calls[0][1]?.headers).get("Idempotency-Key")).toBe("key-1")
+  })
+
+  it("keeps the request id of a server error as a support reference", async () => {
+    const fetchMock = mockFetch()
+    fetchMock.mockResolvedValueOnce(jsonResponse(500, apiErrorBody("INTERNAL_ERROR", "boom"), { "X-Request-ID": "req-header" }))
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse(500, { error: { code: "INTERNAL_ERROR", message: "boom", details: { request_id: "req-body" } } }),
+    )
+
+    await expect(api.get("/x")).rejects.toMatchObject({ requestId: "req-header" })
+    await expect(api.get("/x")).rejects.toMatchObject({ requestId: "req-body" })
+  })
+
+  it("reports a lost session when a 401 can't be fixed by refreshing", async () => {
+    const lost = vi.fn()
+    const stop = onSessionLost(lost)
+    const fetchMock = mockFetch()
+    fetchMock
+      .mockResolvedValueOnce(jsonResponse(401, apiErrorBody("UNAUTHORIZED", "Expired")))
+      .mockResolvedValueOnce(jsonResponse(401, apiErrorBody("UNAUTHORIZED", "No session")))
+    setAccessToken("old")
+
+    await expect(api.get("/me/profile")).rejects.toMatchObject({ status: 401 })
+
+    expect(lost).toHaveBeenCalledTimes(1)
+    expect(getAccessToken()).toBeNull()
+    stop()
+  })
 })
+

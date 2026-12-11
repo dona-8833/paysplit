@@ -35,7 +35,23 @@ def test_error_responses_carry_cors_headers_and_expose_retry_after() -> None:
     assert response.status_code == 401
     assert response.headers["access-control-allow-origin"] == FRONTEND
     assert response.headers["access-control-allow-credentials"] == "true"
-    assert "retry-after" in response.headers["access-control-expose-headers"].lower()
+    exposed = response.headers["access-control-expose-headers"].lower()
+    assert "retry-after" in exposed and "x-request-id" in exposed
+
+
+def test_preflight_allows_step_up_and_idempotency_headers() -> None:
+    response = make_client().options(
+        "/api/v1/me/closure",
+        headers={
+            "Origin": FRONTEND,
+            "Access-Control-Request-Method": "POST",
+            "Access-Control-Request-Headers": "x-step-up-token,idempotency-key",
+        },
+    )
+
+    assert response.status_code == 200
+    allowed = response.headers["access-control-allow-headers"].lower()
+    assert "x-step-up-token" in allowed and "idempotency-key" in allowed
 
 
 def test_other_origins_are_not_allowed() -> None:

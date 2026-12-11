@@ -1,4 +1,4 @@
-import { useRef, useState, type FormEvent, type ReactNode } from "react"
+import { useState, type FormEvent, type ReactNode } from "react"
 import { CheckCircle2 } from "lucide-react"
 
 import { AmountInput } from "@/components/common/AmountInput"
@@ -7,8 +7,11 @@ import { Button } from "@/components/ui/button"
 import { Modal, ModalActions, TextureHeader } from "@/components/ui/modal"
 import { isApiError } from "@/lib/api-client"
 import { formatMinorNaira } from "@/lib/format"
+import { useIdempotencyKey, useSingleFlight } from "@/lib/idempotency"
 import { koboToInput, parseNairaToKobo } from "@/lib/money"
-import { newIdempotencyKey, useMoveQuote, useMoveToSalary } from "../hooks"
+import { maskAccount } from "@/lib/mask"
+
+import { useMoveQuote, useMoveToSalary } from "../hooks"
 import type { MoveQuote, MoveResult, WalletDetail } from "../types"
 import { FormError } from "./FormError"
 
@@ -53,8 +56,10 @@ function MoveFunds({ wallet, onClose }: Omit<MoveFundsModalProps, "open">) {
   const [amountError, setAmountError] = useState<string>()
   const quote = useMoveQuote(wallet.id)
   const move = useMoveToSalary(wallet.id)
-  /** Made when the confirmation step opens; every retry of that confirmation reuses it. */
-  const idempotencyKey = useRef<string | null>(null)
+  const confirming = step.kind === "confirm" ? step.quote : null
+  /** Started when the confirmation step opens; every retry of that confirmation reuses it. */
+  const key = useIdempotencyKey([wallet.id, confirming?.amount_minor])
+  const singleFlight = useSingleFlight()
   const available = wallet.available_balance_minor
   const stepId = `move-step-${step.kind}`
 
@@ -70,7 +75,6 @@ function MoveFunds({ wallet, onClose }: Omit<MoveFundsModalProps, "open">) {
         setAmountError(QUOTE_REASONS[result.reason_code ?? ""] ?? "This amount can't be moved right now.")
         return
       }
-      idempotencyKey.current = newIdempotencyKey()
       move.reset()
       setStep({ kind: "confirm", quote: result })
     } catch {
@@ -78,16 +82,17 @@ function MoveFunds({ wallet, onClose }: Omit<MoveFundsModalProps, "open">) {
     }
   }
 
-  async function handleConfirm(current: MoveQuote) {
-    idempotencyKey.current ??= newIdempotencyKey()
-    try {
-      const result = await move.mutateAsync({ amountMinor: current.amount_minor, idempotencyKey: idempotencyKey.current })
-      idempotencyKey.current = null
-      setStep({ kind: "done", result })
-    } catch (error) {
-      // A refused move won't succeed with the same key; a lost reply (network) retries with it.
-      if (isApiError(error) && error.status >= 400 && error.status < 500) idempotencyKey.current = newIdempotencyKey()
-    }
+  function handleConfirm(current: MoveQuote) {
+    return singleFlight(async () => {
+      try {
+        const result = await move.mutateAsync({ amountMinor: current.amount_minor, idempotencyKey: key.current() })
+        key.settle()
+        setStep({ kind: "done", result })
+      } catch (error) {
+        // A refused move ends the intent; a lost reply (network, 5xx) keeps the key for Retry.
+        key.settle(error)
+      }
+    })
   }
 
   return (
@@ -152,7 +157,7 @@ function MoveFunds({ wallet, onClose }: Omit<MoveFundsModalProps, "open">) {
             <dl className="rounded-[16px] border border-[#e4e4e4] px-4">
               <Row label="From">{step.quote.source.name} wallet</Row>
               <Row label="To">
-                Salary account {step.quote.destination.account_number_masked}
+                Salary account {maskAccount(step.quote.destination.account_number_masked)}
                 <br />
                 <span className="text-ink-600">
                   {step.quote.destination.account_name} · {step.quote.destination.bank_name}
@@ -168,7 +173,7 @@ function MoveFunds({ wallet, onClose }: Omit<MoveFundsModalProps, "open">) {
                 <MoneyText minor={step.quote.total_debit_minor} />
               </Row>
             </dl>
-            <MoveError error={move.error} />
+            <MoveError error={move.error} onRetry={() => void handleConfirm(step.quote)} retryPending={move.isPending} />
           </div>
           <ModalActions className="flex-col sm:flex-row">
             <Button
@@ -200,7 +205,7 @@ function MoveFunds({ wallet, onClose }: Omit<MoveFundsModalProps, "open">) {
           <div role="status" className="flex w-full flex-col items-center gap-3 px-6 text-center">
             <CheckCircle2 aria-hidden="true" className="size-10 text-[#3f7a4c]" />
             <h3 id={stepId} className="text-lg leading-6 font-medium text-ink-900">
-              {step.result.transaction.status === "pending" ? "Move started" : "Money moved"}
+              {step.result.transaction.status === "successful" ? "Money moved" : "Move started"}
             </h3>
             <p className="text-sm leading-5 text-ink-700">
               <MoneyText minor={step.result.transaction.amount_minor} /> from {wallet.name} to your salary account.
@@ -228,7 +233,7 @@ function MoveFunds({ wallet, onClose }: Omit<MoveFundsModalProps, "open">) {
   )
 }
 
-function MoveError({ error }: { error: unknown }) {
+function MoveError({ error, onRetry, retryPending }: { error: unknown; onRetry: () => void; retryPending: boolean }) {
   if (!error) return null
   if (isApiError(error) && error.code === "FEATURE_UNAVAILABLE") {
     return (
@@ -244,5 +249,5 @@ function MoveError({ error }: { error: unknown }) {
       </p>
     )
   }
-  return <FormError error={error} />
+  return <FormError error={error} onRetryUnconfirmed={onRetry} retryPending={retryPending} />
 }

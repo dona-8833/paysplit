@@ -1,31 +1,19 @@
-import type { BadgeTone } from "@/components/common/StatusBadge"
+import { statusPresentation } from "@/features/transactions/labels"
 import { formatMinorNaira } from "@/lib/format"
 
-import type { AllocationStatus, ExecutionAllocation, ExecutionStatus, PreviewAllocation } from "./types"
+import type { ExecutionAllocation, PreviewAllocation } from "./types"
 
-/** Pending and failed never share a tone with success. */
-export const EXECUTION_BADGES: Record<ExecutionStatus, { tone: BadgeTone; label: string }> = {
-  successful: { tone: "success", label: "Successful" },
-  partially_completed: { tone: "attention", label: "Partially completed" },
-  pending: { tone: "pending", label: "Pending" },
-  processing: { tone: "pending", label: "Processing" },
-  failed: { tone: "danger", label: "Failed" },
+/**
+ * An allocation's status in the shared vocabulary. Its transfer's own status wins when it has one:
+ * a transfer the bank is still retrying reads "Waiting for the bank", never "Failed".
+ */
+export function allocationPresentation(allocation: Pick<ExecutionAllocation, "status" | "transaction">) {
+  const transferStatus = allocation.transaction?.status
+  const waiting = transferStatus === "retrying" || transferStatus === "processing" || transferStatus === "pending"
+  return statusPresentation(waiting ? transferStatus : allocation.status, false, "allocation")
 }
 
-export const ALLOCATION_BADGES: Record<AllocationStatus, { tone: BadgeTone; label: string }> = {
-  successful: { tone: "success", label: "Successful" },
-  pending: { tone: "pending", label: "Pending" },
-  failed: { tone: "danger", label: "Failed" },
-  skipped: { tone: "neutral", label: "Skipped" },
-}
-
-export function executionBadge(status: string) {
-  return EXECUTION_BADGES[status as ExecutionStatus] ?? { tone: "neutral" as const, label: status }
-}
-
-export function allocationBadge(status: string) {
-  return ALLOCATION_BADGES[status as AllocationStatus] ?? { tone: "neutral" as const, label: status }
-}
+export const executionPresentation = (status: string) => statusPresentation(status, false, "execution")
 
 export const TRIGGER_LABELS = { automatic: "Automatic", manual: "Manual" } as const
 
@@ -42,12 +30,6 @@ export function skippedText(allocation: Pick<ExecutionAllocation, "reason_code" 
     return `Skipped: insufficient funds. Needed ${formatMinorNaira(allocation.requested_minor)}, ${formatMinorNaira(allocation.available_before_minor)} was available.`
   }
   return `Skipped: ${allocation.reason_message ?? "this rule didn't run"}`
-}
-
-/** Readable form of a transaction status: "in_review" -> "In review". */
-export function statusWords(status: string) {
-  const words = status.replace(/_/g, " ")
-  return words.charAt(0).toUpperCase() + words.slice(1)
 }
 
 /** Run Now reasons the server may send without a message. */
