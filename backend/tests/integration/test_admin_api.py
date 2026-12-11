@@ -174,8 +174,18 @@ def test_a_test_payin_is_booked_split_and_labelled(client: TestClient, db_sessio
 
     client.headers["Authorization"] = f"Bearer {customer}"
     history = client.get("/api/v1/transactions").json()["items"]
-    del client.headers["Authorization"]
     assert any(item["type_label"] == "Test salary pay-in" for item in history)
+    # The customer's own pages show the admin-started split ("admin" trigger) without errors.
+    execution_id = run["split"]["execution_id"]
+    for path in (
+        "/api/v1/dashboard/summary?period=this_month",
+        "/api/v1/splits/overview",
+        "/api/v1/splits/executions",
+        f"/api/v1/splits/executions/{execution_id}",
+        f"/api/v1/transactions/{history[0]['id']}/trace",
+    ):
+        assert client.get(path).status_code == 200, path
+    del client.headers["Authorization"]
 
     # A second pay-in the same month isn't split automatically; Split now does it.
     second = client.post(

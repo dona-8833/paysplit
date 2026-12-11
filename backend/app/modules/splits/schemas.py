@@ -20,7 +20,8 @@ class RunNowAllowance(BaseModel):
 class ExecutionSummaryOut(BaseModel):
     id: UUID
     reference: str
-    trigger: Literal["automatic", "manual"]
+    # "admin": started by an admin test pay-in (FR-32); shown as "Started by PaySplit (test)".
+    trigger: Literal["automatic", "manual", "admin"]
     executed_at: datetime
     pay_cycle: str | None
     salary_amount_minor: int
