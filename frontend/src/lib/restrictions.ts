@@ -1,6 +1,7 @@
 import { lockedActionMessage, reasonMessage } from "@/features/onboarding/copy"
 import { stepPath } from "@/features/onboarding/step-routes"
 import { ACTIONS, STEP_KEYS, type Action, type StepKey } from "@/features/onboarding/types"
+import { settingsPath } from "@/features/settings/sections"
 
 import { isApiError } from "./api-client"
 
@@ -21,6 +22,9 @@ export type NextStep =
   | { kind: "confirm_identity" }
 
 export type Restriction = { code: RestrictionCode; message: string; next: NextStep | null }
+
+/** Reason code while a closure request waits on support: money can't move out (FR-25). */
+export const ACCOUNT_CLOSING = "ACCOUNT_CLOSING"
 
 type RestrictionInput = { code: string; message?: string | null; details?: Record<string, unknown> | null }
 
@@ -76,7 +80,11 @@ export function describeRestriction(input: RestrictionInput | unknown): Restrict
       return {
         code: source.code,
         message,
-        next: step ? { kind: "unlock", to: stepPath(step), label: "How to unlock" } : null,
+        next: step
+          ? { kind: "unlock", to: stepPath(step), label: "How to unlock" }
+          : reasonCode === ACCOUNT_CLOSING
+            ? { kind: "unlock", to: settingsPath("close-account"), label: "View closure request" }
+            : null,
       }
     }
     case "LIMIT_EXCEEDED": {

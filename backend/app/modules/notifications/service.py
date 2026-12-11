@@ -1,25 +1,81 @@
 import logging
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
+from app.core.config import get_settings
 from app.integrations.email.client import get_email_client
+from app.modules.notifications.catalog import CATALOGUE
 from app.modules.notifications.models import Notification
 from app.modules.users.models import User
 
 logger = logging.getLogger(__name__)
 
 
-def queue_email(session: Session, user: User, event_key: str, template: str) -> Notification | None:
-    if session.scalar(select(Notification).where(Notification.event_key == event_key)) is not None:
+def _masked_email(email: str) -> str:
+    local, _, domain = email.partition("@")
+    return f"{local[:1]}***@{domain}"
+
+
+def notify(
+    session: Session,
+    user: User,
+    type_key: str,
+    event_key: str,
+    context: dict[str, object] | None = None,
+    channel: str = "email",
+    to_email: str | None = None,
+) -> Notification | None:
+    kind = CATALOGUE.get(type_key)
+    if kind is None:
+        raise ValueError(f"Unknown notification type: {type_key}")
+    if (
+        channel not in get_settings().notification_channels.split(",")
+        or channel not in kind.channels
+    ):
+        logger.debug("Notification channel unavailable for type %s", type_key)
         return None
     row = Notification(
-        user_id=user.id, event_key=event_key, channel="email", template=template, status="queued"
+        user_id=user.id,
+        event_key=event_key,
+        channel=channel,
+        type=type_key,
+        category=kind.category,
+        recipient_email_masked=_masked_email(to_email or str(getattr(user, "email", "") or "")),
+        template=kind.template,
+        status="queued",
+        payload=context or {},
     )
-    session.add(row)
+    statement = (
+        insert(Notification)
+        .values(
+        user_id=user.id,
+            event_key=event_key,
+            channel=channel,
+            type=type_key,
+            category=kind.category,
+            recipient_email_masked=_masked_email(to_email or user.email),
+            template=kind.template,
+            status="queued",
+            payload=context or {},
+        )
+        .on_conflict_do_nothing(index_elements=["event_key", "channel"])
+        .returning(Notification.id)
+    )
+    inserted_id = session.scalar(statement)
+    if inserted_id is None:
+        return None
+    row.id = inserted_id
     session.flush()
     return row
+
+
+def queue_email(session: Session, user: User, event_key: str, template: str) -> Notification | None:
+    """Compatibility shim for the existing auth/KYC callers; all sends use notify."""
+    if template not in CATALOGUE:
+        raise ValueError(f"Unknown notification type: {template}")
+    return notify(session, user, template, event_key)
 
 
 def send_verification_code(user: User, code: str, notification_id: UUID) -> None:

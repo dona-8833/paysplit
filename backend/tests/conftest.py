@@ -25,16 +25,16 @@ from app.db.session import get_db
 from app.main import create_app
 from app.modules.audit.models import AuditLog
 from app.modules.auth import service as auth_service
-from app.modules.auth.models import AuthToken, RefreshSession
+from app.modules.auth.models import AuthToken, EmailChangeRequest, RefreshSession
 from app.modules.beneficiaries.models import Beneficiary
 from app.modules.kyc.models import KycEvent, KycVerification, WebhookEvent
 from app.modules.ledger.models import LedgerAccount, LedgerEntry, LedgerJournal
-from app.modules.notifications.models import Notification
+from app.modules.notifications.models import Notification, NotificationPreference
 from app.modules.salary_account.models import SalaryAccount, SalaryPayment
 from app.modules.split_rules.models import SplitRule
 from app.modules.splits.models import SplitAllocation, SplitExecution
 from app.modules.transactions.models import Transaction
-from app.modules.users.models import User
+from app.modules.users.models import AccountClosureRequest, User
 from app.modules.wallets.models import Wallet
 
 
@@ -75,6 +75,8 @@ class ManualClock:
 def clock(monkeypatch: pytest.MonkeyPatch) -> ManualClock:
     clock = ManualClock()
     monkeypatch.setattr(auth_service, "utc_now", lambda: clock.now)
+    monkeypatch.setattr("app.modules.auth.step_up.utc_now", lambda: clock.now)
+    monkeypatch.setattr("app.modules.users.email_change.utc_now", lambda: clock.now)
     monkeypatch.setattr("app.core.rate_limit.monotonic", clock.monotonic)
     return clock
 
@@ -92,6 +94,7 @@ def reset_rate_limiter() -> Iterator[None]:
 def fake_email_client(monkeypatch: pytest.MonkeyPatch) -> FakeEmailClient:
     fake = FakeEmailClient()
     monkeypatch.setattr("app.modules.notifications.service.get_email_client", lambda: fake)
+    monkeypatch.setattr("app.modules.users.email_change.get_email_client", lambda: fake)
     return fake
 
 
@@ -116,6 +119,7 @@ def database(tmp_path: Path) -> Iterator[tuple[Engine, sessionmaker[Session]]]:
         AuthToken,
         RefreshSession,
         Notification,
+        NotificationPreference,
         AuditLog,
         KycVerification,
         KycEvent,
@@ -131,6 +135,8 @@ def database(tmp_path: Path) -> Iterator[tuple[Engine, sessionmaker[Session]]]:
         SplitExecution,
         SplitAllocation,
         Transaction,
+        EmailChangeRequest,
+        AccountClosureRequest,
     )
     tables = [cast(Table, model.__table__) for model in models]
     Base.metadata.create_all(engine, tables=tables)
@@ -179,3 +185,6 @@ def client(
 def deterministic_codes(monkeypatch: pytest.MonkeyPatch) -> None:
     codes = count(100_001)
     monkeypatch.setattr(auth_service, "generate_code", lambda: f"{next(codes):06d}")
+    monkeypatch.setattr(
+        "app.modules.users.email_change.generate_code", lambda: f"{next(codes):06d}"
+    )

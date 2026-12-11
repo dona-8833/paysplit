@@ -1,6 +1,8 @@
 import type { QueryClient } from "@tanstack/react-query"
 
+import { settingsPath } from "@/features/settings/sections"
 import { onActionRestricted } from "@/lib/api-client"
+import { ACCOUNT_CLOSING } from "@/lib/restrictions"
 import { toast } from "@/lib/toast"
 
 import { reasonMessage } from "./copy"
@@ -26,7 +28,11 @@ export function handleActionRestrictions(queryClient: QueryClient) {
     toast({
       tone: "error",
       message: reasonMessage(details?.reason_code, error.message),
-      action: step ? { label: "How to unlock", to: stepPath(step) } : undefined,
+      action: step
+        ? { label: "How to unlock", to: stepPath(step) }
+        : details?.reason_code === ACCOUNT_CLOSING
+          ? { label: "View closure request", to: settingsPath("close-account") }
+          : undefined,
     })
   })
 }

@@ -69,6 +69,9 @@ export function subscribeAccessToken(listener: () => void) {
 /** Error code used when the request never reached the server or the reply was unreadable. */
 export const NETWORK_ERROR = "NETWORK_ERROR"
 
+/** 401 code for a wrong password on an already signed-in request (step-up, password change). */
+export const INVALID_PASSWORD = "INVALID_PASSWORD"
+
 /** Typed form of the backend error body `{"error": {"code", "message", "fields"}}`. */
 export class ApiError extends Error {
   readonly status: number
@@ -165,8 +168,14 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
   try {
     return await rawRequest<T>(path, options)
   } catch (error) {
+    // A wrong password (step-up, password change) is a 401 too, but the session is fine: refreshing
+    // and resending would only spend a second password attempt.
     const retryable =
-      hadToken && isApiError(error) && error.status === 401 && !NO_RETRY.some((route) => path.startsWith(route))
+      hadToken &&
+      isApiError(error) &&
+      error.status === 401 &&
+      error.code !== INVALID_PASSWORD &&
+      !NO_RETRY.some((route) => path.startsWith(route))
     if (!retryable) throw error
     const session = await refreshAccessToken().catch(() => null)
     if (!session) {

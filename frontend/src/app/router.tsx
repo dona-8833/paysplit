@@ -10,7 +10,17 @@ import { BeneficiaryDetailPage } from "@/features/destinations/BeneficiaryDetail
 import { DestinationsPage } from "@/features/destinations/DestinationsPage"
 import { WalletDetailPage } from "@/features/destinations/WalletDetailPage"
 import { DashboardPage } from "@/features/dashboard/DashboardPage"
-import { SettingsPage } from "@/features/settings/SettingsPage"
+import { AccountClosedPage } from "@/features/settings/pages/AccountClosedPage"
+import {
+  CloseAccountPage,
+  NotificationSettingsPage,
+  ProfileSettingsPage,
+  SalaryAccountSettingsPage,
+  SecuritySettingsPage,
+  VerificationSettingsPage,
+} from "@/features/settings/pages/SectionPages"
+import { SettingsIndexPage, SettingsLayout } from "@/features/settings/pages/SettingsLayout"
+import { UnsubscribePage } from "@/features/settings/pages/UnsubscribePage"
 import { RuleDetailPage } from "@/features/split-rules/RuleDetailPage"
 import { SplitRulesPage } from "@/features/split-rules/SplitRulesPage"
 import { ExecutionDetailPage } from "@/features/splits/ExecutionDetailPage"
@@ -54,6 +64,9 @@ export const router = createBrowserRouter([
           { path: "welcome", element: <WelcomeModal /> },
         ],
       },
+      // Public: opened from an email (never posts by itself) and after an account closes.
+      { path: "/notifications/unsubscribe", element: <UnsubscribePage /> },
+      { path: "/account-closed", element: <AccountClosedPage /> },
       {
         element: <AppShell />,
         children: [
@@ -107,7 +120,19 @@ export const router = createBrowserRouter([
               { path: "/split-rules/:ruleId", element: <RuleDetailPage /> },
               { path: "/splits", element: <SplitHistoryPage /> },
               { path: "/splits/executions/:executionId", element: <ExecutionDetailPage /> },
-              { path: "/settings", element: <SettingsPage /> },
+              {
+                path: "/settings",
+                element: <SettingsLayout />,
+                children: [
+                  { index: true, element: <SettingsIndexPage /> },
+                  { path: "profile", element: <ProfileSettingsPage /> },
+                  { path: "verification", element: <VerificationSettingsPage /> },
+                  { path: "salary-account", element: <SalaryAccountSettingsPage /> },
+                  { path: "notifications", element: <NotificationSettingsPage /> },
+                  { path: "security", element: <SecuritySettingsPage /> },
+                  { path: "close-account", element: <CloseAccountPage /> },
+                ],
+              },
               {
                 path: "/salary-account",
                 element: (

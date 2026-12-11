@@ -3,6 +3,7 @@ import type { Action, KycStatus, Onboarding, ReasonCode, StepKey, StepStatus } f
 /** Fallback copy by reason code, used when the server sends no message. */
 export const REASON_MESSAGES: Record<string, string> = {
   ACCOUNT_SUSPENDED: "Your account is not active. Contact support to continue.",
+  ACCOUNT_CLOSING: "Your account is being closed, so money can't move out.",
   EMAIL_NOT_VERIFIED: "Verify your email to continue.",
   PROFILE_INCOMPLETE: "Complete your profile to continue.",
   KYC_NOT_STARTED: "Verify your identity to continue.",
@@ -52,6 +53,7 @@ const GENERIC = "This isn't available yet."
 /** Short reasons for badges, e.g. "Not running yet: identity not verified". */
 const SHORT_REASONS: Record<string, string> = {
   ACCOUNT_SUSPENDED: "account not active",
+  ACCOUNT_CLOSING: "account closing",
   EMAIL_NOT_VERIFIED: "email not verified",
   PROFILE_INCOMPLETE: "profile incomplete",
   KYC_NOT_STARTED: "identity not verified",

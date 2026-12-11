@@ -46,8 +46,14 @@ JWT_LEEWAY_SECONDS = 10
 _REQUIRED_CLAIMS = ["sub", "aud", "iss", "iat", "exp", "tv"]
 
 
-def create_access_token(user_id: UUID, token_version: int) -> tuple[str, int]:
-    """A signed access token for the user, and its lifetime in seconds."""
+def create_access_token(
+    user_id: UUID, token_version: int, session_family: UUID | None = None
+) -> tuple[str, int]:
+    """
+    A signed access token for the user, and its lifetime in seconds. `session_family` (claim
+    "sid") names the refresh-token family it came from, so a request can tell which device it
+    is: changing the password or email signs out every other device but keeps this one.
+    """
     settings = get_settings()
     ttl = settings.access_token_ttl_minutes * 60
     now = int(time.time())
@@ -60,6 +66,8 @@ def create_access_token(user_id: UUID, token_version: int) -> tuple[str, int]:
         # The user's token_version: bumping it on the user revokes every access token at once.
         "tv": token_version,
     }
+    if session_family is not None:
+        payload["sid"] = str(session_family)
     return jwt.encode(payload, settings.jwt_secret, algorithm=JWT_ALGORITHM), ttl
 
 

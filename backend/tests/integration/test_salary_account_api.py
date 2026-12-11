@@ -82,6 +82,7 @@ def test_account_opens_through_the_provider(api: TestClient) -> None:
         "next_expected_split_date": None,
         "cycle_status": None,
         "is_estimate": True,
+        "impact_note": None,
     }
     assert api.post(URL, json={}).json()["error"]["code"] == "SALARY_ACCOUNT_EXISTS"
 

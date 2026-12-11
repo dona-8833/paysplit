@@ -190,7 +190,7 @@ describe("salary account states (FR-07)", () => {
     expect(writeText).toHaveBeenLastCalledWith("0123456789")
     expect(await screen.findByText("Account number copied")).toBeInTheDocument()
 
-    await user.click(screen.getByRole("button", { name: "Copy payment details" }))
+    await user.click(screen.getByRole("button", { name: "Copy all payment details" }))
     expect(writeText).toHaveBeenLastCalledWith(text)
 
     await user.click(screen.getByRole("button", { name: "Share account details" }))
@@ -284,7 +284,7 @@ describe("expected salary date (FR-08)", () => {
   it("prompts for the day when none is set", async () => {
     serve({ "GET /me/salary-schedule": ok(makeSchedule({ expected_salary_day: null, next_expected_salary_date: null })) })
     renderRoute("/dashboard", <ExpectedSalary />)
-    expect(await screen.findByRole("link", { name: "Set your salary day" })).toHaveAttribute("href", "/settings#salary-schedule")
+    expect(await screen.findByRole("link", { name: "Set your salary day" })).toHaveAttribute("href", "/settings/salary-account#salary-schedule")
   })
 })
 

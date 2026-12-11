@@ -7,11 +7,13 @@ import { Link } from "react-router"
 import { StatusBadge } from "@/components/common/StatusBadge"
 import { Button } from "@/components/ui/button"
 import { SelectField } from "@/components/ui/select-field"
+import { SALARY_SCHEDULE_PATH } from "@/features/settings/sections"
 import { formatDate, previousMonthName } from "@/lib/format"
 
 import { useSalarySchedule, useUpdateSalarySchedule } from "../hooks"
 import { SALARY_DAYS, SHORT_MONTH_HELP } from "../schedule"
 import type { SalarySchedule } from "../types"
+import { ConfirmSalaryDayDialog } from "./ConfirmSalaryDayDialog"
 
 const ESTIMATE_HELP = "An estimate from your salary day. Splits start only when your salary is confirmed."
 
@@ -64,7 +66,7 @@ type ExpectedSalaryProps = {
 }
 
 /** "Next expected salary: <date>" with the cycle's status, or a prompt to set the day (FR-08). */
-export function ExpectedSalary({ className, setDayTo = "/settings#salary-schedule" }: ExpectedSalaryProps) {
+export function ExpectedSalary({ className, setDayTo = SALARY_SCHEDULE_PATH }: ExpectedSalaryProps) {
   const schedule = useSalarySchedule()
   if (schedule.isPending || schedule.isError) return null
   const data = schedule.data
@@ -107,21 +109,28 @@ type SalaryDayFormProps = {
   /** Called after the day is saved. */
   onSaved?: () => void
   submitLabel?: string
+  /** Show the change, its impact and then the new expected dates in a dialog (settings). */
+  confirmChange?: boolean
 }
 
 /** Day of the month the salary usually arrives (1–31); PUT /me/salary-schedule. */
-export function SalaryDayForm({ onSaved, submitLabel = "Save salary day" }: SalaryDayFormProps) {
+export function SalaryDayForm({ onSaved, submitLabel = "Save salary day", confirmChange = false }: SalaryDayFormProps) {
   const schedule = useSalarySchedule()
   const update = useUpdateSalarySchedule()
   const helpId = useId()
   const [chosen, setChosen] = useState<string | null>(null)
   const [saved, setSaved] = useState(false)
+  const [confirming, setConfirming] = useState(false)
   const current = schedule.data?.expected_salary_day
   const value = chosen ?? (current ? String(current) : "")
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (!value) return
+    if (confirmChange) {
+      setConfirming(true)
+      return
+    }
     setSaved(false)
     try {
       await update.mutateAsync(Number(value))
@@ -157,10 +166,25 @@ export function SalaryDayForm({ onSaved, submitLabel = "Save salary day" }: Sala
           {saved ? "Salary day saved." : ""}
         </span>
       </div>
-      {update.isError && (
+      {update.isError && !confirmChange && (
         <p role="alert" className="text-sm leading-5 text-destructive">
           We couldn&apos;t save your salary day. Please try again.
         </p>
+      )}
+      {confirming && (
+        <ConfirmSalaryDayDialog
+          currentDay={current ?? null}
+          newDay={Number(value)}
+          impactNote={schedule.data?.impact_note ?? null}
+          onConfirm={async () => {
+            const next = await update.mutateAsync(Number(value))
+            setChosen(null)
+            setSaved(true)
+            onSaved?.()
+            return next
+          }}
+          onClose={() => setConfirming(false)}
+        />
       )}
     </form>
   )

@@ -76,6 +76,15 @@ class Settings(BaseSettings):
     dashboard_recent_splits: int = 3
     receipt_issuer_name: str = "PaySplit"
     receipt_support_email: str = "support@example.com"
+    notification_channels: str = "email"
+    email_reply_to: str = ""
+    app_base_url: str = "http://localhost:5173"
+    unsubscribe_token_secret: str = "development-unsubscribe-secret-change-me"
+    notification_max_attempts: int = 5
+    step_up_ttl_seconds: int = 300
+    email_change_code_ttl_minutes: int = 15
+    record_retention_years: int = 5
+    support_email: str = "support@example.com"
     max_split_rules_per_user: int = 20
     run_now_preview_ttl_seconds: int = 600
     beneficiary_lookup_token_ttl_seconds: int = 600

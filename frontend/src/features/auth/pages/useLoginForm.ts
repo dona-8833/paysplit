@@ -9,6 +9,9 @@ import { describeError } from "../errors"
 import { useLogin, useResendVerification } from "../hooks"
 import { loginSchema, type LoginInput, type LoginState, type LoginValues, type VerifyEmailState } from "../schemas"
 
+/** Sign-in refused with 403 ACCOUNT_CLOSED and no message from the server. */
+export const ACCOUNT_CLOSED_MESSAGE = "This account is closed. Contact support if you need help."
+
 /** Only same-app paths are followed after sign-in, never another site. */
 export function safeReturnPath(from: string | undefined) {
   return from && from.startsWith("/") && !from.startsWith("//") ? from : "/dashboard"
@@ -34,6 +37,11 @@ export function useLoginForm() {
       await resend.mutateAsync(email).catch(() => undefined)
       const verifyState: VerifyEmailState = { email }
       navigate("/verify-email", { state: verifyState })
+      return
+    }
+    if (isApiError(error) && error.code === "ACCOUNT_CLOSED") {
+      form.resetField("password")
+      setFormError(error.message || ACCOUNT_CLOSED_MESSAGE)
       return
     }
     if (isApiError(error) && error.code === "INVALID_CREDENTIALS") {

@@ -346,6 +346,13 @@ def today_for(user: User) -> date:
     return datetime.now(zone).date()
 
 
+# Shown before and after a salary-day change: the day is only a forecast.
+SCHEDULE_IMPACT_NOTE = (
+    "This only changes when we expect your salary. Your split runs when the salary actually "
+    "arrives, so an early or late payment is still split."
+)
+
+
 def schedule(session: Session, user: User) -> dict[str, object]:
     """The expected salary schedule. Always an estimate: only a confirmed salary moves money."""
     if user.expected_salary_day is None:
@@ -355,6 +362,7 @@ def schedule(session: Session, user: User) -> dict[str, object]:
             "next_expected_split_date": None,
             "cycle_status": None,
             "is_estimate": True,
+            "impact_note": None,
         }
     last_confirmed = session.scalar(
         select(func.max(SalaryPayment.confirmed_at)).where(
@@ -373,6 +381,7 @@ def schedule(session: Session, user: User) -> dict[str, object]:
         "next_expected_split_date": result.next_expected_split_date.isoformat(),
         "cycle_status": result.cycle_status,
         "is_estimate": True,
+        "impact_note": SCHEDULE_IMPACT_NOTE,
     }
 
 

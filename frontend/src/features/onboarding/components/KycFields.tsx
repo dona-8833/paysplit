@@ -58,13 +58,16 @@ type PhoneFieldProps = {
   /** The selected country's dial code, shown before the number ("+234"). */
   dialCode: string
   error?: string
+  /** A line under the field, read with it (e.g. what saving a new number involves). */
+  hint?: string
 } & Omit<ComponentProps<"input">, "id">
 
 /** Mobile number input with the country's dial code as a fixed prefix (the country picks it). */
-export function PhoneField({ label, dialCode, error, ...props }: PhoneFieldProps) {
+export function PhoneField({ label, dialCode, error, hint, ...props }: PhoneFieldProps) {
   const id = useId()
   const errorId = `${id}-error`
   const prefixId = `${id}-prefix`
+  const hintId = `${id}-hint`
   return (
     <div className="flex w-full flex-col gap-1.5">
       <FieldLabel htmlFor={id}>{label}</FieldLabel>
@@ -83,7 +86,7 @@ export function PhoneField({ label, dialCode, error, ...props }: PhoneFieldProps
           type="tel"
           inputMode="tel"
           aria-invalid={error ? true : undefined}
-          aria-describedby={[dialCode ? prefixId : null, error ? errorId : null].filter(Boolean).join(" ") || undefined}
+          aria-describedby={[dialCode ? prefixId : null, error ? errorId : null, hint ? hintId : null].filter(Boolean).join(" ") || undefined}
           className={cn(
             "h-full min-w-0 flex-1 bg-transparent pr-[14px] text-base leading-6 text-ink-900 outline-none placeholder:text-ink-500",
             !dialCode && "pl-[14px]",
@@ -94,6 +97,11 @@ export function PhoneField({ label, dialCode, error, ...props }: PhoneFieldProps
       {error && (
         <p id={errorId} className="text-sm leading-5 text-destructive">
           {error}
+        </p>
+      )}
+      {hint && (
+        <p id={hintId} className="text-sm leading-5 text-ink-600">
+          {hint}
         </p>
       )}
     </div>

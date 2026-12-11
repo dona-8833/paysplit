@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session
 from app.modules.kyc.models import KycVerification
 from app.modules.salary_account.models import SalaryAccount
 from app.modules.split_rules.service import has_active_rule
-from app.modules.users.models import User
+from app.modules.users.models import AccountClosureRequest, User
 
 
 class Action(StrEnum):
@@ -59,6 +59,7 @@ class ReasonCode(StrEnum):
     SALARY_ACCOUNT_PENDING = "SALARY_ACCOUNT_PENDING"
     SALARY_ACCOUNT_FAILED = "SALARY_ACCOUNT_FAILED"
     SALARY_ACCOUNT_SUSPENDED = "SALARY_ACCOUNT_SUSPENDED"
+    ACCOUNT_CLOSING = "ACCOUNT_CLOSING"
 
 
 @dataclass(frozen=True)
@@ -73,6 +74,8 @@ class EligibilitySnapshot:
     salary_account_status: str | None = None
     has_active_rule: bool = False
     expected_salary_day: int | None = None
+    # A closure request is pending (FR-25): money can come in, but not go out.
+    closing: bool = False
 
 
 @dataclass(frozen=True)
@@ -184,6 +187,18 @@ def _salary_denial(status: str | None) -> Denial:
     return Denial(reason, message, step)
 
 
+# Blocked while the account is closing. Salary still arrives, and wallets can still be moved
+# back to the salary account so the balance can be paid out.
+_CLOSING_BLOCKED_ACTIONS: Final[frozenset[Action]] = frozenset(
+    {
+        Action.execute_split,
+        Action.run_split_now,
+        Action.beneficiary_transfer,
+        Action.activate_split_rule,
+    }
+)
+
+
 def evaluate(snapshot: EligibilitySnapshot) -> Eligibility:
     allowed: dict[Action, bool] = {}
     denials: dict[Action, Denial] = {}
@@ -196,6 +211,12 @@ def evaluate(snapshot: EligibilitySnapshot) -> Eligibility:
                 ReasonCode.EMAIL_NOT_VERIFIED,
                 "Verify your email to continue.",
                 StepKey.email_verification,
+            )
+        elif snapshot.closing and action in _CLOSING_BLOCKED_ACTIONS:
+            denial = Denial(
+                ReasonCode.ACCOUNT_CLOSING,
+                "Your account is being closed, so money can't move out.",
+                None,
             )
         elif action == Action.start_kyc:
             if not snapshot.profile_complete:
@@ -248,6 +269,13 @@ def build_snapshot(session: Session, user: User) -> EligibilitySnapshot:
         salary_account_status=salary_account.status if salary_account else None,
         has_active_rule=has_active_rule(session, user.id),
         expected_salary_day=user.expected_salary_day,
+        closing=session.scalar(
+            select(AccountClosureRequest.id).where(
+                AccountClosureRequest.user_id == user.id,
+                AccountClosureRequest.status == "pending",
+            )
+        )
+        is not None,
     )
 
 

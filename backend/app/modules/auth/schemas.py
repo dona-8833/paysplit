@@ -85,3 +85,46 @@ class VerifyResponse(BaseModel):
 
 # Login and refresh answer exactly like verify-email: a fresh access token plus the user.
 SessionResponse = VerifyResponse
+
+
+class StepUpRequest(BaseModel):
+    password: str = Field(min_length=1, max_length=128)
+
+    @field_validator("password", mode="before")
+    @classmethod
+    def trim_password(cls, value: object) -> object:
+        # Passwords are trimmed when set, so they're compared the same way.
+        return value.strip() if isinstance(value, str) else value
+
+
+class StepUpResponse(BaseModel):
+    step_up_token: str
+    expires_in: int
+
+
+class PasswordChangeRequest(BaseModel):
+    current_password: str = Field(min_length=1, max_length=128)
+    new_password: str = Field(min_length=10, max_length=128)
+    confirm_password: str
+
+    @field_validator("current_password", "new_password", "confirm_password", mode="before")
+    @classmethod
+    def trim_password(cls, value: object) -> object:
+        return value.strip() if isinstance(value, str) else value
+
+    @model_validator(mode="after")
+    def validate_password(self) -> "PasswordChangeRequest":
+        fields: dict[str, str] = {}
+        if not any(char.isalpha() for char in self.new_password):
+            fields["new_password"] = "Password must contain at least one letter."
+        elif not any(char.isdigit() for char in self.new_password):
+            fields["new_password"] = "Password must contain at least one number."
+        if self.confirm_password != self.new_password:
+            fields["confirm_password"] = "Passwords do not match."
+        if fields:
+            from pydantic_core import PydanticCustomError
+
+            raise PydanticCustomError(
+                "auth_validation", "Invalid password fields", {"fields": fields}
+            )
+        return self

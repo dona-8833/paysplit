@@ -1,205 +1,246 @@
-import { useState, type FormEvent, type ReactNode } from "react"
+import { useEffect, useId, useMemo, useState, type ReactNode } from "react"
+import { zodResolver } from "@hookform/resolvers/zod"
+import { useForm, useWatch } from "react-hook-form"
+import { Link } from "react-router"
 
 import { Button } from "@/components/ui/button"
-import { SelectField } from "@/components/ui/select-field"
 import { TextField } from "@/components/ui/text-field"
+import { describeError } from "@/features/auth/errors"
+import { isStepUpCancelled } from "@/features/auth/step-up/step-up"
+import { SectionError, SectionSkeleton } from "@/features/dashboard/components/SectionState"
 import { PhoneField } from "@/features/onboarding/components/KycFields"
-import { useProfileForm } from "@/features/onboarding/useProfileForm"
-import { formatAmountInput, ordinal, parseAmountInput } from "@/lib/format"
-import { updateProfile, useProfile } from "@/lib/profile"
-import { fromDraft, toDraft, validateProfile, type ProfileDraft, type ProfileErrors } from "../profile-form"
-import { SettingsSection } from "./SettingsSection"
+import { useCountries, useKycStatus, useProfile } from "@/features/onboarding/hooks"
+import { stepPath } from "@/features/onboarding/step-routes"
+import { nationalNumber, toE164 } from "@/features/onboarding/useProfileForm"
+import { isApiError } from "@/lib/api-client"
+import { toast } from "@/lib/toast"
 
-const PAYDAYS = Array.from({ length: 31 }, (_, index) => ({ value: String(index + 1), label: ordinal(index + 1) }))
+import { useUpdateProfileDetails } from "../hooks"
+import { personalDetailsSchema, type PersonalDetailsValues } from "../schemas"
+import type { ProfileOut, ProfilePatch } from "../types"
+import { ChangeEmailDialog } from "./ChangeEmailDialog"
+import { PendingEmailBanner } from "./PendingEmailBanner"
+import { SettingsPanel, SettingsSection } from "./SettingsSection"
+
+const NAME_LOCKED_FALLBACK = "Your name matches your verified ID, so it can't be changed here."
+const COUNTRY_LOCKED_REASON = "Locked once identity verification has started."
+const PHONE_STEP_UP_HINT = "Saving a new number asks for your password first."
+
+const FIELDS = ["first_name", "last_name", "phone"] as const
 
 function Row({ children }: { children: ReactNode }) {
   return <div className="flex w-full flex-col items-start gap-x-[21px] gap-y-4 sm:flex-row">{children}</div>
 }
 
-function FormActions({
-  dirty,
-  status,
-  saving,
-  onDiscard,
-}: {
-  dirty: boolean
-  status?: string
-  saving?: boolean
-  onDiscard: () => void
-}) {
-  if (!dirty && !status) return null
-  return (
-    <div className="flex flex-wrap items-center justify-end gap-3 px-1 pt-4">
-      <p role="status" className="mr-auto text-sm leading-5 text-[#0f9523]">
-        {status}
-      </p>
-      {dirty && (
-        <>
-          <Button type="button" variant="light-outline" className="h-10 rounded-[12px] px-4" onClick={onDiscard}>
-            Discard
-          </Button>
-          <Button type="submit" variant="brand" className="h-10 rounded-[12px] px-4" disabled={saving}>
-            {saving ? "Saving…" : "Save changes"}
-          </Button>
-        </>
-      )}
-    </div>
-  )
+function valuesFrom(profile: ProfileOut): PersonalDetailsValues {
+  return { first_name: profile.first_name, last_name: profile.last_name, phone: nationalNumber(profile.phone_e164) }
 }
 
-/**
- * Name and email (read-only: set at sign-up), country and phone (FR-03, saved with PUT /me/profile).
- * The country locks once identity verification has started.
- */
-function PersonalDetailsForm() {
-  const [status, setStatus] = useState<string>()
-  const { form, submit, countries, profile, country, dialCode, countryLocked, isLoading, loadError, retryLoad, isSaving } =
-    useProfileForm({ onSaved: () => setStatus("Changes saved") })
-  const { errors, isDirty } = form.formState
-  const details = profile.data
+/** Only what changed. Names are sent only when the server lets them be edited. */
+function changes(profile: ProfileOut, values: PersonalDetailsValues, nameEditable: boolean): ProfilePatch {
+  const patch: ProfilePatch = {}
+  if (nameEditable && values.first_name !== profile.first_name) patch.first_name = values.first_name
+  if (nameEditable && values.last_name !== profile.last_name) patch.last_name = values.last_name
+  const phone = profile.country_code ? toE164(values.phone, profile.country_code) : values.phone.trim()
+  if (phone !== profile.phone_e164) patch.phone = phone
+  return patch
+}
 
-  const countryField = countryLocked
-    ? { value: country, onChange: () => undefined }
-    : form.register("country_code", { onChange: () => setStatus(undefined) })
+/** /settings/profile: names, email (changed through its own flow), country and phone (FR-25). */
+export function ProfileForm() {
+  const profile = useProfile()
+  if (profile.isPending || profile.isError) {
+    return (
+      <SettingsPanel>
+        <SettingsSection title="Personal details">
+          {profile.isPending ? (
+            <SectionSkeleton label="Loading your profile" lines={4} className="p-0" />
+          ) : (
+            <SectionError what="your profile" onRetry={() => void profile.refetch()} className="p-0" />
+          )}
+        </SettingsSection>
+      </SettingsPanel>
+    )
+  }
+  return <PersonalDetailsForm profile={profile.data} />
+}
+
+function PersonalDetailsForm({ profile }: { profile: ProfileOut }) {
+  const countries = useCountries()
+  const kycStatus = useKycStatus()
+  const update = useUpdateProfileDetails()
+  const [nameLockedByServer, setNameLockedByServer] = useState(false)
+  const [emailDialog, setEmailDialog] = useState<"closed" | "new" | "code">("closed")
+  const nameNoteId = useId()
+  const emailNoteId = useId()
+  const countryNoteId = useId()
+
+  const nameEditable = profile.name_editable === true && !nameLockedByServer
+  const verificationStarted = Boolean(kycStatus.data && kycStatus.data.overall_status !== "not_started")
+  const countryEditable = profile.country_editable ?? !verificationStarted
+  const country = countries.data?.find((entry) => entry.country_code === profile.country_code)
+  const countryName = profile.country_name ?? country?.name ?? profile.country_code ?? ""
+
+  const schema = useMemo(() => personalDetailsSchema(profile.country_code), [profile.country_code])
+  const form = useForm<PersonalDetailsValues>({ resolver: zodResolver(schema), defaultValues: valuesFrom(profile) })
+  const { errors, isDirty } = form.formState
+
+  // Keep the form in step with the server while nothing has been typed.
+  useEffect(() => {
+    if (!form.formState.isDirty) form.reset(valuesFrom(profile))
+  }, [profile, form])
+
+  const phone = useWatch({ control: form.control, name: "phone" })
+  const phoneChanged = phone !== nationalNumber(profile.phone_e164)
+
+  const submit = form.handleSubmit(async (values) => {
+    const patch = changes(profile, values, nameEditable)
+    if (Object.keys(patch).length === 0) {
+      form.reset(valuesFrom(profile))
+      return
+    }
+    try {
+      const saved = await update.mutateAsync(patch)
+      form.reset(valuesFrom(saved))
+      toast({ message: "Profile updated." })
+    } catch (error) {
+      if (isStepUpCancelled(error)) return
+      if (!isApiError(error)) throw error
+      if (error.code === "PROFILE_NAME_LOCKED") {
+        setNameLockedByServer(true)
+        form.setValue("first_name", profile.first_name)
+        form.setValue("last_name", profile.last_name)
+        form.setError("root", { message: error.message || NAME_LOCKED_FALLBACK })
+        return
+      }
+      let mapped = false
+      for (const name of FIELDS) {
+        const message = error.fields?.[name]
+        if (message) {
+          form.setError(name, { message })
+          mapped = true
+        }
+      }
+      if (!mapped) form.setError("root", { message: describeError(error) })
+    }
+  })
+
+  const nameNote = nameEditable ? null : (profile.name_locked_reason ?? NAME_LOCKED_FALLBACK)
 
   return (
-    <form
-      noValidate
-      onSubmit={(event) => void submit(event)}
-      aria-label="Personal details"
-      aria-busy={isLoading || undefined}
-      className="flex flex-col"
-    >
-      <SettingsSection title="Personal details" cardClassName="flex flex-col gap-3 pt-[13px] pb-[13px]">
-        {loadError && (
-          <div role="alert" className="flex flex-wrap items-center gap-3 text-sm text-ink-700">
-            We couldn&apos;t load your profile.
-            <Button type="button" variant="light-outline" size="sm" onClick={() => void retryLoad()}>
-              Try again
+    <SettingsPanel>
+      <form noValidate onSubmit={(event) => void submit(event)} aria-label="Personal details" className="flex flex-col">
+        <SettingsSection title="Personal details" cardClassName="flex flex-col gap-4 pt-[13px] pb-[13px]">
+          <div className="flex flex-col gap-1.5">
+            <Row>
+              <TextField
+                label="First name"
+                autoComplete="given-name"
+                readOnly={!nameEditable}
+                aria-describedby={nameNote ? nameNoteId : undefined}
+                error={errors.first_name?.message}
+                {...form.register("first_name")}
+              />
+              <TextField
+                label="Last name"
+                autoComplete="family-name"
+                readOnly={!nameEditable}
+                aria-describedby={nameNote ? nameNoteId : undefined}
+                error={errors.last_name?.message}
+                {...form.register("last_name")}
+              />
+            </Row>
+            {nameNote && (
+              <p id={nameNoteId} className="font-inter text-sm leading-5 text-ink-600">
+                {nameNote}
+              </p>
+            )}
+          </div>
+
+          <div className="flex flex-col gap-1.5">
+            <div className="flex items-end gap-3">
+              <TextField
+                label="Email address"
+                type="email"
+                readOnly
+                value={profile.email}
+                containerClassName="flex-1"
+                aria-describedby={emailNoteId}
+              />
+              <Button
+                type="button"
+                variant="light-outline"
+                className="h-[60px] rounded-[12px] px-5"
+                aria-label="Change email address"
+                onClick={() => setEmailDialog("new")}
+              >
+                Change
+              </Button>
+            </div>
+            <p id={emailNoteId} className="font-inter text-sm leading-5 text-ink-600">
+              You sign in with this address. Changing it needs your password and a code sent to the new address.
+            </p>
+            {profile.pending_email_change && (
+              <PendingEmailBanner change={profile.pending_email_change} onEnterCode={() => setEmailDialog("code")} />
+            )}
+          </div>
+
+          <Row>
+            <div className="flex w-full min-w-0 flex-col gap-1.5">
+              <TextField label="Country" readOnly value={countryName} aria-describedby={countryNoteId} />
+              <p id={countryNoteId} className="font-inter text-sm leading-5 text-ink-600">
+                {countryEditable ? (
+                  <>
+                    You can change it in{" "}
+                    <Link to={stepPath("profile")} className="font-medium text-blue-500 underline">
+                      your profile step
+                    </Link>{" "}
+                    until identity verification starts.
+                  </>
+                ) : (
+                  COUNTRY_LOCKED_REASON
+                )}
+              </p>
+            </div>
+            <PhoneField
+              label="Phone number"
+              dialCode={country?.dial_code ?? ""}
+              placeholder="0803 456 7890"
+              autoComplete="tel-national"
+              error={errors.phone?.message}
+              hint={phoneChanged ? PHONE_STEP_UP_HINT : undefined}
+              {...form.register("phone")}
+            />
+          </Row>
+          {errors.root?.message && (
+            <p role="alert" className="font-inter text-sm leading-5 text-destructive">
+              {errors.root.message}
+            </p>
+          )}
+        </SettingsSection>
+        {isDirty && (
+          <div className="flex flex-wrap items-center justify-end gap-3 px-1 pt-4">
+            <Button
+              type="button"
+              variant="light-outline"
+              className="h-10 rounded-[12px] px-4"
+              onClick={() => form.reset(valuesFrom(profile))}
+            >
+              Discard
+            </Button>
+            <Button type="submit" variant="brand" className="h-10 rounded-[12px] px-4" disabled={update.isPending}>
+              {update.isPending ? "Saving…" : "Save changes"}
             </Button>
           </div>
         )}
-        <Row>
-          <TextField label="First name" readOnly value={details?.first_name ?? ""} autoComplete="given-name" />
-          <TextField label="Last name" readOnly value={details?.last_name ?? ""} autoComplete="family-name" />
-        </Row>
-        <TextField label="Email address" type="email" readOnly value={details?.email ?? ""} autoComplete="email" />
-        <Row>
-          <div className="flex w-full min-w-0 flex-col gap-1.5">
-            <SelectField
-              label="Country"
-              placeholder={isLoading ? "Loading countries…" : "Choose your country"}
-              options={(countries.data ?? []).map((country) => ({ value: country.country_code, label: country.name }))}
-              disabled={countryLocked || isLoading}
-              error={errors.country_code?.message}
-              {...countryField}
-            />
-            {countryLocked && (
-              <p className="text-sm leading-5 text-ink-600">Locked once identity verification has started.</p>
-            )}
-          </div>
-          <PhoneField
-            label="Phone Number"
-            dialCode={dialCode}
-            placeholder="0803 456 7890"
-            autoComplete="tel-national"
-            error={errors.phone?.message}
-            {...form.register("phone", { onChange: () => setStatus(undefined) })}
-          />
-        </Row>
-        {errors.root?.message && (
-          <p role="alert" className="text-sm leading-5 text-destructive">
-            {errors.root.message}
-          </p>
-        )}
-      </SettingsSection>
-      <FormActions
-        dirty={isDirty}
-        status={status}
-        saving={isSaving}
-        onDiscard={() => {
-          form.reset()
-          setStatus(undefined)
-        }}
-      />
-    </form>
-  )
-}
-
-/** Salary income source. Kept on this device until the salary API exists. */
-function SalarySourceForm() {
-  const profile = useProfile()
-  const saved = toDraft(profile)
-  const [draft, setDraft] = useState<ProfileDraft>(saved)
-  const [errors, setErrors] = useState<ProfileErrors>({})
-  const [status, setStatus] = useState<string>()
-  const dirty = (Object.keys(saved) as (keyof ProfileDraft)[]).some((key) => saved[key] !== draft[key])
-
-  function change(patch: Partial<ProfileDraft>) {
-    setDraft((current) => ({ ...current, ...patch }))
-    setStatus(undefined)
-    setErrors((current) => {
-      const next = { ...current }
-      for (const key of Object.keys(patch)) delete next[key as keyof ProfileDraft]
-      return next
-    })
-  }
-
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    const found = validateProfile(draft)
-    setErrors(found)
-    if (Object.keys(found).length > 0) return
-    updateProfile(fromDraft(draft))
-    setStatus("Changes saved")
-  }
-
-  return (
-    <form noValidate onSubmit={handleSubmit} aria-label="Salary income source" className="flex flex-col">
-      <SettingsSection title="Salary Income Source" cardClassName="flex flex-col gap-3 pt-[13px] pb-[13px]">
-        <TextField
-          label="Employer"
-          autoComplete="organization"
-          value={draft.employer}
-          onChange={(event) => change({ employer: event.target.value })}
-          error={errors.employer}
+      </form>
+      {emailDialog !== "closed" && (
+        <ChangeEmailDialog
+          currentEmail={profile.email}
+          pendingEmailMasked={emailDialog === "code" ? profile.pending_email_change?.new_email_masked : null}
+          onClose={() => setEmailDialog("closed")}
         />
-        <Row>
-          <TextField
-            label="Monthly Salary Amount"
-            inputMode="numeric"
-            placeholder="₦850,000"
-            value={formatAmountInput(draft.monthlySalary)}
-            onChange={(event) => change({ monthlySalary: parseAmountInput(event.target.value) })}
-            error={errors.monthlySalary}
-            leadingSelect={{ label: "Currency", value: "NGN", options: ["NGN"], onChange: () => undefined }}
-          />
-          <SelectField
-            label="Expected Payday Day of Month"
-            options={PAYDAYS}
-            value={draft.payday}
-            onChange={(event) => change({ payday: event.target.value })}
-          />
-        </Row>
-      </SettingsSection>
-      <FormActions
-        dirty={dirty}
-        status={status}
-        onDiscard={() => {
-          setDraft(saved)
-          setErrors({})
-        }}
-      />
-    </form>
-  )
-}
-
-/** Personal details (server) and salary income source (local placeholder), each saved on its own. */
-export function ProfileForm() {
-  return (
-    <>
-      <PersonalDetailsForm />
-      <SalarySourceForm />
-    </>
+      )}
+    </SettingsPanel>
   )
 }

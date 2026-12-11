@@ -1,3 +1,4 @@
+import { SALARY_SCHEDULE_PATH } from "@/features/settings/sections"
 import { executionPath, receiptPath, transactionPath } from "@/features/splits/format"
 
 /**
@@ -11,7 +12,7 @@ export function routeFor(kind: string | null | undefined, id?: string | null): s
       return "/salary-account"
     case "salary_schedule":
     case "settings":
-      return "/settings#salary-schedule"
+      return SALARY_SCHEDULE_PATH
     case "split_rules":
       return "/split-rules"
     case "split_rule":

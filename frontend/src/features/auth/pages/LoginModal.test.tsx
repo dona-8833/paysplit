@@ -70,6 +70,19 @@ describe("LoginModal", () => {
     expect(screen.getByLabelText("Password")).toHaveFocus()
   })
 
+  it("explains a closed account (403 ACCOUNT_CLOSED)", async () => {
+    mockApi({
+      "/auth/refresh": noSession,
+      "/auth/login": [403, apiErrorBody("ACCOUNT_CLOSED", "")],
+    })
+    renderRoute("/login", <LoginModal />)
+
+    await fillAndSubmit()
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("This account is closed. Contact support if you need help.")
+    expect(screen.getByLabelText("Password")).toHaveValue("")
+  })
+
   it("sends unverified accounts a fresh code and opens the verify step", async () => {
     const fetchMock = mockApi({
       "/auth/refresh": noSession,

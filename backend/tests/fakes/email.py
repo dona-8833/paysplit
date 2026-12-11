@@ -15,7 +15,16 @@ class SentEmail:
 class FakeEmailClient:
     sent: list[SentEmail] = field(default_factory=list)
 
-    def send(self, to: str, subject: str, html: str, text: str, idempotency_key: str) -> str:
+    def send(
+        self,
+        to: str,
+        subject: str,
+        html: str,
+        text: str,
+        idempotency_key: str,
+        headers: dict[str, str] | None = None,
+        tags: list[dict[str, str]] | None = None,
+    ) -> str:
         self.sent.append(SentEmail(to, subject, html, text, idempotency_key))
         return f"fake-{len(self.sent)}"
 

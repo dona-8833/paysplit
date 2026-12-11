@@ -1,14 +1,22 @@
 import { useRef, useState, type ChangeEvent } from "react"
 
 import { CopyButton } from "@/components/common/CopyButton"
-import { fullName, updateProfile, useProfile } from "@/lib/profile"
+import { useMe } from "@/features/auth/hooks"
+import { useProfile as useServerProfile } from "@/features/onboarding/hooks"
+import { updateProfile, useProfile } from "@/lib/profile"
 import { formatMemberSince } from "../profile-form"
 
 const MAX_PHOTO_BYTES = 5 * 1024 * 1024
 
-/** Photo, name, tier and account id, with a photo upload (Figma profile card). */
+/**
+ * Photo, name, tier and account id, with a photo upload (Figma profile card). Name, id and join date
+ * come from the server; the photo and tier are still kept on this device.
+ */
 export function ProfileCard() {
   const profile = useProfile()
+  const me = useMe().data
+  const details = useServerProfile().data
+  const name = [details?.first_name ?? me?.first_name, details?.last_name ?? me?.last_name].filter(Boolean).join(" ")
   const inputRef = useRef<HTMLInputElement>(null)
   const [error, setError] = useState<string>()
 
@@ -38,7 +46,9 @@ export function ProfileCard() {
           className="block size-20 shrink-0 rounded-full object-cover ring-4 ring-[#fff]"
         />
         <div className="flex min-w-0 flex-col gap-[3px]">
-          <h2 className="truncate text-[28px] leading-[34px] text-[#000]">{fullName(profile)}</h2>
+          <h2 className="truncate text-[28px] leading-[34px] text-[#000]">
+            {name || <span className="inline-block h-7 w-40 animate-pulse rounded bg-[#e9ecef]" aria-label="Loading name" />}
+          </h2>
           <p className="text-sm leading-5 text-[#888]">{profile.tier}</p>
         </div>
       </div>
@@ -46,17 +56,23 @@ export function ProfileCard() {
       <hr className="mt-5 border-t border-[rgb(51_167_245/10%)]" />
 
       <dl className="mt-[18px] flex flex-col gap-[13px] text-base leading-5">
-        <div className="flex items-center justify-between gap-3">
-          <dt className="text-sm text-[#888]">Account ID:</dt>
-          <dd className="flex items-center gap-2 text-[#000]">
-            {profile.accountId}
-            <CopyButton value={profile.accountId} label="account ID" icon="/images/destinations/copy.svg" />
-          </dd>
-        </div>
-        <div className="flex items-center justify-between gap-3">
-          <dt className="text-sm text-[#888]">Member since:</dt>
-          <dd className="text-[#000]">{formatMemberSince(profile.memberSince)}</dd>
-        </div>
+        {me && (
+          <div className="flex items-center justify-between gap-3">
+            <dt className="shrink-0 text-sm text-[#888]">Account ID:</dt>
+            <dd className="flex min-w-0 items-center gap-2 text-[#000]">
+              <span className="truncate" title={me.id}>
+                {me.id}
+              </span>
+              <CopyButton value={me.id} label="account ID" icon="/images/destinations/copy.svg" />
+            </dd>
+          </div>
+        )}
+        {me?.created_at && (
+          <div className="flex items-center justify-between gap-3">
+            <dt className="text-sm text-[#888]">Member since:</dt>
+            <dd className="text-[#000]">{formatMemberSince(me.created_at)}</dd>
+          </div>
+        )}
       </dl>
 
       <input ref={inputRef} type="file" accept="image/*" className="sr-only" tabIndex={-1} aria-hidden="true" onChange={choosePhoto} />

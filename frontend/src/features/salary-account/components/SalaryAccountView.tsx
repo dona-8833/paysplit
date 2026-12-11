@@ -92,7 +92,7 @@ function FailedState({ account }: { account: SalaryAccount }) {
 
 /** Account name, number and bank, with copy and share. */
 export function ActiveAccount({ account, compact = false }: { account: SalaryAccount; compact?: boolean }) {
-  const text = shareText(account)
+  const text = account.share_text ?? shareText(account)
   if (!account.account_number) return null
   return (
     <div className="flex flex-col gap-4">
@@ -208,6 +208,13 @@ export function SalaryAccountView({ variant = "page", className }: SalaryAccount
       case "failed":
         content = <FailedState account={data} />
         break
+      case "closed":
+        content = (
+          <StateMessage icon={<ShieldAlert aria-hidden="true" className="size-5" />} title="This salary account is closed.">
+            <Body>Payments into it are no longer accepted.</Body>
+          </StateMessage>
+        )
+        break
       case "suspended":
         content = (
           <StateMessage icon={<ShieldAlert aria-hidden="true" className="size-5" />} title="Your salary account is suspended">
@@ -226,7 +233,7 @@ export function SalaryAccountView({ variant = "page", className }: SalaryAccount
     <div className={cn("flex flex-col gap-4", className)}>
       {!summary && status && (
         <StatusBadge
-          tone={status === "active" ? "success" : status === "pending" ? "pending" : status === "not_requested" ? "neutral" : "attention"}
+          tone={status === "active" ? "success" : status === "pending" ? "pending" : status === "not_requested" || status === "closed" ? "neutral" : "attention"}
           label={STATUS_LABELS[status]}
           className="self-start"
         />
@@ -243,4 +250,5 @@ const STATUS_LABELS: Record<SalaryAccount["status"], string> = {
   active: "Active",
   failed: "Needs attention",
   suspended: "Suspended",
+  closed: "Closed",
 }

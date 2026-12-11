@@ -4,7 +4,16 @@ from typing import Protocol
 
 
 class EmailClient(Protocol):
-    def send(self, to: str, subject: str, html: str, text: str, idempotency_key: str) -> str:
+    def send(
+        self,
+        to: str,
+        subject: str,
+        html: str,
+        text: str,
+        idempotency_key: str,
+        headers: dict[str, str] | None = None,
+        tags: list[dict[str, str]] | None = None,
+    ) -> str:
         """Send one email and return the provider's message id."""
         ...
 

@@ -1,22 +1,28 @@
 """Authentication routes."""
 
+from uuid import UUID
+
 from fastapi import APIRouter, BackgroundTasks, Cookie, Depends, Request, Response
 from fastapi.responses import JSONResponse
 from sqlalchemy.orm import Session
 
-from app.api.deps import current_user, request_ip
+from app.api.deps import current_session_family, current_user, request_ip
 from app.core.config import get_settings
 from app.core.exceptions import AppError
 from app.core.rate_limit import limiter
 from app.db.session import get_db
-from app.modules.auth import service
+from app.modules.audit.service import record
+from app.modules.auth import service, step_up
 from app.modules.auth.schemas import (
     EmailCodeRequest,
     EmailRequest,
     LoginRequest,
+    PasswordChangeRequest,
     RegisterRequest,
     RegisterResponse,
     SessionResponse,
+    StepUpRequest,
+    StepUpResponse,
     VerifyResponse,
 )
 from app.modules.notifications.service import send_account_exists, send_verification_code
@@ -226,3 +232,47 @@ def logout(
     response = Response(status_code=204)
     clear_refresh_cookie(response)
     return response
+
+
+@router.post("/step-up", response_model=StepUpResponse)
+def create_step_up(
+    data: StepUpRequest,
+    request: Request,
+    user: User = Depends(current_user),
+    session: Session = Depends(get_db),
+) -> StepUpResponse:
+    """Re-confirms the password; the token it returns authorises one sensitive change."""
+    ip = request_ip(request)
+    limiter.check(f"step_up:user:{user.id}", 5, 900)
+    try:
+        service.check_password(session, user, data.password, ip, "step_up")
+    except AppError:
+        session.commit()  # keep the audit record of the failed attempt
+        raise
+    token, ttl = step_up.issue(session, user)
+    record(session, "auth.step_up", user.id, ip)
+    session.commit()
+    return StepUpResponse(step_up_token=token, expires_in=ttl)
+
+
+@router.put("/password", status_code=204)
+def change_password(
+    data: PasswordChangeRequest,
+    request: Request,
+    user: User = Depends(current_user),
+    family: UUID | None = Depends(current_session_family),
+    session: Session = Depends(get_db),
+) -> Response:
+    """
+    Changes the password and signs every other device out. This device keeps its refresh
+    session: its current access token stops working, and the client refreshes from the cookie.
+    """
+    ip = request_ip(request)
+    limiter.check(f"password_change:user:{user.id}", 5, 900)
+    try:
+        service.change_password(session, user, data.current_password, data.new_password, ip, family)
+    except AppError:
+        session.commit()
+        raise
+    session.commit()
+    return Response(status_code=204)

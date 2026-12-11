@@ -27,7 +27,16 @@ class BrevoEmailClient:
     def __init__(self, timeout: float = 10) -> None:
         self.timeout = timeout
 
-    def send(self, to: str, subject: str, html: str, text: str, idempotency_key: str) -> str:
+    def send(
+        self,
+        to: str,
+        subject: str,
+        html: str,
+        text: str,
+        idempotency_key: str,
+        headers: dict[str, str] | None = None,
+        tags: list[dict[str, str]] | None = None,
+    ) -> str:
         settings = get_settings()
         if not settings.brevo_api_key:
             # Local development without a key: nothing is sent; registration still succeeds.
@@ -44,8 +53,10 @@ class BrevoEmailClient:
             "textContent": text,
             # Brevo has no idempotency header; the id is kept on the message for tracing.
             # Duplicates are prevented before sending by the notifications event key.
-            "headers": {"X-PaySplit-Notification-Id": idempotency_key},
+            "headers": {"X-PaySplit-Notification-Id": idempotency_key, **(headers or {})},
         }
+        if tags:
+            payload["tags"] = [tag["value"] for tag in tags]
         request = Request(
             BREVO_SEND_URL,
             method="POST",

@@ -51,6 +51,7 @@ export type KycStatus =
 /** Known reason codes; the server may add more, so any string is accepted. */
 export type KnownReasonCode =
   | "ACCOUNT_SUSPENDED"
+  | "ACCOUNT_CLOSING"
   | "EMAIL_NOT_VERIFIED"
   | "PROFILE_INCOMPLETE"
   | "KYC_NOT_STARTED"

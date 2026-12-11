@@ -6,11 +6,15 @@ from app.modules.auth.router import router as auth_router
 from app.modules.beneficiaries.router import banks_router
 from app.modules.beneficiaries.router import router as beneficiaries_router
 from app.modules.kyc.router import router as kyc_router
+from app.modules.notifications.router import log_router as notification_log_router
+from app.modules.notifications.router import public_router as notification_public_router
+from app.modules.notifications.router import router as notification_preferences_router
 from app.modules.salary_account.router import router as salary_account_router
 from app.modules.split_rules.router import router as split_rules_router
 from app.modules.splits.router import router as splits_router
 from app.modules.transactions.dashboard import router as dashboard_router
 from app.modules.transactions.router import router as transactions_router
+from app.modules.users.closure_router import router as closure_router
 from app.modules.users.router import router as users_router
 from app.modules.wallets.router import router as wallets_router
 
@@ -19,6 +23,7 @@ api_router.include_router(webhooks_router, prefix="/webhooks", tags=["webhooks"]
 api_router.include_router(meta_router)
 api_router.include_router(auth_router)
 api_router.include_router(users_router)
+api_router.include_router(closure_router)
 api_router.include_router(kyc_router)
 api_router.include_router(salary_account_router)
 api_router.include_router(wallets_router)
@@ -28,3 +33,6 @@ api_router.include_router(split_rules_router)
 api_router.include_router(splits_router)
 api_router.include_router(transactions_router)
 api_router.include_router(dashboard_router)
+api_router.include_router(notification_preferences_router)
+api_router.include_router(notification_log_router)
+api_router.include_router(notification_public_router)

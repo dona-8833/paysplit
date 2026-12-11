@@ -1,9 +1,10 @@
 import { useState, type ReactNode } from "react"
 import { cn } from "cn"
 import { Link, NavLink, Outlet, useLocation } from "react-router"
-import { ArrowLeftRight, LayoutDashboard, Split, Wallet, type LucideIcon } from "lucide-react"
+import { ArrowLeftRight, LayoutDashboard, Settings, Split, Wallet, type LucideIcon } from "lucide-react"
 
 import { useFirstName } from "@/features/auth/hooks"
+import { ClosureBanner } from "@/features/settings/components/ClosureBanner"
 import { useProfile } from "@/lib/profile"
 import { ProfileMenu } from "./ProfileMenu"
 
@@ -14,6 +15,8 @@ type NavItem = {
   alsoActiveFor?: string[]
   /** Icon shown in the mobile bottom tab bar. */
   icon: LucideIcon
+  /** Only in the bottom tab bar: on desktop it's reached from the profile menu. */
+  mobileOnly?: boolean
 }
 
 const NAV_ITEMS: NavItem[] = [
@@ -21,6 +24,7 @@ const NAV_ITEMS: NavItem[] = [
   { label: "Transactions", to: "/transactions", icon: ArrowLeftRight },
   { label: "Destination", to: "/wallet", icon: Wallet },
   { label: "Split Rules", to: "/split-rules", alsoActiveFor: ["/splits"], icon: Split },
+  { label: "Settings", to: "/settings", icon: Settings, mobileOnly: true },
 ]
 
 /** True when the current path belongs to a nav item's extra sections (e.g. onboarding under Dashboard). */
@@ -38,7 +42,7 @@ function BottomNav() {
       aria-label="Primary"
       className="fixed inset-x-0 bottom-0 z-30 border-t border-[#e4e4e4] bg-[#fff] pb-[env(safe-area-inset-bottom)] font-inter lg:hidden"
     >
-      <ul className="mx-auto grid h-16 max-w-[640px] grid-cols-4">
+      <ul className="mx-auto grid h-16 max-w-[640px] grid-cols-5">
         {NAV_ITEMS.map((item) => {
           const Icon = item.icon
           return (
@@ -78,7 +82,7 @@ function TopBar() {
       </Link>
 
       <nav aria-label="Primary" className="hidden h-[62px] shrink-0 items-stretch justify-center border-b border-[#e2e3de] lg:flex">
-        {NAV_ITEMS.map((item) => (
+        {NAV_ITEMS.filter((item) => !item.mobileOnly).map((item) => (
           <NavLink
             key={item.to}
             to={item.to}
@@ -178,6 +182,7 @@ export function AppShell() {
   return (
     <div className="flex min-h-screen flex-col bg-[#fbfdff] font-inter text-[#171918] [color-scheme:light]">
       <TopBar />
+      <ClosureBanner />
       <main className="flex w-full flex-1 flex-col items-center pb-[calc(104px+env(safe-area-inset-bottom))] lg:pb-10">
         <Outlet />
       </main>

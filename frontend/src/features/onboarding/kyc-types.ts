@@ -13,7 +13,14 @@ export type Country = {
   dial_code: string
 }
 
-/** GET and PUT /me/profile. */
+/** A requested email change waiting for its code (FR-25). */
+export type PendingEmailChange = { new_email_masked: string; expires_at: string }
+
+/**
+ * GET, PUT and PATCH /me/profile. The fields after `profile_complete` are FR-25 additions; they are
+ * optional because older servers don't send them, and the UI falls back to the safe reading
+ * (name not editable, country locked once verification has started, no pending change).
+ */
 export type ProfileOut = {
   first_name: string
   last_name: string
@@ -22,6 +29,12 @@ export type ProfileOut = {
   phone_e164: string | null
   phone_masked: string | null
   profile_complete: boolean
+  email_masked?: string | null
+  country_name?: string | null
+  name_editable?: boolean
+  name_locked_reason?: string | null
+  country_editable?: boolean
+  pending_email_change?: PendingEmailChange | null
 }
 
 /** PUT /me/profile body. `phone` may be national or E.164; the server normalises it. */

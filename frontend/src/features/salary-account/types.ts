@@ -1,6 +1,6 @@
 /** Types for /salary-account and /me/salary-schedule (FR-07, FR-08). */
 
-export type SalaryAccountStatus = "not_requested" | "pending" | "active" | "failed" | "suspended"
+export type SalaryAccountStatus = "not_requested" | "pending" | "active" | "failed" | "suspended" | "closed"
 
 export type RequiredField = {
   key: string
@@ -26,6 +26,8 @@ export type SalarySchedule = {
   next_expected_split_date: string | null
   cycle_status: CycleStatus | null
   is_estimate: true
+  /** What changing the day does to this month's split, in the server's words (FR-25). */
+  impact_note: string | null
 }
 
 export type SalaryAccount = {
@@ -51,6 +53,7 @@ export const EMPTY_SCHEDULE: SalarySchedule = {
   next_expected_split_date: null,
   cycle_status: null,
   is_estimate: true,
+  impact_note: null,
 }
 
 const CYCLE_STATUSES: readonly string[] = ["upcoming", "awaited", "received"]
@@ -69,6 +72,7 @@ export function toSchedule(raw: Record<string, unknown> | null | undefined): Sal
     next_expected_split_date: str(raw.next_expected_split_date),
     cycle_status: cycle && CYCLE_STATUSES.includes(cycle) ? (cycle as CycleStatus) : null,
     is_estimate: true,
+    impact_note: str(raw.impact_note),
   }
 }
 

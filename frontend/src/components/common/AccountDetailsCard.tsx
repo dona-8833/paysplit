@@ -5,8 +5,8 @@ import { CopyButton } from "./CopyButton"
 
 type AccountDetailsCardProps = {
   accountNumber: string
-  /** Label / value pairs under the number, e.g. Account Name and Bank Name. */
-  details: { label: string; value: ReactNode }[]
+  /** Label / value pairs under the number, e.g. Account Name and Bank Name. `copy` adds a copy button. */
+  details: { label: string; value: ReactNode; copy?: { value: string; label: string } }[]
   className?: string
 }
 
@@ -26,10 +26,13 @@ export function AccountDetailsCard({ accountNumber, details, className }: Accoun
         </div>
         <CopyButton value={accountNumber} label="account number" icon="/images/destinations/copy.svg" />
       </div>
-      {details.map(({ label, value }) => (
-        <div key={label} className="flex flex-col gap-[3px]">
-          <dt className="text-sm leading-5 font-light text-[#8d8d8d]">{label}</dt>
-          <dd className="text-base leading-[22px] text-[#000]">{value}</dd>
+      {details.map(({ label, value, copy }) => (
+        <div key={label} className="flex items-end justify-between gap-3">
+          <div className="flex min-w-0 flex-col gap-[3px]">
+            <dt className="text-sm leading-5 font-light text-[#8d8d8d]">{label}</dt>
+            <dd className="text-base leading-[22px] text-[#000]">{value}</dd>
+          </div>
+          {copy?.value && <CopyButton value={copy.value} label={copy.label} icon="/images/destinations/copy.svg" />}
         </div>
       ))}
     </dl>

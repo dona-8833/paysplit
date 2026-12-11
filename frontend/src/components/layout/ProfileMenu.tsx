@@ -91,7 +91,7 @@ export function ProfileMenu({ open, onClose }: ProfileMenuProps) {
           Log Out
         </Button>
         <Button asChild variant="brand" size="xl">
-          <Link to="/settings" onClick={close}>
+          <Link to="/settings/profile" onClick={close}>
             View Profile
           </Link>
         </Button>

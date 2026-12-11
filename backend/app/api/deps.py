@@ -38,6 +38,17 @@ def current_user(
     return user
 
 
+def current_session_family(
+    credentials: HTTPAuthorizationCredentials | None = Depends(bearer),
+) -> UUID | None:
+    """The refresh-token family the access token came from ("sid"); None for older tokens."""
+    claims = decode_access_token(credentials.credentials) if credentials else None
+    try:
+        return UUID(str(claims["sid"])) if claims and claims.get("sid") else None
+    except ValueError:
+        return None
+
+
 def require_email_verified(user: User = Depends(current_user)) -> User:
     if user.email_verified_at is None:
         from app.core.exceptions import AppError

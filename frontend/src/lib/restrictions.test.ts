@@ -23,6 +23,18 @@ describe("describeRestriction (FR-06)", () => {
     })
   })
 
+  it("points ACCOUNT_CLOSING at the closure request (FR-25)", () => {
+    expect(
+      describeRestriction(
+        error("ACTION_RESTRICTED", "", { action: "beneficiary_transfer", reason_code: "ACCOUNT_CLOSING", unlock_step: null }),
+      ),
+    ).toEqual({
+      code: "ACTION_RESTRICTED",
+      message: "Your account is being closed, so money can't move out.",
+      next: { kind: "unlock", to: "/settings/close-account", label: "View closure request" },
+    })
+  })
+
   it("builds the message from the action and step when the server sends none", () => {
     const restriction = describeRestriction({
       code: "ACTION_RESTRICTED",

@@ -20,7 +20,7 @@ from app.core.security import (
 from app.modules.audit.service import record
 from app.modules.auth.models import AuthToken, RefreshSession
 from app.modules.auth.schemas import RegisterRequest
-from app.modules.notifications.service import queue_email
+from app.modules.notifications.service import notify, queue_email
 from app.modules.users.models import User
 from app.modules.users.repository import get_by_email, get_by_id
 
@@ -117,6 +117,8 @@ def verify(session: Session, email: str, code: str, ip: str) -> tuple[User, str,
         )
     user.email_verified_at = now
     token.used_at = now
+    if getattr(user, "email", None):
+        queue_email(session, user, f"welcome:{user.id}", "welcome")
     record(session, "auth.email_verified", user.id, ip)
     access, expires, refresh = issue_session(session, user, ip)
     return user, access, expires, refresh
@@ -171,14 +173,15 @@ def issue_session(
     family_id: UUID | None = None,
 ) -> tuple[str, int, str]:
     """New access token, plus a refresh token stored only as a hash: (access, ttl, refresh)."""
-    access, expires = create_access_token(user.id, user.token_version)
+    family = family_id or uuid4()
+    access, expires = create_access_token(user.id, user.token_version, family)
     refresh = new_refresh_token()
     session.add(
         RefreshSession(
             principal_type="user",
             principal_id=user.id,
             token_hash=refresh_hash(refresh),
-            family_id=family_id or uuid4(),
+            family_id=family,
             expires_at=utc_now() + timedelta(days=get_settings().refresh_token_ttl_days),
             ip=ip,
             user_agent=(user_agent or "")[:512] or None,
@@ -199,6 +202,11 @@ def login(
         record(session, "auth.login_failed", user.id, ip, {"reason": "bad_password"})
         raise AppError(*INVALID_CREDENTIALS)
     # Past this point the password was right, so naming the account's state reveals nothing new.
+    if user.status == "closed":
+        record(session, "auth.login_failed", user.id, ip, {"reason": "account_closed"})
+        raise AppError(
+            "ACCOUNT_CLOSED", "This account is closed. Contact support if you need help.", 403
+        )
     if user.status != "active":
         record(session, "auth.login_failed", user.id, ip, {"reason": f"account_{user.status}"})
         raise AppError("ACCOUNT_DISABLED", "This account is not active. Contact support.", 403)
@@ -262,3 +270,64 @@ def logout(session: Session, token: str | None, ip: str) -> None:
         return
     _revoke_family(session, current.family_id)
     record(session, "auth.logged_out", current.principal_id, ip)
+
+
+# --- Account security: step-up, password change, other devices (FR-25) -------------------------
+
+INVALID_PASSWORD = ("INVALID_PASSWORD", "That password isn't right.", 401)
+
+
+def check_password(session: Session, user: User, password: str, ip: str, purpose: str) -> None:
+    """Raises 401 INVALID_PASSWORD (and audits it) unless `password` is the user's."""
+    if not verify_password(password, user.password_hash):
+        record(session, "auth.password_check_failed", user.id, ip, {"purpose": purpose})
+        raise AppError(*INVALID_PASSWORD)
+
+
+def sign_out_other_devices(session: Session, user: User, keep_family: UUID | None) -> None:
+    """
+    Ends every other session: all access tokens stop working (token_version), and every refresh
+    family except this device's is revoked, so only this device can get a fresh access token.
+    """
+    user.token_version += 1
+    statement = update(RefreshSession).where(
+        RefreshSession.principal_type == "user",
+        RefreshSession.principal_id == user.id,
+        RefreshSession.revoked_at.is_(None),
+    )
+    if keep_family is not None:
+        statement = statement.where(RefreshSession.family_id != keep_family)
+    session.execute(statement.values(revoked_at=utc_now()))
+
+
+def change_password(
+    session: Session,
+    user: User,
+    current_password: str,
+    new_password: str,
+    ip: str,
+    keep_family: UUID | None,
+) -> None:
+    check_password(session, user, current_password, ip, "password_change")
+    fields: dict[str, str] = {}
+    if new_password == current_password:
+        fields["new_password"] = "Choose a password that's different from your current one."
+    elif new_password.lower() == user.email.lower():
+        fields["new_password"] = "Password must not equal the email."
+    if fields:
+        raise AppError("VALIDATION_ERROR", "Check the highlighted fields.", 422, fields=fields)
+    user.password_hash = hash_password(new_password)
+    sign_out_other_devices(session, user, keep_family)
+    record(session, "auth.password_changed", user.id, ip)
+    queue_security_alert(session, user, "password_changed")
+
+
+def queue_security_alert(session: Session, user: User, change: str) -> None:
+    """Tells the account's email address about a security change (mandatory notification)."""
+    notify(
+        session,
+        user,
+        "security_alert",
+        f"security_alert:{change}:{user.id}:{uuid4()}",
+        {"change": change.replace("_", " ")},
+    )

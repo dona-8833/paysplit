@@ -307,7 +307,8 @@ describe("dashboard summary (FR-21)", () => {
 
 describe("signed-in routes", () => {
   it("are all behind the sign-in and verified-email guards", () => {
-    const shell = router.routes[0].children!.find((route) => route.path !== "/")!
+    // The app shell is the top-level route without a path of its own (the others are public pages).
+    const shell = router.routes[0].children!.find((route) => route.path === undefined)!
     const guarded = shell.children![0]
     expect(isValidElement(guarded.element) && guarded.element.type).toBe(RequireAuth)
     expect(shell.children).toHaveLength(1)
