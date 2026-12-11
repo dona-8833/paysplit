@@ -4,7 +4,7 @@ import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { defineConfig, loadEnv, type Plugin } from 'vite'
 
-import { disallowedEnvKeys, disallowedEnvMessage } from './src/config/env-keys.ts'
+import { disallowedEnvKeys, disallowedEnvMessage, isPlatformEnvKey } from './src/config/env-keys.ts'
 
 /**
  * Fails dev and build when any VITE_ variable outside src/config/env-keys.ts is set (in .env files
@@ -14,6 +14,11 @@ function envAllowlist(): Plugin {
   return {
     name: 'paysplit-env-allowlist',
     config(_, { mode }) {
+      // Vite reads the environment after config hooks run, so removing the platform's own VITE_
+      // variables here keeps them out of import.meta.env and out of the bundle.
+      for (const key of Object.keys(process.env)) {
+        if (isPlatformEnvKey(key)) delete process.env[key]
+      }
       const extra = disallowedEnvKeys(Object.keys(loadEnv(mode, process.cwd(), 'VITE_')))
       if (extra.length) throw new Error(disallowedEnvMessage(extra))
     },

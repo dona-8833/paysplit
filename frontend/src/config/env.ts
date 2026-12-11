@@ -36,7 +36,13 @@ export function parseEnv(source: Record<string, unknown>): AppEnv {
 
 /** The app's environment, read now. Cheap, so callers read it when needed (tests can stub it). */
 export function getEnv() {
-  return parseEnv(import.meta.env)
+  // Each key is read by name: passing import.meta.env whole would make Vite copy every VITE_
+  // variable present at build time into the bundle.
+  return parseEnv({
+    VITE_API_BASE_URL: import.meta.env.VITE_API_BASE_URL,
+    VITE_APP_ENV: import.meta.env.VITE_APP_ENV,
+    PROD: import.meta.env.PROD,
+  })
 }
 
 /** Checked once at startup, so a bad configuration fails before anything renders. */
