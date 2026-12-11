@@ -100,7 +100,11 @@ const list = <T,>(value: unknown): T[] => (Array.isArray(value) ? (value as T[])
 
 /** GET /transactions/{id}/trace. Lists the server leaves out are empty, not a crash. */
 export async function getTransactionTrace(transactionId: string): Promise<TransactionTrace> {
-  const raw = await api.get<Raw>(`/transactions/${id(transactionId)}/trace`)
+  return toTrace(await api.get<Raw>(`/transactions/${id(transactionId)}/trace`))
+}
+
+/** A trace payload (customer or admin endpoint) with every list present. */
+export function toTrace(raw: Raw): TransactionTrace {
   const payout = isRecord(raw.payout) ? (raw.payout as Raw) : null
   return {
     ...(raw as unknown as TransactionTrace),

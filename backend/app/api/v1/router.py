@@ -3,6 +3,8 @@ from fastapi import APIRouter
 from app.api.v1.meta import router as meta_router
 from app.api.v1.system import router as system_router
 from app.api.v1.webhooks import router as webhooks_router
+from app.modules.admin.router import auth_router as admin_auth_router
+from app.modules.admin.router import router as admin_router
 from app.modules.audit.router import router as security_activity_router
 from app.modules.auth.router import router as auth_router
 from app.modules.beneficiaries.router import banks_router
@@ -39,4 +41,6 @@ api_router.include_router(transactions_router)
 api_router.include_router(dashboard_router)
 api_router.include_router(notification_preferences_router)
 api_router.include_router(notification_log_router)
+api_router.include_router(admin_auth_router)
+api_router.include_router(admin_router)
 api_router.include_router(notification_public_router)

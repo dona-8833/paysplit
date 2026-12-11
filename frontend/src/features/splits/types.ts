@@ -11,7 +11,7 @@ export type RunNowAllowance = { allowed: boolean; reason_code: string | null; me
 export type ExecutionSummary = {
   id: string
   reference: string
-  trigger: "automatic" | "manual"
+  trigger: "automatic" | "manual" | "admin"
   executed_at: string
   pay_cycle: string | null
   salary_amount_minor: number

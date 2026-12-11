@@ -38,6 +38,17 @@ def new_transaction(session: Session, **values: object) -> Transaction:
     return row
 
 
+#: Salary credits from an admin's test pay-in (FR-32) carry this source type and label.
+TEST_PAYIN_SOURCE = "admin_test_payin"
+TEST_PAYIN_LABEL = "Test salary pay-in"
+
+
+def type_label(row: Transaction) -> str:
+    if row.type == "salary_credit" and row.source_type == TEST_PAYIN_SOURCE:
+        return TEST_PAYIN_LABEL
+    return LABELS.get(row.type, row.type)
+
+
 def receipt_available(row: Transaction) -> bool:
     return row.status == "successful" and row.type in {
         "salary_credit",
@@ -63,7 +74,7 @@ def item(row: Transaction) -> TransactionListItem:
         id=row.id,
         reference=row.reference,
         type=row.type,
-        type_label=LABELS.get(row.type, row.type),
+        type_label=type_label(row),
         direction=direction(row.direction),
         description=row.description,
         category=row.destination_category,

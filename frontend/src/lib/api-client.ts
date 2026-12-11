@@ -16,57 +16,6 @@ export function apiBaseUrl() {
   return `${getEnv().apiBaseUrl.replace(/\/+$/, "")}${API_PREFIX}`
 }
 
-let accessToken: string | null = null
-const tokenListeners = new Set<() => void>()
-
-export function getAccessToken() {
-  return accessToken
-}
-
-export function setAccessToken(token: string) {
-  accessToken = token
-  sessionChecked = true
-  tokenListeners.forEach((listener) => listener())
-}
-
-export function clearAccessToken() {
-  accessToken = null
-  sessionChecked = true
-  tokenListeners.forEach((listener) => listener())
-}
-
-/**
- * Whether we've asked the server for a session since the page loaded (restoreSession), so
- * guards can tell "not signed in" from "not checked yet". Signing in or out also settles it.
- */
-let sessionChecked = false
-
-export function isSessionChecked() {
-  return sessionChecked
-}
-
-function markSessionChecked() {
-  if (sessionChecked) return
-  sessionChecked = true
-  tokenListeners.forEach((listener) => listener())
-}
-
-/** For tests: forget the token and whether the session was checked. */
-export function resetSession() {
-  accessToken = null
-  sessionChecked = false
-  refreshInFlight = null
-  tokenListeners.forEach((listener) => listener())
-}
-
-/** Subscribe to token changes (for useSyncExternalStore). Returns an unsubscribe function. */
-export function subscribeAccessToken(listener: () => void) {
-  tokenListeners.add(listener)
-  return () => {
-    tokenListeners.delete(listener)
-  }
-}
-
 /** Error code used when the request never reached the server or the reply was unreadable. */
 export const NETWORK_ERROR = "NETWORK_ERROR"
 
@@ -145,6 +94,219 @@ export async function toApiError(response: Response): Promise<ApiError> {
   })
 }
 
+export type RequestOptions = Omit<RequestInit, "body"> & {
+  body?: unknown
+  /** Sent as the Idempotency-Key header. Get it from useIdempotencyKey (lib/idempotency.ts). */
+  idempotencyKey?: string
+}
+
+/** What /auth/login, /auth/refresh and /auth/verify-email return. */
+export type SessionPayload = { access_token: string; token_type?: string; expires_in: number }
+
+export type ApiClientOptions = {
+  /** POST endpoint that trades the HttpOnly refresh cookie for a new access token. */
+  refreshPath: string
+  /** Path prefixes that must never trigger a refresh-and-retry themselves (sign-in, refresh...). */
+  noRetry: readonly string[]
+  /** 401 codes that mean a wrong credential on a live session: refreshing would not help. */
+  noRefreshCodes: readonly string[]
+  /** Called with every error response before the request's promise rejects. */
+  onErrorResponse?: (error: ApiError) => void
+}
+
+/**
+ * One API client: its own in-memory access token, its own refresh call and its own 401 handling.
+ * The customer app and the admin console each build one, so their tokens never mix.
+ */
+export function createApiClient({ refreshPath, noRetry, noRefreshCodes, onErrorResponse }: ApiClientOptions) {
+  let accessToken: string | null = null
+  /**
+   * Whether we've asked the server for a session since the page loaded (restoreSession), so
+   * guards can tell "not signed in" from "not checked yet". Signing in or out also settles it.
+   */
+  let sessionChecked = false
+  let refreshInFlight: Promise<SessionPayload | null> | null = null
+  const tokenListeners = new Set<() => void>()
+  const sessionLostListeners = new Set<() => void>()
+  const sessionListeners = new Set<(session: SessionPayload) => void>()
+  const refreshFailedListeners = new Set<(error: ApiError) => void>()
+
+  const notify = () => tokenListeners.forEach((listener) => listener())
+
+  function setAccessToken(token: string) {
+    accessToken = token
+    sessionChecked = true
+    notify()
+  }
+
+  function clearAccessToken() {
+    accessToken = null
+    sessionChecked = true
+    notify()
+  }
+
+  function markSessionChecked() {
+    if (sessionChecked) return
+    sessionChecked = true
+    notify()
+  }
+
+  async function rawRequest<T>(
+    path: string,
+    { body, headers, idempotencyKey, ...init }: RequestOptions = {},
+    withToken = true,
+  ): Promise<T> {
+    const requestHeaders = new Headers(headers)
+    requestHeaders.set("Accept", "application/json")
+    if (idempotencyKey) requestHeaders.set("Idempotency-Key", idempotencyKey)
+    if (body !== undefined) requestHeaders.set("Content-Type", "application/json")
+    if (withToken && accessToken) requestHeaders.set("Authorization", `Bearer ${accessToken}`)
+
+    let response: Response
+    try {
+      response = await fetch(`${apiBaseUrl()}${path}`, {
+        ...init,
+        headers: requestHeaders,
+        credentials: "include",
+        body: body === undefined ? undefined : JSON.stringify(body),
+      })
+    } catch {
+      throw new ApiError({
+        status: 0,
+        code: NETWORK_ERROR,
+        message: "We couldn't reach PaySplit. Check your connection and try again.",
+      })
+    }
+
+    if (!response.ok) {
+      const error = await toApiError(response)
+      onErrorResponse?.(error)
+      throw error
+    }
+    if (response.status === 204) return undefined as T
+    try {
+      // 202 replies (e.g. "forgot password") may have no body at all.
+      const text = await response.text()
+      return (text ? JSON.parse(text) : undefined) as T
+    } catch {
+      throw new ApiError({
+        status: response.status,
+        code: NETWORK_ERROR,
+        message: "The server sent a response we couldn't read.",
+      })
+    }
+  }
+
+  /**
+   * Trades the HttpOnly refresh cookie for a new access token. Concurrent callers share one request:
+   * the server rotates the refresh token on every call and treats a reused token as theft, so two
+   * parallel refreshes would sign the user out. Resolves null when there is no valid session.
+   */
+  function refreshAccessToken(): Promise<SessionPayload | null> {
+    refreshInFlight ??= (async () => {
+      try {
+        const session = await rawRequest<SessionPayload>(refreshPath, { method: "POST" }, false)
+        setAccessToken(session.access_token)
+        sessionListeners.forEach((listener) => listener(session))
+        return session
+      } catch (error) {
+        if (isApiError(error) && error.status === 401) {
+          clearAccessToken()
+          refreshFailedListeners.forEach((listener) => listener(error))
+          return null
+        }
+        throw error
+      } finally {
+        refreshInFlight = null
+        markSessionChecked()
+      }
+    })()
+    return refreshInFlight
+  }
+
+  /**
+   * Calls `${apiBaseUrl()}${path}` and returns the parsed JSON body, or throws an ApiError.
+   * A 401 with an access token attached refreshes the session once and retries.
+   */
+  async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
+    const hadToken = Boolean(accessToken)
+    try {
+      return await rawRequest<T>(path, options)
+    } catch (error) {
+      // A wrong password or code on a live session is a 401 too, but the session is fine:
+      // refreshing and resending would only spend a second attempt.
+      const retryable =
+        hadToken &&
+        isApiError(error) &&
+        error.status === 401 &&
+        !noRefreshCodes.includes(error.code) &&
+        !noRetry.some((route) => path.startsWith(route))
+      if (!retryable) throw error
+      const session = await refreshAccessToken().catch(() => null)
+      if (!session) {
+        clearAccessToken()
+        sessionLostListeners.forEach((listener) => listener())
+        throw error
+      }
+      return rawRequest<T>(path, options)
+    }
+  }
+
+  const subscribe = <T,>(set: Set<T>, listener: T) => {
+    set.add(listener)
+    return () => {
+      set.delete(listener)
+    }
+  }
+
+  return {
+    getAccessToken: () => accessToken,
+    setAccessToken,
+    clearAccessToken,
+    isSessionChecked: () => sessionChecked,
+    /** For tests: forget the token and whether the session was checked. */
+    resetSession() {
+      accessToken = null
+      sessionChecked = false
+      refreshInFlight = null
+      notify()
+    },
+    /** Subscribe to token changes (for useSyncExternalStore). Returns an unsubscribe function. */
+    subscribeAccessToken: (listener: () => void) => subscribe(tokenListeners, listener),
+    /**
+     * Called when a signed-in request got a 401 and the refresh failed: the session is gone.
+     */
+    onSessionLost: (listener: () => void) => subscribe(sessionLostListeners, listener),
+    /** Called whenever a refresh produces a new session. */
+    onSessionRefreshed: (listener: (session: SessionPayload) => void) => subscribe(sessionListeners, listener),
+    /** Called with the 401 when a refresh is refused (e.g. SESSION_EXPIRED). */
+    onRefreshFailed: (listener: (error: ApiError) => void) => subscribe(refreshFailedListeners, listener),
+    refreshAccessToken,
+    /** On first load: recover the session from the refresh cookie. Network trouble counts as signed out. */
+    async restoreSession() {
+      if (accessToken) {
+        markSessionChecked()
+        return
+      }
+      try {
+        await refreshAccessToken()
+      } catch {
+        markSessionChecked()
+      }
+    },
+    request,
+    api: {
+      get: <T,>(path: string, init?: RequestOptions) => request<T>(path, { ...init, method: "GET" }),
+      post: <T,>(path: string, body?: unknown, init?: RequestOptions) => request<T>(path, { ...init, method: "POST", body }),
+      put: <T,>(path: string, body?: unknown, init?: RequestOptions) => request<T>(path, { ...init, method: "PUT", body }),
+      patch: <T,>(path: string, body?: unknown, init?: RequestOptions) => request<T>(path, { ...init, method: "PATCH", body }),
+      delete: <T,>(path: string, init?: RequestOptions) => request<T>(path, { ...init, method: "DELETE" }),
+    },
+  }
+}
+
+export type ApiClient = ReturnType<typeof createApiClient>
+
 /** 403 code the backend uses when onboarding (KYC, salary account...) blocks an action. */
 export const ACTION_RESTRICTED = "ACTION_RESTRICTED"
 
@@ -165,160 +327,28 @@ export function onActionRestricted(listener: (error: ApiError) => void) {
   }
 }
 
-type RequestOptions = Omit<RequestInit, "body"> & {
-  body?: unknown
-  /** Sent as the Idempotency-Key header. Get it from useIdempotencyKey (lib/idempotency.ts). */
-  idempotencyKey?: string
-}
-
-const sessionLostListeners = new Set<() => void>()
-
-/**
- * Called when a signed-in request got a 401 and the refresh failed: the session is gone. The app
- * registers one listener that clears the query cache and anything else held for the user.
- */
-export function onSessionLost(listener: () => void) {
-  sessionLostListeners.add(listener)
-  return () => {
-    sessionLostListeners.delete(listener)
-  }
-}
-
-/**
- * Calls `${apiBaseUrl()}${path}` and returns the parsed JSON body, or throws an ApiError.
- * A 401 with an access token attached refreshes the session once and retries.
- */
-export async function apiRequest<T>(path: string, options: RequestOptions = {}): Promise<T> {
-  const hadToken = Boolean(accessToken)
-  try {
-    return await rawRequest<T>(path, options)
-  } catch (error) {
-    // A wrong password (step-up, password change) is a 401 too, but the session is fine: refreshing
-    // and resending would only spend a second password attempt.
-    const retryable =
-      hadToken &&
-      isApiError(error) &&
-      error.status === 401 &&
-      error.code !== INVALID_PASSWORD &&
-      !NO_RETRY.some((route) => path.startsWith(route))
-    if (!retryable) throw error
-    const session = await refreshAccessToken().catch(() => null)
-    if (!session) {
-      clearAccessToken()
-      sessionLostListeners.forEach((listener) => listener())
-      throw error
-    }
-    return rawRequest<T>(path, options)
-  }
-}
-
-async function rawRequest<T>(
-  path: string,
-  { body, headers, idempotencyKey, ...init }: RequestOptions = {},
-  withToken = true,
-): Promise<T> {
-  const requestHeaders = new Headers(headers)
-  requestHeaders.set("Accept", "application/json")
-  if (idempotencyKey) requestHeaders.set("Idempotency-Key", idempotencyKey)
-  if (body !== undefined) requestHeaders.set("Content-Type", "application/json")
-  if (withToken && accessToken) requestHeaders.set("Authorization", `Bearer ${accessToken}`)
-
-  let response: Response
-  try {
-    response = await fetch(`${apiBaseUrl()}${path}`, {
-      ...init,
-      headers: requestHeaders,
-      credentials: "include",
-      body: body === undefined ? undefined : JSON.stringify(body),
-    })
-  } catch {
-    throw new ApiError({
-      status: 0,
-      code: NETWORK_ERROR,
-      message: "We couldn't reach PaySplit. Check your connection and try again.",
-    })
-  }
-
-  if (!response.ok) {
-    const error = await toApiError(response)
+/** The customer app's client: /auth/refresh and the customer access token. */
+const customer = createApiClient({
+  refreshPath: "/auth/refresh",
+  noRetry: ["/auth/login", "/auth/refresh", "/auth/logout", "/auth/register", "/auth/verify-email"],
+  noRefreshCodes: [INVALID_PASSWORD],
+  onErrorResponse: (error) => {
     if (error.code === ACTION_RESTRICTED) restrictionListeners.forEach((listener) => listener(error))
-    throw error
-  }
-  if (response.status === 204) return undefined as T
-  try {
-    return (await response.json()) as T
-  } catch {
-    throw new ApiError({
-      status: response.status,
-      code: NETWORK_ERROR,
-      message: "The server sent a response we couldn't read.",
-    })
-  }
-}
+  },
+})
 
-/** What /auth/login, /auth/refresh and /auth/verify-email return. */
-export type SessionPayload = { access_token: string; token_type: string; expires_in: number }
+export const {
+  getAccessToken,
+  setAccessToken,
+  clearAccessToken,
+  isSessionChecked,
+  resetSession,
+  subscribeAccessToken,
+  onSessionLost,
+  onSessionRefreshed,
+  refreshAccessToken,
+  restoreSession,
+  api,
+} = customer
 
-let refreshInFlight: Promise<SessionPayload | null> | null = null
-const sessionListeners = new Set<(session: SessionPayload) => void>()
-
-/** Called whenever a refresh produces a new session (to seed the signed-in user's data). */
-export function onSessionRefreshed(listener: (session: SessionPayload) => void) {
-  sessionListeners.add(listener)
-  return () => {
-    sessionListeners.delete(listener)
-  }
-}
-
-/**
- * Trades the HttpOnly refresh cookie for a new access token. Concurrent callers share one request:
- * the server rotates the refresh token on every call and treats a reused token as theft, so two
- * parallel refreshes would sign the user out. Resolves null when there is no valid session.
- */
-export function refreshAccessToken(): Promise<SessionPayload | null> {
-  refreshInFlight ??= (async () => {
-    try {
-      const session = await rawRequest<SessionPayload>("/auth/refresh", { method: "POST" }, false)
-      setAccessToken(session.access_token)
-      sessionListeners.forEach((listener) => listener(session))
-      return session
-    } catch (error) {
-      if (isApiError(error) && error.status === 401) {
-        clearAccessToken()
-        return null
-      }
-      throw error
-    } finally {
-      refreshInFlight = null
-      markSessionChecked()
-    }
-  })()
-  return refreshInFlight
-}
-
-/** On first load: recover the session from the refresh cookie. Network trouble counts as signed out. */
-export async function restoreSession() {
-  if (accessToken) {
-    markSessionChecked()
-    return
-  }
-  try {
-    await refreshAccessToken()
-  } catch {
-    markSessionChecked()
-  }
-}
-
-/** Auth routes that must never trigger a refresh-and-retry themselves. */
-const NO_RETRY = ["/auth/login", "/auth/refresh", "/auth/logout", "/auth/register", "/auth/verify-email"]
-
-export const api = {
-  get: <T>(path: string, init?: RequestOptions) => apiRequest<T>(path, { ...init, method: "GET" }),
-  post: <T>(path: string, body?: unknown, init?: RequestOptions) =>
-    apiRequest<T>(path, { ...init, method: "POST", body }),
-  put: <T>(path: string, body?: unknown, init?: RequestOptions) =>
-    apiRequest<T>(path, { ...init, method: "PUT", body }),
-  patch: <T>(path: string, body?: unknown, init?: RequestOptions) =>
-    apiRequest<T>(path, { ...init, method: "PATCH", body }),
-  delete: <T>(path: string, init?: RequestOptions) => apiRequest<T>(path, { ...init, method: "DELETE" }),
-}
+export const apiRequest = customer.request

@@ -9,6 +9,7 @@ POST /api/v1/webhooks/didit (https://docs.didit.me/integration/webhooks):
 Bodies are never logged: they hold names and ID data. Failures log the event id and error type only.
 """
 
+import json
 import logging
 from datetime import UTC, datetime
 from uuid import UUID
@@ -18,6 +19,7 @@ from sqlalchemy import Connection, Engine, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.core.config import get_settings
 from app.core.exceptions import AppError
 from app.db.session import get_db
 from app.modules.kyc import service as provider_service
@@ -129,3 +131,143 @@ async def process_event(bind: Engine | Connection, event_id: UUID) -> None:
             user = session.get(User, verification.user_id)
             if user is not None:
                 await salary_service.start_queued(session, user)
+
+
+# --- Paystack: money arriving in a dedicated (salary) account ----------------------------------
+#
+# POST /api/v1/webhooks/paystack:
+# 1. Verify the signature over the raw body; refuse anything unsigned.
+# 2. Record the event once (unique provider + external id).
+# 3. For a credit to a dedicated account, re-verify the reference with Paystack (never trust the
+#    body's amount), then book it as a confirmed salary payment and split it
+#    (salary_account.inbound).
+# A failure is kept on the event ("failed") and retried from the admin pay-in's Check action.
+# Account numbers are never logged or stored on the event: only the matched salary account's id.
+
+PAYSTACK = "paystack"
+
+
+def _sender_masked(number: object) -> str | None:
+    digits = "".join(ch for ch in str(number or "") if ch.isdigit())
+    return f"******{digits[-4:]}" if len(digits) >= 4 else None
+
+
+@router.post("/paystack")
+async def paystack_webhook(request: Request, session: Session = Depends(get_db)) -> dict[str, str]:
+    from app.integrations.payments.paystack import PaystackProvider
+    from app.modules.salary_account.models import SalaryAccount
+
+    raw = await request.body()
+    headers = {key.lower(): value for key, value in request.headers.items()}
+    if get_settings().payments_provider != PAYSTACK:
+        raise AppError("NOT_FOUND", "Not found.", 404)
+    provider = PaystackProvider()
+    if not provider.verify_signature(headers, raw):
+        logger.warning("Paystack webhook rejected: bad signature (%d bytes)", len(raw))
+        raise AppError("INVALID_WEBHOOK_SIGNATURE", "Invalid webhook signature.", 401)
+    try:
+        parsed = provider.parse_event(raw)
+        body = json.loads(raw)
+    except (ValueError, AttributeError):
+        raise AppError("INVALID_WEBHOOK", "Invalid webhook payload.", 400) from None
+    data = body.get("data") or {}
+    auth = data.get("authorization") or {}
+    redacted: dict[str, object] = {"type": parsed.get("type"), "event": body.get("event")}
+    if parsed.get("type") == "InboundCredit":
+        receiver = str(parsed.get("receiver_account_number") or "")
+        account = (
+            session.scalar(select(SalaryAccount).where(SalaryAccount.account_number == receiver))
+            if receiver
+            else None
+        )
+        redacted.update(
+            {
+                "reference": parsed.get("reference"),
+                "salary_account_id": str(account.id) if account else None,
+                "sender_name": auth.get("sender_name") or parsed.get("sender_name"),
+                "sender_account_masked": _sender_masked(auth.get("sender_bank_account_number")),
+                "narration": auth.get("narration") or parsed.get("narration"),
+            }
+        )
+    event = WebhookEvent(
+        provider=PAYSTACK,
+        external_id=str(parsed.get("external_event_id") or ""),
+        event_type=str(body.get("event") or ""),
+        signature_ok=True,
+        payload_redacted=redacted,
+        status="received",
+    )
+    session.add(event)
+    try:
+        session.commit()
+    except IntegrityError:
+        session.rollback()
+        return {"status": "duplicate"}
+    if parsed.get("type") != "InboundCredit":
+        event.status = "ignored"
+        event.processed_at = datetime.now(UTC)
+        session.commit()
+        return {"status": "accepted"}
+    await process_paystack_credit(session, event)
+    return {"status": "accepted"}
+
+
+async def process_paystack_credit(session: Session, event: WebhookEvent) -> None:
+    """Verify a recorded credit with Paystack and book it. Commits; never raises."""
+    from app.integrations.payments.paystack import PaystackProvider
+    from app.modules.salary_account import inbound
+    from app.modules.salary_account.models import SalaryAccount
+
+    payload = event.payload_redacted
+    event_id = event.id
+    event.attempts += 1
+    try:
+        account_id = payload.get("salary_account_id")
+        account = session.get(SalaryAccount, UUID(str(account_id))) if account_id else None
+        reference = str(payload.get("reference") or "")
+        if account is None or not reference:
+            event.status = "ignored"
+        else:
+            verified = await PaystackProvider().verify_inbound(reference)
+            amount = verified.get("amount_minor")
+            if not verified.get("is_available") or not isinstance(amount, int) or amount <= 0:
+                event.status = "ignored"
+                event.last_error = "NOT_SUCCESSFUL"
+            elif str(verified.get("receiver_account_number") or "") not in {
+                "",
+                account.account_number or "",
+            }:
+                event.status = "ignored"
+                event.last_error = "ACCOUNT_MISMATCH"
+            else:
+                paid_at = verified.get("paid_at")
+                inbound.ingest(
+                    session,
+                    account,
+                    inbound.InboundCredit(
+                        provider=PAYSTACK,
+                        reference=reference,
+                        amount_minor=amount,
+                        sender_name=str(payload.get("sender_name") or "") or None,
+                        sender_account_masked=str(payload.get("sender_account_masked") or "")
+                        or None,
+                        narration=str(payload.get("narration") or "") or None,
+                        paid_at=datetime.fromisoformat(str(paid_at).replace("Z", "+00:00"))
+                        if paid_at
+                        else None,
+                    ),
+                )
+                event.status = "processed"
+                event.last_error = None
+    except Exception as error:  # noqa: BLE001 - kept on the event; Check retries it
+        session.rollback()
+        fresh = session.get(WebhookEvent, event_id)
+        if fresh is None:
+            return
+        event = fresh
+        event.attempts += 1
+        event.status = "failed"
+        event.last_error = type(error).__name__
+        logger.warning("Paystack webhook %s failed: %s", event_id, type(error).__name__)
+    event.processed_at = datetime.now(UTC)
+    session.commit()

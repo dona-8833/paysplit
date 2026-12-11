@@ -5,7 +5,7 @@ import { isApiError } from "@/lib/api-client"
 
 import { getReceipt, getTransaction, getTransactionTrace, listTransactions } from "./api"
 import { receiptKey, traceKey, transactionKey, transactionListKey } from "./keys"
-import type { TransactionDetail, TransactionFilters } from "./types"
+import type { TransactionDetail, TransactionFilters, TransactionTrace } from "./types"
 
 export const HISTORY_PAGE_SIZE = 20
 /** A pending or retrying transaction is refreshed this often while its page is open. */
@@ -49,11 +49,22 @@ export function useReceipt(id: string | undefined) {
 }
 
 /** GET /transactions/{id}/trace, fetched only once the "How this happened" section is opened. */
-export function useTransactionTrace(id: string, open: boolean) {
+export function useTransactionTrace(id: string, open: boolean, source?: TraceSource) {
+  const signedIn = useSignedIn()
   return useQuery({
-    queryKey: traceKey(id),
-    queryFn: () => getTransactionTrace(id),
-    enabled: useSignedIn() && open,
+    queryKey: source?.queryKey ?? traceKey(id),
+    queryFn: source?.load ?? (() => getTransactionTrace(id)),
+    enabled: (source ? true : signedIn) && open,
     staleTime: 60_000,
   })
+}
+
+/** Where a trace comes from when it isn't the signed-in customer's (the admin console). */
+export type TraceSource = {
+  queryKey: readonly unknown[]
+  load: () => Promise<TransactionTrace>
+  /** Link for a split; the customer's split page by default. */
+  executionPath?: (id: string) => string
+  /** Link for a related transaction, or null for plain text; the customer's page by default. */
+  transactionPath?: (id: string) => string | null
 }

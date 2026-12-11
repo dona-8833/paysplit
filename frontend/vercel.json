@@ -30,6 +30,15 @@
           "value": "camera=(self \"https://verify.didit.me\"), microphone=(), geolocation=(), payment=()"
         }
       ]
+    },
+    {
+      "source": "/admin(.*)",
+      "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex, nofollow"
+        }
+      ]
     }
   ]
 }

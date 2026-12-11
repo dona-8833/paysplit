@@ -10,20 +10,33 @@ import { allocationValueText } from "@/features/split-rules/format"
 import { executionPath, transactionPath } from "@/features/splits/format"
 import { formatDate, formatDateTime, formatMinorNaira, formatPayCycle } from "@/lib/format"
 
-import { useTransactionTrace } from "../hooks"
-import { statusPresentation, typeLabel } from "../labels"
+import { useTransactionTrace, type TraceSource } from "../hooks"
+import { statusPresentation, triggerLabel, typeLabel } from "../labels"
 import type { TransactionTrace } from "../types"
-
-const TRIGGERS: Record<string, string> = { automatic: "Automatic", manual: "Run Now" }
 
 /**
  * FR-27 "How this happened": salary payment → split → rule as it was → transfer attempts → ledger.
  * Closed by default and fetched only when opened. Every amount comes from the API as sent.
  */
-export function TraceSection({ transactionId, timeZone }: { transactionId: string; timeZone: string }) {
-  const [open, setOpen] = useState(false)
+export function TraceSection({
+  transactionId,
+  timeZone,
+  source,
+  defaultOpen = false,
+}: {
+  transactionId: string
+  timeZone: string
+  /** The admin console passes its own endpoint and links; the customer's are the default. */
+  source?: TraceSource
+  defaultOpen?: boolean
+}) {
+  const [open, setOpen] = useState(defaultOpen)
   const panelId = useId()
-  const trace = useTransactionTrace(transactionId, open)
+  const trace = useTransactionTrace(transactionId, open, source)
+  const links = {
+    execution: source?.executionPath ?? executionPath,
+    transaction: source?.transactionPath ?? transactionPath,
+  }
 
   return (
     <section className="rounded-[24px] border border-[#e4e4e4] bg-[#fff] font-inter">
@@ -49,7 +62,7 @@ export function TraceSection({ transactionId, timeZone }: { transactionId: strin
               <ErrorReference error={trace.error} />
             </div>
           ) : (
-            <TraceSteps trace={trace.data} timeZone={timeZone} />
+            <TraceSteps trace={trace.data} timeZone={timeZone} links={links} />
           ))}
       </div>
     </section>
@@ -66,7 +79,9 @@ function Step({ title, children }: { title: string; children: ReactNode }) {
   )
 }
 
-function TraceSteps({ trace, timeZone }: { trace: TransactionTrace; timeZone: string }) {
+type TraceLinks = { execution: (id: string) => string; transaction: (id: string) => string | null }
+
+function TraceSteps({ trace, timeZone, links }: { trace: TransactionTrace; timeZone: string; links: TraceLinks }) {
   const { salary_payments: payments, execution, allocation, rule, payout, ledger, related_transaction: related } = trace
   const fed = trace.executions_fed
   const empty = !payments.length && !execution && !rule && !payout?.attempts.length && !ledger.length && !fed.length && !related
@@ -95,10 +110,10 @@ function TraceSteps({ trace, timeZone }: { trace: TransactionTrace; timeZone: st
       {execution && (
         <Step title="The split">
           <p>
-            <Link to={executionPath(execution.id)} className="font-mono text-blue-500 hover:underline">
+            <Link to={links.execution(execution.id)} className="font-mono text-blue-500 hover:underline">
               {execution.reference}
             </Link>{" "}
-            · {TRIGGERS[execution.trigger] ?? execution.trigger} · {formatDateTime(execution.executed_at, { timeZone })}
+            · {triggerLabel(execution.trigger)} · {formatDateTime(execution.executed_at, { timeZone })}
             {execution.pay_cycle && <> · {formatPayCycle(execution.pay_cycle)}</>}
           </p>
           {allocation && (
@@ -141,7 +156,7 @@ function TraceSteps({ trace, timeZone }: { trace: TransactionTrace; timeZone: st
           <ul className="flex flex-col gap-1">
             {fed.map((item) => (
               <li key={item.id}>
-                <Link to={executionPath(item.id)} className="font-mono text-blue-500 hover:underline">
+                <Link to={links.execution(item.id)} className="font-mono text-blue-500 hover:underline">
                   {item.reference}
                 </Link>{" "}
                 · {statusPresentation(item.status, false, "execution").label}
@@ -171,9 +186,13 @@ function TraceSteps({ trace, timeZone }: { trace: TransactionTrace; timeZone: st
       {related && (
         <Step title="Related record">
           <p>
-            <Link to={transactionPath(related.id)} className="font-mono text-blue-500 hover:underline">
-              {related.reference}
-            </Link>{" "}
+            {links.transaction(related.id) ? (
+              <Link to={links.transaction(related.id)!} className="font-mono text-blue-500 hover:underline">
+                {related.reference}
+              </Link>
+            ) : (
+              <span className="font-mono">{related.reference}</span>
+            )}{" "}
             · {typeLabel(related.type)} · {statusPresentation(related.status).label}
           </p>
         </Step>

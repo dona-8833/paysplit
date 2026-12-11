@@ -65,6 +65,28 @@ implementation to be present in the checkout; the ledger integrity checker is no
 - Full salary account numbers remain restricted to the existing salary-account allowlist.
 - No database role is available locally to validate `REVOKE` statements or append-only triggers.
 
+## Admin inventory (FR-29)
+
+Before this batch, `modules/admin` contained only empty router, service, repository, schema, and
+model stubs. There were no HTTP admin routes, no admin table, and no admin JWT issuer. The existing
+refresh-session schema already permitted `principal_type='admin'`, but the customer token decoder
+only accepts audience `paysplit-user`.
+
+This batch adds the foundational controls:
+
+| Route | Permission | Status |
+|---|---|---|
+| `POST /api/v1/admin/auth/sign-in` | public admin authentication | implemented as password/token foundation; MFA and lockout remain |
+| `GET /api/v1/admin/me` | admin identity | implemented |
+
+The new `admins` table is migration `0014_admin_identity`. Admin JWTs use a distinct signing secret
+and audience `paysplit-admin`; `require_admin` rejects user tokens and inactive admins.
+
+Remaining FR-29–33 work is intentionally explicit: CLI provisioning, invite/reset flows, MFA and
+recovery codes, admin refresh-cookie rotation, role permissions, IP allowlisting, overview/user
+inspection, salary-pay-in runs, Paystack demo-bank verification, and admin audit activity. Those
+belong to the unfinished admin/ops batch and are not represented as completed controls here.
+
 ## Frontend
 
 Inventory of the React app (`frontend/src`) taken before the FR-26/27/28 frontend pass, with the

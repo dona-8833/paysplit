@@ -63,6 +63,11 @@ class SalaryPayment(Base):
     # The split that used this payment ("split" status); null while unsplit.
     split_execution_id: Mapped[UUID | None] = mapped_column(PGUUID(as_uuid=True))
     is_test: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="false")
+    # customer: a real credit to the account. admin_test_payin: a test pay-in an admin started.
+    origin: Mapped[str] = mapped_column(String, nullable=False, server_default="customer")
+    payin_run_id: Mapped[UUID | None] = mapped_column(PGUUID(as_uuid=True))
+    # Why the automatic split didn't run for this payment (e.g. CYCLE_ALREADY_SPLIT), or null.
+    auto_split_skipped_reason: Mapped[str | None] = mapped_column(String)
     received_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=text("now()"), nullable=False
     )

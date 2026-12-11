@@ -88,6 +88,34 @@ class Settings(BaseSettings):
     trusted_hosts: str = ""
     max_request_bytes: int = 1_048_576
     max_webhook_bytes: int = 262_144
+    admin_jwt_secret: str = "development-admin-jwt-secret-change-me"
+    admin_access_ttl_seconds: int = 600
+    admin_session_idle_minutes: int = 30
+    admin_session_max_hours: int = 12
+    admin_lockout_threshold: int = 5
+    admin_lockout_minutes: int = 15
+    admin_ip_allowlist: str = ""
+    # FR-29 to FR-33. The MFA token links the password step to the authenticator step.
+    admin_mfa_token_ttl_seconds: int = 300
+    admin_step_up_ttl_seconds: int = 300
+    admin_reset_ttl_minutes: int = 30
+    admin_invite_ttl_hours: int = 72
+    admin_totp_issuer: str = "PaySplit Admin"
+    # The first admin's sign-in, from the environment. On the first sign-in with this email (and
+    # only if no admin has it yet) an active admin is created with this password; two-step
+    # verification is then set up on that sign-in. Later password changes are not overwritten.
+    admin_bootstrap_email: str = ""
+    admin_bootstrap_password: str = ""
+    admin_bootstrap_first_name: str = "PaySplit"
+    admin_bootstrap_last_name: str = "Admin"
+    admin_bootstrap_role: Literal["admin", "support"] = "admin"
+    # Test salary pay-ins: allowed only while payments run in test mode (never with live money).
+    payins_enabled: bool = True
+    payin_min_minor: int = 100_00
+    payin_max_minor: int = 5_000_000_00
+    payin_expiry_hours: int = 24
+    payin_check_interval_seconds: int = 30
+    paystack_demo_bank_url: str = "https://demobank.paystackintegrations.com"
     max_split_rules_per_user: int = 20
     # GET /system/status (FR-28). "delayed" forces the banner on, "ok" forces it off; empty means
     # decide from stuck transfers. The message is shown to users and must never name a provider.

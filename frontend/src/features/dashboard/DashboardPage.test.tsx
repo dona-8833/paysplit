@@ -6,7 +6,6 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 import { RequireAuth } from "@/app/guards/RequireAuth"
 import { router } from "@/app/router"
 import { AppShell } from "@/components/layout/AppShell"
-import { RequireAdmin } from "@/features/admin/guards"
 import { clearAccessToken, setAccessToken } from "@/lib/api-client"
 import { makeEmptySummary, makeSummary } from "@/test/fixtures/dashboard"
 import { ALLOWED, makeOnboarding, withStep } from "@/test/fixtures/onboarding"
@@ -330,12 +329,33 @@ describe("signed-in routes", () => {
     )
   })
 
-  it("puts every admin page except its sign-in behind the admin guard", () => {
+  it("puts every admin page except the sign-in flow behind the lazily loaded admin guard", () => {
     const top = router.routes[0].children!
-    const adminRoutes = top.filter((route) => route.path?.startsWith("/admin"))
-    expect(adminRoutes.map((route) => route.path)).toEqual(["/admin/login"])
-    const guard = top.find((route) => isValidElement(route.element) && route.element.type === RequireAdmin)!
-    expect(guard.children!.map((route) => route.path)).toEqual(["/admin"])
-    expect(guard.children![0].children!.map((route) => route.path ?? "index")).toEqual(["index", "users", "users/:userId", "settings"])
+    const publicAdmin = top.filter((route) => route.path?.startsWith("/admin")).map((route) => route.path)
+    expect(publicAdmin).toEqual([
+      "/admin/login",
+      "/admin/sign-in",
+      "/admin/sign-in/verify",
+      "/admin/sign-in/enrol",
+      "/admin/forgot-password",
+      "/admin/reset-password",
+      "/admin/accept-invite",
+    ])
+    const guard = top.find((route) => route.children?.some((child) => child.path === "/admin"))!
+    // The guard (RequireAdmin) is a lazy chunk, so the route element is its Suspense boundary.
+    expect(isValidElement(guard.element)).toBe(true)
+    expect(guard.path).toBeUndefined()
+    expect(guard.children![0].children!.map((route) => route.path ?? "index")).toEqual([
+      "index",
+      "users",
+      "users/:userId",
+      "users/:userId/executions/:executionId",
+      "salary-payments",
+      "salary-payments/:paymentId",
+      "payins",
+      "payins/new",
+      "payins/:runId",
+      "settings",
+    ])
   })
 })

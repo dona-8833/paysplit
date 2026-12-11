@@ -1,18 +1,12 @@
-import { createBrowserRouter } from "react-router"
+import { lazy, Suspense, type ComponentType } from "react"
+import { createBrowserRouter, Navigate } from "react-router"
 
 import { RequireAuth } from "@/app/guards/RequireAuth"
 import { RequireKyc } from "@/app/guards/RequireKyc"
 import { RequireVerifiedEmail } from "@/app/guards/RequireVerifiedEmail"
 import { RootLayout } from "@/app/RootLayout"
 
-import { AdminShell } from "@/components/layout/AdminShell"
 import { AppShell } from "@/components/layout/AppShell"
-import { RequireAdmin } from "@/features/admin/guards"
-import { AdminLoginPage } from "@/features/admin/pages/AdminLoginPage"
-import { AdminOverviewPage } from "@/features/admin/pages/AdminOverviewPage"
-import { AdminSettingsPage } from "@/features/admin/pages/AdminSettingsPage"
-import { AdminUserDetailPage } from "@/features/admin/pages/AdminUserDetailPage"
-import { AdminUsersPage } from "@/features/admin/pages/AdminUsersPage"
 import { BeneficiaryDetailPage } from "@/features/destinations/BeneficiaryDetailPage"
 import { DestinationsPage } from "@/features/destinations/DestinationsPage"
 import { WalletDetailPage } from "@/features/destinations/WalletDetailPage"
@@ -50,6 +44,46 @@ import { ProfileBasicsStep } from "@/features/onboarding/pages/ProfileBasicsStep
 import { SetupWizard } from "@/features/onboarding/setup/SetupWizard"
 import { SalaryAccountPage } from "@/features/salary-account/pages/SalaryAccountPage"
 
+/**
+ * Admin console code is only ever loaded through these dynamic imports (FR-29), so the customer
+ * bundle doesn't ship it: each admin page, the shell and the guard are separate chunks.
+ */
+function lazyNamed<K extends string>(load: () => Promise<Record<K, ComponentType>>, name: K) {
+  const Component: ComponentType = lazy(() => load().then((module) => ({ default: module[name] as ComponentType })))
+  return (
+    <Suspense
+      fallback={
+        <p role="status" className="p-6 font-inter text-sm text-[#555653]">
+          Loading…
+        </p>
+      }
+    >
+      <Component />
+    </Suspense>
+  )
+}
+
+const admin = {
+  guard: lazyNamed(() => import("@/app/guards/RequireAdmin"), "RequireAdmin"),
+  shell: lazyNamed(() => import("@/components/layout/AdminShell"), "AdminShell"),
+  signIn: lazyNamed(() => import("@/features/admin/auth/pages/SignInPage"), "SignInPage"),
+  verify: lazyNamed(() => import("@/features/admin/auth/pages/VerifyPage"), "VerifyPage"),
+  enrol: lazyNamed(() => import("@/features/admin/auth/pages/EnrolPage"), "EnrolPage"),
+  forgot: lazyNamed(() => import("@/features/admin/auth/pages/ForgotPasswordPage"), "ForgotPasswordPage"),
+  reset: lazyNamed(() => import("@/features/admin/auth/pages/ResetPasswordPage"), "ResetPasswordPage"),
+  invite: lazyNamed(() => import("@/features/admin/auth/pages/AcceptInvitePage"), "AcceptInvitePage"),
+  overview: lazyNamed(() => import("@/features/admin/overview/pages/OverviewPage"), "OverviewPage"),
+  users: lazyNamed(() => import("@/features/admin/users/pages/UsersPage"), "UsersPage"),
+  user: lazyNamed(() => import("@/features/admin/users/pages/UserDetailPage"), "UserDetailPage"),
+  execution: lazyNamed(() => import("@/features/admin/users/pages/ExecutionPage"), "ExecutionPage"),
+  salaryPayments: lazyNamed(() => import("@/features/admin/salary-payments/pages/SalaryPaymentsPage"), "SalaryPaymentsPage"),
+  salaryPayment: lazyNamed(() => import("@/features/admin/salary-payments/pages/SalaryPaymentDetailPage"), "SalaryPaymentDetailPage"),
+  payins: lazyNamed(() => import("@/features/admin/payins/pages/PayinsPage"), "PayinsPage"),
+  newPayin: lazyNamed(() => import("@/features/admin/payins/pages/NewPayinPage"), "NewPayinPage"),
+  payin: lazyNamed(() => import("@/features/admin/payins/pages/PayinRunPage"), "PayinRunPage"),
+  settings: lazyNamed(() => import("@/features/admin/settings/pages/SettingsPage"), "SettingsPage"),
+}
+
 /** Every signed-in page: a token (RequireAuth), then a verified email (RequireVerifiedEmail). */
 const signedIn = (
   <RequireAuth>
@@ -74,19 +108,31 @@ export const router = createBrowserRouter([
       // Public: opened from an email (never posts by itself) and after an account closes.
       { path: "/notifications/unsubscribe", element: <UnsubscribePage /> },
       { path: "/account-closed", element: <AccountClosedPage /> },
-      // Admin console: its own sign-in and shell; every page needs an admin role (GET /admin/me).
-      { path: "/admin/login", element: <AdminLoginPage /> },
+      // Admin console (FR-29 to FR-33): its own sign-in, session and shell, all lazy-loaded.
+      { path: "/admin/login", element: <Navigate to="/admin/sign-in" replace /> },
+      { path: "/admin/sign-in", element: admin.signIn },
+      { path: "/admin/sign-in/verify", element: admin.verify },
+      { path: "/admin/sign-in/enrol", element: admin.enrol },
+      { path: "/admin/forgot-password", element: admin.forgot },
+      { path: "/admin/reset-password", element: admin.reset },
+      { path: "/admin/accept-invite", element: admin.invite },
       {
-        element: <RequireAdmin />,
+        element: admin.guard,
         children: [
           {
             path: "/admin",
-            element: <AdminShell />,
+            element: admin.shell,
             children: [
-              { index: true, element: <AdminOverviewPage /> },
-              { path: "users", element: <AdminUsersPage /> },
-              { path: "users/:userId", element: <AdminUserDetailPage /> },
-              { path: "settings", element: <AdminSettingsPage /> },
+              { index: true, element: admin.overview },
+              { path: "users", element: admin.users },
+              { path: "users/:userId", element: admin.user },
+              { path: "users/:userId/executions/:executionId", element: admin.execution },
+              { path: "salary-payments", element: admin.salaryPayments },
+              { path: "salary-payments/:paymentId", element: admin.salaryPayment },
+              { path: "payins", element: admin.payins },
+              { path: "payins/new", element: admin.newPayin },
+              { path: "payins/:runId", element: admin.payin },
+              { path: "settings", element: admin.settings },
             ],
           },
         ],

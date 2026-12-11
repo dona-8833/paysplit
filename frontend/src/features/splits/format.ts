@@ -7,7 +7,7 @@ import type { ExecutionAllocation, PreviewAllocation } from "./types"
  * An allocation's status in the shared vocabulary. Its transfer's own status wins when it has one:
  * a transfer the bank is still retrying reads "Waiting for the bank", never "Failed".
  */
-export function allocationPresentation(allocation: Pick<ExecutionAllocation, "status" | "transaction">) {
+export function allocationPresentation(allocation: { status: string; transaction: { status: string } | null }) {
   const transferStatus = allocation.transaction?.status
   const waiting = transferStatus === "retrying" || transferStatus === "processing" || transferStatus === "pending"
   return statusPresentation(waiting ? transferStatus : allocation.status, false, "allocation")
@@ -15,7 +15,6 @@ export function allocationPresentation(allocation: Pick<ExecutionAllocation, "st
 
 export const executionPresentation = (status: string) => statusPresentation(status, false, "execution")
 
-export const TRIGGER_LABELS = { automatic: "Automatic", manual: "Manual" } as const
 
 /** Preview line: "To Wallet", "Transfer" or "Skipped: <reason>". */
 export function expectedOutcomeText(allocation: Pick<PreviewAllocation, "expected_outcome" | "reason_message">) {
@@ -25,8 +24,10 @@ export function expectedOutcomeText(allocation: Pick<PreviewAllocation, "expecte
 }
 
 /** Why an allocation was skipped, with the amounts when funds ran out. */
-export function skippedText(allocation: Pick<ExecutionAllocation, "reason_code" | "reason_message" | "requested_minor" | "available_before_minor">) {
-  if (allocation.reason_code === "INSUFFICIENT_FUNDS") {
+export function skippedText(
+  allocation: Pick<ExecutionAllocation, "reason_code" | "reason_message" | "requested_minor"> & { available_before_minor?: number },
+) {
+  if (allocation.reason_code === "INSUFFICIENT_FUNDS" && allocation.available_before_minor !== undefined) {
     return `Skipped: insufficient funds. Needed ${formatMinorNaira(allocation.requested_minor)}, ${formatMinorNaira(allocation.available_before_minor)} was available.`
   }
   return `Skipped: ${allocation.reason_message ?? "this rule didn't run"}`

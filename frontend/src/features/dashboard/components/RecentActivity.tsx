@@ -2,7 +2,8 @@ import { Link } from "react-router"
 
 import { MoneyText } from "@/components/common/MoneyText"
 import { StatusBadge } from "@/components/common/StatusBadge"
-import { executionPath, executionPresentation, transactionPath, TRIGGER_LABELS } from "@/features/splits/format"
+import { executionPath, executionPresentation, transactionPath } from "@/features/splits/format"
+import { triggerLabel } from "@/features/transactions/labels"
 import type { ExecutionSummary } from "@/features/splits/types"
 import { TestTag, TransactionAmount, TransactionStatus } from "@/features/transactions/components/TransactionBits"
 import type { TransactionListItem } from "@/features/transactions/types"
@@ -38,7 +39,7 @@ export function RecentActivity({ splits, transactions, timeZone = "Africa/Lagos"
                   <Link to={executionPath(split.id)} className="flex items-center justify-between gap-3 px-4 py-3 text-sm hover:bg-[#fafafa]">
                     <span className="flex min-w-0 flex-col">
                       <span className="truncate text-[#171918]">
-                        {TRIGGER_LABELS[split.trigger] ?? split.trigger} split · {split.reference}
+                        {triggerLabel(split.trigger)} split · {split.reference}
                       </span>
                       <span className="text-xs text-[#555653]">{formatDate(split.executed_at, { timeZone })}</span>
                     </span>

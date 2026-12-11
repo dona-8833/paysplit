@@ -1,4 +1,4 @@
-import { QueryClient } from "@tanstack/react-query"
+import { QueryClient, type QueryKey } from "@tanstack/react-query"
 
 import { isApiError } from "./api-client"
 
@@ -18,3 +18,24 @@ export function createQueryClient() {
 }
 
 export const queryClient = createQueryClient()
+
+/** First segment of every admin query and mutation key: the admin console's own cache namespace. */
+export const ADMIN_KEY = "admin"
+
+const isAdminKey = (key: QueryKey | undefined) => key?.[0] === ADMIN_KEY
+
+/** Customer sign-out: drops every customer query and mutation, leaving an admin session's cache alone. */
+export function clearCustomerCache(client: QueryClient) {
+  client.cancelQueries({ predicate: (query) => !isAdminKey(query.queryKey) })
+  client.removeQueries({ predicate: (query) => !isAdminKey(query.queryKey) })
+  const mutations = client.getMutationCache()
+  mutations.getAll().filter((mutation) => !isAdminKey(mutation.options.mutationKey)).forEach((mutation) => mutations.remove(mutation))
+}
+
+/** Admin sign-out: drops only the admin namespace. */
+export function clearAdminCache(client: QueryClient) {
+  client.cancelQueries({ queryKey: [ADMIN_KEY] })
+  client.removeQueries({ queryKey: [ADMIN_KEY] })
+  const mutations = client.getMutationCache()
+  mutations.getAll().filter((mutation) => isAdminKey(mutation.options.mutationKey)).forEach((mutation) => mutations.remove(mutation))
+}

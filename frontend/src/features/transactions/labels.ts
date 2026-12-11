@@ -69,8 +69,27 @@ export const UNCERTAIN_HINT = "Waiting for the bank. We won't pay twice."
 
 export const RECEIPT_UNAVAILABLE = "Receipts are available once a transaction is successful."
 
-export function typeLabel(type: string, fallback?: string) {
-  return TYPE_LABELS[type as TransactionType] ?? fallback ?? type
+/** The type label of the salary credit an admin test pay-in creates (FR-32). */
+export const TEST_PAYIN_TYPE_LABEL = "Test salary pay-in"
+
+/**
+ * A transaction type's words. The server's label wins for an admin test pay-in, so the customer sees
+ * "Test salary pay-in" rather than "Salary received" (shown with the Test tag).
+ */
+export function typeLabel(type: string, serverLabel?: string) {
+  if (serverLabel === TEST_PAYIN_TYPE_LABEL) return TEST_PAYIN_TYPE_LABEL
+  return TYPE_LABELS[type as TransactionType] ?? serverLabel ?? type
+}
+
+/** How a split started. "admin" is a test pay-in started from the PaySplit admin console. */
+export const TRIGGER_LABELS: Record<string, string> = {
+  automatic: "Automatic",
+  manual: "Run Now",
+  admin: "Started by PaySplit (test)",
+}
+
+export function triggerLabel(trigger: string) {
+  return TRIGGER_LABELS[trigger] ?? trigger
 }
 
 /** Whether the row should carry the "waiting for the bank" hint. */

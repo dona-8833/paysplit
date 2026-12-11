@@ -9,7 +9,7 @@ import { MoneyText } from "@/components/common/MoneyText"
 import { PageHeader } from "@/components/layout/AppShell"
 import { Button } from "@/components/ui/button"
 import { useTimeZone } from "@/features/onboarding/hooks"
-import { executionPath, receiptPath, transactionPath, TRIGGER_LABELS } from "@/features/splits/format"
+import { executionPath, receiptPath, transactionPath } from "@/features/splits/format"
 import { isNotFound } from "@/lib/errors"
 import { formatDateTime } from "@/lib/format"
 import { maskAccount } from "@/lib/mask"
@@ -17,7 +17,7 @@ import { maskAccount } from "@/lib/mask"
 import { TraceSection } from "../components/TraceSection"
 import { MutedTag, TestTag, TransactionAmount, TransactionStatus } from "../components/TransactionBits"
 import { isSettling, useTransaction } from "../hooks"
-import { categoryLabel, isWaitingOnBank, RECEIPT_UNAVAILABLE, statusPresentation, typeLabel, UNCERTAIN_HINT } from "../labels"
+import { categoryLabel, isWaitingOnBank, RECEIPT_UNAVAILABLE, statusPresentation, triggerLabel, typeLabel, UNCERTAIN_HINT } from "../labels"
 import { routeFor } from "../links"
 import type { TransactionDetail, TransactionSource } from "../types"
 
@@ -201,7 +201,7 @@ export function TransactionDetailPage() {
                 <Link to={executionPath(split.execution_id)} className="text-blue-500 hover:underline">
                   {split.execution_reference}
                 </Link>
-                <span className="text-[#555653]">{TRIGGER_LABELS[split.trigger as keyof typeof TRIGGER_LABELS] ?? split.trigger}</span>
+                <span className="text-[#555653]">{triggerLabel(split.trigger)}</span>
               </Field>
             )}
             {split?.rule_name && (

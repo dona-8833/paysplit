@@ -10,7 +10,9 @@ import { useTableParams } from "@/hooks/useTableParams"
 import { formatDate } from "@/lib/format"
 
 import { RunNowButton } from "./components/RunNowButton"
-import { executionPath, executionPresentation, TRIGGER_LABELS } from "./format"
+import { triggerLabel } from "@/features/transactions/labels"
+
+import { executionPath, executionPresentation } from "./format"
 import { useExecutions } from "./hooks"
 import { EXECUTION_FILTERS, type ExecutionFilter } from "./types"
 
@@ -104,7 +106,7 @@ function HistoryTable({ filter, onFilter }: { filter: ExecutionFilter; onFilter:
                 return (
                   <tr key={execution.id} className="border-t border-[#e4e4e4]">
                     <td className="px-4 py-3">{date}</td>
-                    <td className="px-4 py-3">{TRIGGER_LABELS[execution.trigger] ?? execution.trigger}</td>
+                    <td className="px-4 py-3">{triggerLabel(execution.trigger)}</td>
                     <td className="px-4 py-3 text-right">
                       <MoneyText minor={execution.salary_amount_minor} />
                     </td>

@@ -1,5 +1,4 @@
-import type { ReactNode } from "react"
-import { Link, useParams } from "react-router"
+import { useParams } from "react-router"
 
 import { ResourceNotFound } from "@/components/common/ResourceNotFound"
 import { MoneyText } from "@/components/common/MoneyText"
@@ -9,14 +8,14 @@ import { PageHeader } from "@/components/layout/AppShell"
 import { Button } from "@/components/ui/button"
 import { FormError } from "@/features/destinations/components/FormError"
 import { useTimeZone } from "@/features/onboarding/hooks"
-import { allocationValueText, destinationText } from "@/features/split-rules/format"
 import { isNotFound } from "@/lib/errors"
 import { formatDate } from "@/lib/format"
 
-import { allocationPresentation, executionPresentation, receiptPath, skippedText, transactionPath, TRIGGER_LABELS } from "./format"
-import { statusPresentation } from "@/features/transactions/labels"
+import { triggerLabel } from "@/features/transactions/labels"
+
+import { AllocationsTable } from "./components/AllocationsTable"
+import { executionPresentation } from "./format"
 import { isUnsettled, useExecution } from "./hooks"
-import type { ExecutionAllocation } from "./types"
 
 /** One split (FR-20): totals, the salary it came from, and what each rule did, in order. */
 export function ExecutionDetailPage() {
@@ -64,7 +63,7 @@ export function ExecutionDetailPage() {
         breadcrumbs={crumbs}
         description={
           <p className="flex flex-wrap items-center gap-2 text-sm leading-5 text-ink-600">
-            {formatDate(data.executed_at, { timeZone })} · {TRIGGER_LABELS[data.trigger] ?? data.trigger}
+            {formatDate(data.executed_at, { timeZone })} · {triggerLabel(data.trigger)}
             {data.pay_cycle ? ` · ${data.pay_cycle}` : ""}
             <span aria-live="polite">
               <StatusBadge tone={badge.tone} label={badge.label} />
@@ -106,88 +105,9 @@ export function ExecutionDetailPage() {
           <h2 id="allocations-title" className="px-4 pt-4 pb-3 text-lg leading-[22px] text-[#171918]">
             What each rule did
           </h2>
-          {data.allocations.length === 0 ? (
-            <p className="px-4 pb-4 text-sm text-ink-600">No rules ran in this split.</p>
-          ) : (
-            <div className="overflow-x-auto">
-              <table aria-labelledby="allocations-title" className="w-full min-w-[1040px] text-left text-sm leading-5 text-[#171918]">
-                <thead className="text-xs leading-[15px] text-[#555653]">
-                  <tr>
-                    <th scope="col" className="px-4 py-3 font-normal">#</th>
-                    <th scope="col" className="px-4 py-3 font-normal">Rule</th>
-                    <th scope="col" className="px-4 py-3 font-normal">Destination</th>
-                    <th scope="col" className="px-4 py-3 text-right font-normal">Requested</th>
-                    <th scope="col" className="px-4 py-3 text-right font-normal">Moved</th>
-                    <th scope="col" className="px-4 py-3 font-normal">Status</th>
-                    <th scope="col" className="px-4 py-3 font-normal">Details</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {data.allocations.map((allocation) => (
-                    <AllocationRow key={allocation.id} allocation={allocation} />
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
+          <AllocationsTable labelledBy="allocations-title" allocations={data.allocations} />
         </section>
       </div>
     </div>
-  )
-}
-
-function Tag({ children }: { children: ReactNode }) {
-  return <span className="ml-2 rounded-full bg-[#f0f1f3] px-[6px] py-0.5 text-xs leading-4 text-ink-700">{children}</span>
-}
-
-function AllocationRow({ allocation }: { allocation: ExecutionAllocation }) {
-  const transaction = allocation.transaction
-  const badge = allocationPresentation(allocation)
-  const latest = transaction ? statusPresentation(transaction.status, false, "allocation") : badge
-  return (
-    <tr className="border-t border-[#e4e4e4] align-top">
-      <td className="px-4 py-3 tabular-nums">{allocation.priority}</td>
-      <td className="px-4 py-3">
-        {allocation.rule_name}
-        {allocation.rule_deleted && <Tag>Rule deleted</Tag>}
-        <span className="block text-xs leading-4 text-ink-600">{allocationValueText(allocation.method, allocation.value)}</span>
-      </td>
-      <td className="px-4 py-3">
-        {destinationText(allocation.destination)}
-        {allocation.destination.archived && <Tag>Archived</Tag>}
-      </td>
-      <td className="px-4 py-3 text-right">
-        <MoneyText minor={allocation.requested_minor} />
-      </td>
-      <td className="px-4 py-3 text-right">
-        <MoneyText minor={allocation.actual_minor} />
-      </td>
-      <td className="px-4 py-3">
-        <StatusBadge tone={badge.tone} label={badge.label} />
-      </td>
-      <td className="px-4 py-3">
-        <div className="flex flex-col gap-1">
-          {allocation.status === "skipped" && <span className="text-ink-700">{skippedText(allocation)}</span>}
-          {(allocation.status === "pending" || allocation.status === "failed") && (
-            <span className={latest.tone === "danger" ? "text-[#a03d3d]" : "text-ink-700"}>
-              Latest status: {latest.label}
-              {allocation.reason_message ? `. ${allocation.reason_message}` : ""}
-            </span>
-          )}
-          {transaction && (
-            <span className="flex flex-wrap gap-3">
-              <Link to={transactionPath(transaction.id)} className="text-blue-500 hover:underline">
-                Transaction {transaction.reference}
-              </Link>
-              {transaction.receipt_available && (
-                <Link to={receiptPath(transaction.id)} className="text-blue-500 hover:underline">
-                  Receipt
-                </Link>
-              )}
-            </span>
-          )}
-        </div>
-      </td>
-    </tr>
   )
 }

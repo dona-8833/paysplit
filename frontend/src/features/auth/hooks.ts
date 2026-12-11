@@ -12,6 +12,7 @@ import {
 } from "@/lib/api-client"
 import { forgetVerification } from "@/features/onboarding/verification-store"
 import { resetProfile, updateProfile } from "@/lib/profile"
+import { clearCustomerCache } from "@/lib/query-client"
 import { resetToasts } from "@/lib/toast"
 
 import { getMe, login, logout, register, resendVerification, verifyEmail } from "./api"
@@ -72,12 +73,13 @@ export function useLogout() {
 }
 
 /**
- * Forgets everything held for the signed-in user: the access token, every cached response, the
- * profile store, toasts and the KYC attempt id. Used on sign-out and when the session is lost.
+ * Forgets everything held for the signed-in user: the access token, every cached customer response,
+ * the profile store, toasts and the KYC attempt id. Used on sign-out and when the session is lost.
+ * The admin console's cache (keys under "admin") belongs to a separate session and stays.
  */
 export function clearLocalSession(queryClient: QueryClient) {
   clearAccessToken()
-  queryClient.clear()
+  clearCustomerCache(queryClient)
   resetProfile()
   resetToasts()
   forgetVerification()

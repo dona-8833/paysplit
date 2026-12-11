@@ -88,6 +88,42 @@ def decode_access_token(token: str) -> dict[str, object] | None:
         return None
 
 
+def create_admin_access_token(
+    admin_id: UUID, role: str, token_version: int, session_family: UUID | None = None
+) -> tuple[str, int]:
+    settings = get_settings()
+    ttl = settings.admin_access_ttl_seconds
+    now = int(time.time())
+    payload = {
+        "sub": str(admin_id),
+        "role": role,
+        "aud": "paysplit-admin",
+        "iss": JWT_ISSUER,
+        "iat": now,
+        "exp": now + ttl,
+        "tv": token_version,
+    }
+    if session_family is not None:
+        # The admin session this token belongs to: ending the session ends its tokens too.
+        payload["sid"] = str(session_family)
+    return jwt.encode(payload, settings.admin_jwt_secret, algorithm=JWT_ALGORITHM), ttl
+
+
+def decode_admin_access_token(token: str) -> dict[str, object] | None:
+    try:
+        return jwt.decode(
+            token,
+            get_settings().admin_jwt_secret,
+            algorithms=[JWT_ALGORITHM],
+            audience="paysplit-admin",
+            issuer=JWT_ISSUER,
+            options={"require": ["sub", "aud", "iss", "iat", "exp", "tv", "role"]},
+            leeway=JWT_LEEWAY_SECONDS,
+        )
+    except jwt.InvalidTokenError:
+        return None
+
+
 def new_refresh_token() -> str:
     return secrets.token_urlsafe(32)
 

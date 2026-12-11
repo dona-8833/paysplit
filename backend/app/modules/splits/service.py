@@ -299,19 +299,48 @@ def get_owned(session: Session, user: User, execution_id: UUID) -> SplitExecutio
     return execution
 
 
-def on_salary_confirmed(session: Session, user: User) -> SplitExecution | None:
+def cycle_already_split(session: Session, user_id: UUID, cycle: str) -> bool:
+    return (
+        session.scalar(
+            select(SplitExecution.id)
+            .where(SplitExecution.user_id == user_id, SplitExecution.pay_cycle == cycle)
+            .limit(1)
+        )
+        is not None
+    )
+
+
+def on_salary_confirmed(
+    session: Session,
+    user: User,
+    payment: SalaryPayment | None = None,
+    trigger: str = "automatic",
+) -> SplitExecution | None:
     """Splits a newly confirmed salary automatically, when the user may and has active rules.
 
-    Never raises: a salary that can't be split now stays unsplit for Run Now or the next salary.
-    The caller commits.
+    A pay cycle is split automatically once: a second salary in a month that was already split
+    waits for Run Now (CYCLE_ALREADY_SPLIT). When `payment` is given, the reason a split didn't
+    run is kept on it. Never raises: a salary that can't be split now stays unsplit for Run Now
+    or the next salary. The caller commits.
     """
-    if not can_execute_for(session, user).allowed or not rules.active_rules(session, user.id):
+    reason: str | None = None
+    if not can_execute_for(session, user).allowed:
+        reason = "NOT_ELIGIBLE"
+    elif not rules.active_rules(session, user.id):
+        reason = "NO_ACTIVE_RULES"
+    elif payment is not None and cycle_already_split(session, user.id, pay_cycle(payment)):
+        reason = "CYCLE_ALREADY_SPLIT"
+    if reason is not None:
+        if payment is not None:
+            payment.auto_split_skipped_reason = reason
         return None
     try:
         with session.begin_nested():
-            return engine.execute(session, user, trigger="automatic")
+            return engine.execute(session, user, trigger=trigger)
     except AppError as error:
         logger.info("Automatic split skipped for a user: %s", error.code)
+        if payment is not None:
+            payment.auto_split_skipped_reason = error.code
         return None
 
 

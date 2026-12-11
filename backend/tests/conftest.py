@@ -23,6 +23,7 @@ from app.core.rate_limit import limiter
 from app.db.base import Base
 from app.db.session import get_db
 from app.main import create_app
+from app.modules.admin.models import Admin, AdminRecoveryCode, AdminToken, PayinRun
 from app.modules.audit.models import AuditLog
 from app.modules.auth import service as auth_service
 from app.modules.auth.models import AuthToken, EmailChangeRequest, RefreshSession
@@ -137,6 +138,10 @@ def database(tmp_path: Path) -> Iterator[tuple[Engine, sessionmaker[Session]]]:
         Transaction,
         EmailChangeRequest,
         AccountClosureRequest,
+        Admin,
+        AdminToken,
+        AdminRecoveryCode,
+        PayinRun,
     )
     tables = [cast(Table, model.__table__) for model in models]
     Base.metadata.create_all(engine, tables=tables)
