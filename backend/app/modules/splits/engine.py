@@ -1,0 +1,309 @@
+"""The split engine (FR-18, FR-19): plans and runs the active rules over unsplit salary.
+
+Rules:
+- The base is every confirmed, unsplit salary payment. What can move is the base, capped by the
+  salary account's ledger balance.
+- Rules run in priority order, then creation order. A percentage is of the whole base, not of
+  what earlier rules left.
+- A rule that asks for more than is left is skipped whole (never part-paid); later, smaller
+  rules may still run. What no rule takes stays in the salary account.
+- Each allocation to a wallet is one balanced ledger journal from the salary account. Bank
+  transfers to beneficiaries need a payment gateway, so those rules are skipped with a reason.
+"""
+
+import base64
+import hashlib
+import hmac
+import json
+from dataclasses import dataclass, field
+from datetime import UTC, datetime, timedelta
+from uuid import UUID, uuid4
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.core.config import get_settings
+from app.core.exceptions import AppError
+from app.modules.ledger.models import LedgerAccount
+from app.modules.ledger.service import post_journal
+from app.modules.salary_account import service as salary_service
+from app.modules.salary_account.models import SalaryAccount, SalaryPayment
+from app.modules.split_rules import service as rules
+from app.modules.split_rules.models import SplitRule
+from app.modules.split_rules.readiness import destination_reason
+from app.modules.split_rules.service import Destination
+from app.modules.splits.models import SplitAllocation, SplitExecution
+from app.modules.users.models import User
+
+SPLIT_KIND = "split"
+
+
+def now() -> datetime:
+    return datetime.now(UTC)
+
+
+@dataclass
+class PlannedAllocation:
+    position: int
+    rule: SplitRule
+    destination: Destination
+    requested_minor: int
+    available_before_minor: int
+    outcome: str  # allocate | transfer | skip
+    reason_code: str | None = None
+    reason_message: str | None = None
+
+
+@dataclass
+class Plan:
+    payments: list[SalaryPayment]
+    base_minor: int
+    available_minor: int
+    allocations: list[PlannedAllocation] = field(default_factory=list)
+
+    @property
+    def allocated_minor(self) -> int:
+        return sum(a.requested_minor for a in self.allocations if a.outcome != "skip")
+
+    @property
+    def remaining_minor(self) -> int:
+        return self.available_minor - self.allocated_minor
+
+    def fingerprint(self) -> str:
+        """Changes whenever the payments, the rules or the money available change."""
+        material = {
+            "payments": sorted(str(p.id) for p in self.payments),
+            "rules": [[str(a.rule.id), a.rule.version] for a in self.allocations],
+            "available": self.available_minor,
+        }
+        return hashlib.sha256(json.dumps(material, sort_keys=True).encode()).hexdigest()
+
+
+def active_salary_account(session: Session, user: User) -> SalaryAccount | None:
+    account = session.scalar(select(SalaryAccount).where(SalaryAccount.user_id == user.id))
+    return account if account is not None and account.status == "active" else None
+
+
+def salary_ledger(session: Session, account: SalaryAccount, lock: bool = False) -> LedgerAccount:
+    ledger = salary_service.ledger_for(session, account)
+    if lock:
+        locked = session.scalar(
+            select(LedgerAccount).where(LedgerAccount.id == ledger.id).with_for_update()
+        )
+        assert locked is not None
+        return locked
+    return ledger
+
+
+def unsplit_payments(session: Session, user_id: UUID, lock: bool = False) -> list[SalaryPayment]:
+    query = (
+        select(SalaryPayment)
+        .where(
+            SalaryPayment.user_id == user_id,
+            SalaryPayment.status == "confirmed",
+            SalaryPayment.split_status == "unsplit",
+        )
+        .order_by(SalaryPayment.confirmed_at, SalaryPayment.id)
+    )
+    return list(session.scalars(query.with_for_update() if lock else query).all())
+
+
+def make_plan(
+    session: Session,
+    user: User,
+    payments: list[SalaryPayment],
+    active: list[SplitRule],
+    balance_minor: int,
+) -> Plan:
+    base = sum(p.amount_minor for p in payments)
+    plan = Plan(payments, base, max(0, min(base, balance_minor)))
+    left = plan.available_minor
+    for position, rule in enumerate(active, start=1):
+        destination = rules.resolve_destination(
+            session, user.id, rule.destination_type, rule.destination_id
+        ) or Destination(rule.destination_type, rule.destination_id, "Removed", "other", None, True)
+        requested = rules.requested_minor(rule, base)
+        entry = PlannedAllocation(position, rule, destination, requested, left, "skip")
+        blocked = destination_reason(destination)
+        if blocked is not None:
+            entry.reason_code, entry.reason_message = blocked.code, blocked.message
+        elif requested <= 0:
+            entry.reason_code = "AMOUNT_TOO_SMALL"
+            entry.reason_message = "This share of the salary rounds down to nothing."
+        elif requested > left:
+            entry.reason_code = "INSUFFICIENT_FUNDS"
+            entry.reason_message = "Not enough salary was left for this rule."
+        else:
+            entry.outcome = "allocate" if destination.type == "wallet" else "transfer"
+            left -= requested
+        plan.allocations.append(entry)
+    return plan
+
+
+# Run Now preview tokens: signed, short-lived, and bound to the user and the plan's fingerprint.
+
+
+def _sign(payload: bytes) -> str:
+    key = get_settings().jwt_secret.encode()
+    return (
+        base64.urlsafe_b64encode(hmac.new(key, payload, hashlib.sha256).digest())
+        .decode()
+        .rstrip("=")
+    )
+
+
+def issue_token(user: User, plan: Plan) -> tuple[str, datetime]:
+    expires = now() + timedelta(seconds=get_settings().run_now_preview_ttl_seconds)
+    payload = json.dumps(
+        {
+            "u": str(user.id),
+            "f": plan.fingerprint(),
+            "p": sorted(str(p.id) for p in plan.payments),
+            "x": int(expires.timestamp()),
+        },
+        separators=(",", ":"),
+    ).encode()
+    body = base64.urlsafe_b64encode(payload).decode().rstrip("=")
+    return f"{body}.{_sign(payload)}", expires
+
+
+@dataclass(frozen=True)
+class PreviewToken:
+    fingerprint: str
+    payment_ids: list[str]
+
+
+def read_token(user: User, token: str) -> PreviewToken:
+    invalid = AppError(
+        "INVALID_PREVIEW",
+        "This preview isn't valid. Please review again.",
+        422,
+        fields={"preview_token": "Invalid preview."},
+    )
+    try:
+        body, signature = token.split(".", 1)
+        payload = base64.urlsafe_b64decode(body + "=" * (-len(body) % 4))
+        data = json.loads(payload)
+    except (ValueError, json.JSONDecodeError):
+        raise invalid from None
+    if not hmac.compare_digest(signature, _sign(payload)) or data.get("u") != str(user.id):
+        raise invalid
+    if int(data.get("x", 0)) < int(now().timestamp()):
+        raise AppError("PREVIEW_EXPIRED", "This preview has expired. Please review again.", 409)
+    return PreviewToken(str(data.get("f")), list(data.get("p", [])))
+
+
+# Running a split
+
+
+def _status(allocations: list[SplitAllocation]) -> str:
+    statuses = {a.status for a in allocations}
+    if statuses & {"pending"}:
+        return "pending"
+    if "failed" in statuses:
+        return "partially_completed" if "successful" in statuses else "failed"
+    return "successful"
+
+
+def execute(
+    session: Session,
+    user: User,
+    *,
+    trigger: str,
+    idempotency_key: str | None = None,
+    preview: PreviewToken | None = None,
+) -> SplitExecution:
+    """Runs the active rules over the unsplit salary. The caller commits."""
+    account = active_salary_account(session, user)
+    if account is None:
+        raise AppError("ACTION_RESTRICTED", "Your salary account isn't active.", 403)
+    salary = salary_ledger(session, account, lock=True)
+    payments = unsplit_payments(session, user.id, lock=True)
+    if preview is not None:
+        current = {str(p.id) for p in payments}
+        if not payments or not set(preview.payment_ids) <= current:
+            raise AppError("FUNDS_ALREADY_ALLOCATED", "This salary has already been split.", 409)
+    if not payments:
+        raise AppError("NO_UNALLOCATED_FUNDS", "There's no new salary to split.", 409)
+    active = rules.active_rules(session, user.id)
+    if not active:
+        raise AppError("NO_ACTIVE_RULES", "Activate a split rule first.", 409)
+    plan = make_plan(session, user, payments, active, salary.balance_minor)
+    if preview is not None and plan.fingerprint() != preview.fingerprint:
+        raise AppError("PREVIEW_STALE", "Something changed. Please review again.", 409)
+
+    execution_id = uuid4()
+    executed_at = now()
+    latest = max((p.confirmed_at or p.received_at for p in payments), default=executed_at)
+    execution = SplitExecution(
+        id=execution_id,
+        user_id=user.id,
+        reference=f"PS-SPL-{execution_id.hex[:12].upper()}",
+        trigger=trigger,
+        idempotency_key=idempotency_key,
+        status="processing",
+        pay_cycle=latest.strftime("%Y-%m"),
+        salary_amount_minor=plan.base_minor,
+        available_minor=plan.available_minor,
+        allocated_wallets_minor=0,
+        transferred_beneficiaries_minor=0,
+        pending_minor=0,
+        remaining_minor=plan.available_minor,
+        executed_at=executed_at,
+    )
+    session.add(execution)
+    session.flush()
+
+    rows: list[SplitAllocation] = []
+    for planned in plan.allocations:
+        rule, destination = planned.rule, planned.destination
+        row = SplitAllocation(
+            id=uuid4(),
+            execution_id=execution.id,
+            position=planned.position,
+            priority=rule.priority,
+            rule_id=rule.id,
+            rule_name=rule.name,
+            destination_type=destination.type,
+            destination_id=destination.id,
+            destination_name=destination.name,
+            destination_category=destination.category,
+            destination_masked=destination.masked_account,
+            method=rule.method,
+            value=rules.rule_value(rule),
+            requested_minor=planned.requested_minor,
+            actual_minor=0,
+            available_before_minor=planned.available_before_minor,
+            status="skipped",
+            reason_code=planned.reason_code,
+            reason_message=planned.reason_message,
+        )
+        if planned.outcome == "allocate":
+            target = session.get(LedgerAccount, destination.ledger_account_id)
+            if target is None:
+                raise AppError("LEDGER_MISSING", "Wallet ledger account is missing.", 500)
+            journal = post_journal(
+                session,
+                SPLIT_KIND,
+                f"{SPLIT_KIND}:{execution.id}:{rule.id}",
+                [(salary, "D", planned.requested_minor), (target, "C", planned.requested_minor)],
+                description=f"Split from salary: {rule.name}",
+            )
+            row.status, row.actual_minor = "successful", planned.requested_minor
+            row.ledger_journal_id, row.transaction_status = journal.id, "successful"
+            execution.allocated_wallets_minor += planned.requested_minor
+        session.add(row)
+        rows.append(row)
+
+    execution.remaining_minor = (
+        execution.available_minor
+        - execution.allocated_wallets_minor
+        - execution.transferred_beneficiaries_minor
+        - execution.pending_minor
+    )
+    execution.status = _status(rows)
+    for payment in payments:
+        payment.split_status = "split"
+        payment.split_execution_id = execution.id
+    session.flush()
+    return execution

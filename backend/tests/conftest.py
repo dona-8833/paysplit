@@ -31,6 +31,8 @@ from app.modules.kyc.models import KycEvent, KycVerification, WebhookEvent
 from app.modules.ledger.models import LedgerAccount, LedgerEntry, LedgerJournal
 from app.modules.notifications.models import Notification
 from app.modules.salary_account.models import SalaryAccount, SalaryPayment
+from app.modules.split_rules.models import SplitRule
+from app.modules.splits.models import SplitAllocation, SplitExecution
 from app.modules.users.models import User
 from app.modules.wallets.models import Wallet
 
@@ -123,6 +125,9 @@ def database(tmp_path: Path) -> Iterator[tuple[Engine, sessionmaker[Session]]]:
         LedgerEntry.__table__,
         Wallet.__table__,
         Beneficiary.__table__,
+        SplitRule.__table__,
+        SplitExecution.__table__,
+        SplitAllocation.__table__,
     ]
     Base.metadata.create_all(engine, tables=tables)
     AuditLog.__table__.c.metadata.server_default = audit_default

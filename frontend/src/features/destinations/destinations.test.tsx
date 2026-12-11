@@ -212,7 +212,7 @@ describe("wallet detail (FR-10, FR-13)", () => {
     expect(screen.getByText("Targets don't lock your money.")).toBeInTheDocument()
     expect(screen.getByText("₦50.00")).toBeInTheDocument()
     expect(screen.queryByRole("button", { name: /Move to Salary Account/ })).not.toBeInTheDocument()
-    expect(screen.getByRole("link", { name: "Reconfigure rule" })).toHaveAttribute("href", "/split-rules?edit=r1")
+    expect(screen.getByRole("button", { name: "Reconfigure rule" })).toBeInTheDocument()
     expect(screen.getByRole("link", { name: "View all transactions" })).toHaveAttribute("href", "/transactions?wallet=w1")
 
     await user.click(screen.getByRole("button", { name: "Remove" }))
@@ -346,7 +346,7 @@ describe("beneficiary detail (FR-13)", () => {
 
     expect(await screen.findByText("******4857")).toBeInTheDocument()
     expect(screen.getByRole("link", { name: "Receipt" })).toHaveAttribute("href", "/transactions/t5/receipt")
-    expect(screen.getByRole("link", { name: "Create split rule" })).toHaveAttribute("href", "/split-rules?create=beneficiary:b1")
+    expect(screen.getByRole("button", { name: "Create split rule" })).toBeInTheDocument()
 
     await user.click(screen.getByRole("button", { name: "Reveal account number" }))
     expect(await screen.findByText("1029384857")).toBeInTheDocument()

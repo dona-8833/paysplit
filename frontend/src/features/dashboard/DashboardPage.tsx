@@ -4,6 +4,7 @@ import { KYC_STATUS_TEXT, unlockPhrase } from "@/features/onboarding/copy"
 import { useOnboarding } from "@/features/onboarding/hooks"
 import type { Onboarding } from "@/features/onboarding/types"
 import { useSalaryAccount, useSalarySchedule } from "@/features/salary-account/hooks"
+import { DashboardSplits } from "@/features/splits/components/DashboardSplits"
 import type { SalaryAccount, SalarySchedule } from "@/features/salary-account/types"
 import { formatDate, previousMonthName } from "@/lib/format"
 import { CashFlowChart } from "./components/CashFlowChart"
@@ -86,6 +87,10 @@ export function DashboardPage() {
 
         <div className="pt-10">
           <OverviewCards data={data} />
+        </div>
+
+        <div className="pt-5">
+          <DashboardSplits />
         </div>
 
         <div className="mt-5 grid gap-x-[17px] gap-y-4 rounded-[32px] border border-[#e4e4e4] bg-[#fff] p-4 md:-mx-[17px] xl:grid-cols-[minmax(0,1fr)_420px] xl:pl-[17px]">

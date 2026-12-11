@@ -20,7 +20,7 @@ const NAV_ITEMS: NavItem[] = [
   { label: "Dashboard", to: "/dashboard", alsoActiveFor: ["/kyc", "/setup"], icon: LayoutDashboard },
   { label: "Transactions", to: "/transactions", icon: ArrowLeftRight },
   { label: "Destination", to: "/wallet", icon: Wallet },
-  { label: "Split Rules", to: "/split-rules", icon: Split },
+  { label: "Split Rules", to: "/split-rules", alsoActiveFor: ["/splits"], icon: Split },
 ]
 
 /** True when the current path belongs to a nav item's extra sections (e.g. onboarding under Dashboard). */

@@ -7,6 +7,8 @@ from app.modules.beneficiaries.router import banks_router
 from app.modules.beneficiaries.router import router as beneficiaries_router
 from app.modules.kyc.router import router as kyc_router
 from app.modules.salary_account.router import router as salary_account_router
+from app.modules.split_rules.router import router as split_rules_router
+from app.modules.splits.router import router as splits_router
 from app.modules.users.router import router as users_router
 from app.modules.wallets.router import router as wallets_router
 
@@ -20,3 +22,5 @@ api_router.include_router(salary_account_router)
 api_router.include_router(wallets_router)
 api_router.include_router(beneficiaries_router)
 api_router.include_router(banks_router)
+api_router.include_router(split_rules_router)
+api_router.include_router(splits_router)

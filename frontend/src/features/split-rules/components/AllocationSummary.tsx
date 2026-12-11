@@ -1,6 +1,6 @@
-import { formatNaira } from "@/lib/format"
+import { formatMinorNaira } from "@/lib/format"
 import { stripes } from "@/lib/stripes"
-import type { AllocationSummary as Summary } from "../data"
+import type { AllocationPlan } from "../format"
 
 /** Segment fills in the order rules run, repeating after the sixth (Figma allocation bar). */
 const SEGMENT_STYLES = [
@@ -13,10 +13,9 @@ const SEGMENT_STYLES = [
 ]
 
 type AllocationSummaryProps = {
-  salary: number
-  summary: Summary
-  /** Display name of each rule's destination, by rule id. */
-  names: Record<string, string>
+  /** The last salary received, in kobo; null before the first one. */
+  salaryMinor: number | null
+  plan: AllocationPlan
 }
 
 function Figure({ label, value, className }: { label: string; value: string; className?: string }) {
@@ -29,8 +28,9 @@ function Figure({ label, value, className }: { label: string; value: string; cla
 }
 
 /** Salary baseline, how much the active rules take, and a bar showing each rule's share. */
-export function AllocationSummary({ salary, summary, names }: AllocationSummaryProps) {
-  const { allocated, remainder, percent, segments } = summary
+export function AllocationSummary({ salaryMinor, plan }: AllocationSummaryProps) {
+  const { allocated, remainder, percent, segments } = plan
+  const salary = salaryMinor ?? 0
   return (
     <section
       aria-label="Salary allocation"
@@ -38,15 +38,15 @@ export function AllocationSummary({ salary, summary, names }: AllocationSummaryP
     >
       <dl className="flex flex-wrap items-start justify-between gap-x-10 gap-y-4">
         <Figure
-          label="Monthly Salary Baseline"
-          value={formatNaira(salary)}
+          label="Last Salary Received"
+          value={salaryMinor === null ? "No salary yet" : formatMinorNaira(salaryMinor)}
           className="text-[36px] leading-[44px] text-[#171918]"
         />
         <div className="flex gap-10 sm:pt-1">
-          <Figure label="Total Allocated" value={formatNaira(allocated)} />
+          <Figure label="Total Allocated" value={formatMinorNaira(allocated)} />
           <Figure
             label="Spend Account Remainder"
-            value={formatNaira(remainder)}
+            value={formatMinorNaira(remainder)}
             className="text-[22px] leading-[27px] text-[#0f9523]"
           />
         </div>
@@ -56,7 +56,7 @@ export function AllocationSummary({ salary, summary, names }: AllocationSummaryP
         <p className="text-[#555653]">
           Allocation Progress:<span className="font-medium text-[#171918]">{percent}% of Salary</span>
         </p>
-        <p className="text-[#727272]">{formatNaira(remainder)} unallocated</p>
+        <p className="text-[#727272]">{formatMinorNaira(remainder)} unallocated</p>
       </div>
 
       <div
@@ -67,9 +67,9 @@ export function AllocationSummary({ salary, summary, names }: AllocationSummaryP
         {segments.map(({ rule, amount }, index) => (
           <span
             key={rule.id}
-            title={`${names[rule.id]}: ${formatNaira(amount)}`}
+            title={`${rule.destination.name}: ${formatMinorNaira(amount)}`}
             className="h-full shrink-0"
-            style={{ width: `${(amount / salary) * 100}%`, background: SEGMENT_STYLES[index % SEGMENT_STYLES.length].fill }}
+            style={{ width: `${salary ? (amount / salary) * 100 : 0}%`, background: SEGMENT_STYLES[index % SEGMENT_STYLES.length].fill }}
           />
         ))}
       </div>
@@ -82,14 +82,14 @@ export function AllocationSummary({ salary, summary, names }: AllocationSummaryP
               className="size-[10px] shrink-0 rounded-full"
               style={{ backgroundColor: SEGMENT_STYLES[index % SEGMENT_STYLES.length].dot }}
             />
-            {names[rule.id]}
-            <span className="sr-only">: {formatNaira(amount)}</span>
+            {rule.destination.name}
+            <span className="sr-only">: {formatMinorNaira(amount)}</span>
           </li>
         ))}
         <li className="flex items-center gap-2">
           <span aria-hidden="true" className="size-[10px] shrink-0 rounded-full bg-[#d7d7d7]" />
           Spend Balance
-          <span className="sr-only">: {formatNaira(remainder)}</span>
+          <span className="sr-only">: {formatMinorNaira(remainder)}</span>
         </li>
       </ul>
     </section>

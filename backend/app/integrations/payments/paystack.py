@@ -210,6 +210,49 @@ class PaystackProvider:
             )
         ).get("data", {})
 
+    async def create_recipient(
+        self, bank_code: str, account_number: str, account_name: str
+    ) -> str:
+        body = await self._request(
+            "POST",
+            "/transferrecipient",
+            json={
+                "type": "nuban",
+                "name": account_name,
+                "account_number": account_number,
+                "bank_code": bank_code,
+                "currency": "NGN",
+            },
+        )
+        return str((body.get("data") or {})["recipient_code"])
+
+    async def initiate_transfer(
+        self, amount_minor: int, recipient_ref: str, reference: str, reason: str
+    ) -> dict[str, object]:
+        body = await self._request(
+            "POST",
+            "/transfer",
+            json={
+                "source": "balance",
+                "amount": amount_minor,
+                "recipient": recipient_ref,
+                "reference": reference,
+                "reason": reason,
+                "currency": "NGN",
+            },
+        )
+        return dict(body.get("data") or {})
+
+    async def verify_transfer(self, reference: str) -> dict[str, object]:
+        body = await self._request("GET", f"/transfer/verify/{reference}")
+        return dict(body.get("data") or {})
+
+    async def requery_dedicated_account(self, account_number: str) -> DedicatedAccount:
+        body = await self._request(
+            "GET", "/dedicated_account/requery", params={"account_number": account_number}
+        )
+        return self._account(body.get("data") or {})
+
     async def create_dedicated_account_customer(
         self, *args: Any, **kwargs: Any
     ) -> DedicatedAccount:

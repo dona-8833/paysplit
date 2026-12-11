@@ -1,73 +1,112 @@
 import { useMemo, useState } from "react"
+import { Link } from "react-router"
 
 import { ConfirmDialog } from "@/components/common/ConfirmDialog"
+import { EmptyState } from "@/components/common/EmptyState"
 import { FilterTabs, TableFooter, TablePanel, TableSearch } from "@/components/common/TablePanel"
 import { PageHeader } from "@/components/layout/AppShell"
+import { Button } from "@/components/ui/button"
 import { useBeneficiaries, useWallets } from "@/features/destinations/hooks"
+import { ExpectedSplit } from "@/features/salary-account/components/SalarySchedule"
+import { RunNowButton } from "@/features/splits/components/RunNowButton"
 import { PAGE_SIZE } from "@/features/transactions/data"
 import { useRowSelection } from "@/hooks/useRowSelection"
 import { useTableParams } from "@/hooks/useTableParams"
+import { isActionRestricted, isApiError } from "@/lib/api-client"
 import { paginate } from "@/lib/pagination"
+import { toast } from "@/lib/toast"
+
 import { AllocationSummary } from "./components/AllocationSummary"
-import { RuleFormModal, type RuleDraft } from "./components/RuleFormModal"
+import { RuleFormModal, type RulePreselect } from "./components/RuleFormModal"
 import { RulesTable } from "./components/RulesTable"
-import { useProfile } from "@/lib/profile"
-import { ExpectedSplit } from "@/features/salary-account/components/SalarySchedule"
-import { summarise, type SplitRule } from "./data"
-import { describeDestination, linkedRuleId } from "./destinations"
-import { deleteRule, toggleRulePaused, useSplitRules } from "./store"
+import { destinationText, planAllocation } from "./format"
+import { useDeleteRule, usePauseRule, useResumeRule, useRulesSummary, useSplitRules } from "./hooks"
+import { RULE_FILTERS, type Notice, type RuleSummary } from "./types"
 
-type StatusFilter = "all" | "active" | "paused"
-
-const STATUS_FILTERS: { value: StatusFilter; label: string }[] = [
-  { value: "all", label: "All" },
-  { value: "active", label: "Active" },
-  { value: "paused", label: "Paused" },
-]
-
-/** "?create=wallet:dec-trip-fund" opens the form with that destination chosen. */
-function parseDraft(value: string | null): RuleDraft | undefined {
-  const [type, id] = value?.split(":") ?? []
-  return (type === "wallet" || type === "beneficiary") && id ? { destinationType: type, destinationId: id } : undefined
+/** "?create=wallet:<id>" opens the form with that destination chosen; "?create=new" with none. */
+function parsePreselect(value: string | null): RulePreselect | undefined {
+  const [type, ...rest] = value?.split(":") ?? []
+  const id = rest.join(":")
+  return (type === "wallet" || type === "beneficiary") && id ? { type, id } : undefined
 }
 
-/** Salary split rules: how the salary is divided, and the rules that divide it. */
-export function SplitRulesPage() {
-  const rules = useSplitRules()
-  const wallets = useWallets().data
-  const beneficiaries = useBeneficiaries().data
-  const destinations = useMemo(() => ({ wallets: wallets ?? [], beneficiaries: beneficiaries ?? [] }), [wallets, beneficiaries])
-  const salary = useProfile().monthlySalary
-  const table = useTableParams(STATUS_FILTERS.map((filter) => filter.value), "all")
-  const selection = useRowSelection()
-  const [editing, setEditing] = useState<SplitRule | null>(null)
-  const [deleting, setDeleting] = useState<SplitRule | null>(null)
-  const { query, filter } = table
-  const createParam = table.params.get("create")
-  const draft = parseDraft(createParam)
-  // "Create split rule" for a destination that already has one reconfigures that rule (FR-09/12).
-  const existingRuleId = draft ? linkedRuleId(draft.destinationType, draft.destinationId, destinations) : null
-  const editParam = table.params.get("edit") ?? existingRuleId
-  const linkedRule = editParam ? (rules.find((entry) => entry.id === editParam) ?? null) : null
-  const editingRule = editing ?? linkedRule
-  const creating = createParam !== null && !existingRuleId
-
-  const described = useMemo(
-    () => Object.fromEntries(rules.map((rule) => [rule.id, describeDestination(rule, destinations)])),
-    [rules, destinations],
+export function SummaryWarnings({ warnings }: { warnings: Notice[] }) {
+  if (warnings.length === 0) return null
+  return (
+    <ul aria-label="Rule warnings" className="flex flex-col gap-1 rounded-[16px] bg-[#fff6e5] px-4 py-3 text-sm leading-5 text-[#8a5a12]">
+      {warnings.map((warning) => (
+        <li key={warning.code + warning.message}>{warning.message}</li>
+      ))}
+    </ul>
   )
-  const summary = useMemo(() => summarise(rules, salary), [rules, salary])
+}
+
+function showError(error: unknown) {
+  // Restrictions are already explained by the app-wide listener.
+  if (isActionRestricted(error)) return
+  toast({ tone: "error", message: isApiError(error) ? error.message : "Something went wrong. Please try again." })
+}
+
+/** Split rules (FR-17): how the salary is divided, the rules that divide it, and Run Now. */
+export function SplitRulesPage() {
+  const table = useTableParams(RULE_FILTERS.map((filter) => filter.value), "all")
+  const { query, filter } = table
+  const rules = useSplitRules(filter)
+  const active = useSplitRules("active")
+  const summary = useRulesSummary()
+  const wallets = useWallets()
+  const beneficiaries = useBeneficiaries()
+  const selection = useRowSelection()
+  const pause = usePauseRule()
+  const resume = useResumeRule()
+  const remove = useDeleteRule()
+  const [editingId, setEditingId] = useState<string | null>(null)
+  const [deleting, setDeleting] = useState<RuleSummary | null>(null)
+  const [busy, setBusy] = useState<ReadonlySet<string>>(new Set())
+
+  const createParam = table.params.get("create")
+  const preselect = parsePreselect(createParam)
+  // "Create split rule" for a destination that already has one reconfigures that rule (FR-09/12).
+  const destinationList = preselect?.type === "beneficiary" ? beneficiaries : wallets
+  const destinationsReady = !preselect || destinationList.isSuccess || destinationList.isError
+  const existingRuleId = preselect
+    ? ((destinationList.data ?? []).find((entry) => entry.id === preselect.id)?.linked_rule?.id ?? null)
+    : null
+  const editParam = table.params.get("edit") ?? existingRuleId
+  const openRuleId = editingId ?? editParam
+  const creating = createParam !== null && !existingRuleId && destinationsReady && !openRuleId
+
+  const salaryMinor = summary.data?.last_salary_minor ?? null
+  const plan = useMemo(() => planAllocation(active.data ?? [], salaryMinor ?? 0), [active.data, salaryMinor])
   const filtered = useMemo(() => {
     const needle = query.trim().toLowerCase()
-    return [...rules]
-      .sort((a, b) => a.priority - b.priority)
-      .filter(
-        (rule) =>
-          (filter === "all" || rule.status === filter) &&
-          (!needle || `${rule.name} ${described[rule.id].detail}`.toLowerCase().includes(needle)),
-      )
-  }, [rules, query, filter, described])
+    return (rules.data ?? []).filter(
+      (rule) => !needle || `${rule.name} ${destinationText(rule.destination)}`.toLowerCase().includes(needle),
+    )
+  }, [rules.data, query])
   const { page, pageCount, rows } = paginate(filtered, table.page, PAGE_SIZE)
+  const noRulesAtAll = rules.isSuccess && filter === "all" && (rules.data?.length ?? 0) === 0
+
+  async function act(rule: RuleSummary, action: (id: string) => Promise<unknown>) {
+    setBusy((current) => new Set(current).add(rule.id))
+    try {
+      await action(rule.id)
+    } catch (error) {
+      showError(error)
+    } finally {
+      setBusy((current) => {
+        const next = new Set(current)
+        next.delete(rule.id)
+        return next
+      })
+    }
+  }
+
+  const openCreate = () => table.update({ create: "new", edit: null }, { push: true })
+  const closeForm = () => {
+    setEditingId(null)
+    table.update({ create: null, edit: null })
+  }
 
   return (
     <div className="flex w-full max-w-[1440px] flex-col">
@@ -76,24 +115,30 @@ export function SplitRulesPage() {
         description={<ExpectedSplit />}
         breadcrumbs={[{ label: "Dashboard", to: "/dashboard" }, { label: "Split Rules" }]}
         actions={
-          <button
-            type="button"
-            onClick={() => table.update({ create: "new" }, { push: true })}
-            className="flex h-[60px] items-center gap-2 rounded-[12px] bg-blue-500 px-4 text-sm leading-5 text-[#fff] transition-colors hover:bg-blue-600"
-          >
-            <img src="/images/dashboard/plus.svg" alt="" width={16} height={16} className="block size-4" />
-            Add New Rule
-          </button>
+          <div className="flex flex-wrap items-start gap-3">
+            <Link
+              to="/splits"
+              className="flex h-[60px] items-center rounded-[12px] px-4 text-sm leading-5 text-blue-500 transition-colors hover:bg-[#eaf6ff]"
+            >
+              Split history
+            </Link>
+            <RunNowButton />
+            <button
+              type="button"
+              onClick={openCreate}
+              className="flex h-[60px] items-center gap-2 rounded-[12px] bg-blue-500 px-4 text-sm leading-5 text-[#fff] transition-colors hover:bg-blue-600"
+            >
+              <img src="/images/dashboard/plus.svg" alt="" width={16} height={16} className="block size-4" />
+              Add New Rule
+            </button>
+          </div>
         }
       />
 
-      <div className="px-2 md:px-5">
+      <div className="flex flex-col gap-4 px-2 md:px-5">
+        <SummaryWarnings warnings={summary.data?.warnings ?? []} />
         <div className="flex flex-col gap-[17px] rounded-[32px] border border-[#e4e4e4] bg-[#fff] p-2 md:p-[15px]">
-          <AllocationSummary
-            salary={salary}
-            summary={summary}
-            names={Object.fromEntries(Object.entries(described).map(([id, entry]) => [id, entry.name]))}
-          />
+          <AllocationSummary salaryMinor={salaryMinor} plan={plan} />
 
           <TablePanel
             title="All Salary Rules"
@@ -101,49 +146,78 @@ export function SplitRulesPage() {
             tools={
               <>
                 <TableSearch label="Search rules" value={query} onChange={table.setQuery} />
-                <FilterTabs label="Filter by status" options={STATUS_FILTERS} value={filter} onChange={table.setFilter} />
+                <FilterTabs label="Filter by status" options={RULE_FILTERS} value={filter} onChange={table.setFilter} />
               </>
             }
             footer={
-              <TableFooter shown={rows.length} total={filtered.length} page={page} pageCount={pageCount} onPageChange={table.setPage} />
+              rules.isSuccess && !noRulesAtAll ? (
+                <TableFooter shown={rows.length} total={filtered.length} page={page} pageCount={pageCount} onPageChange={table.setPage} />
+              ) : undefined
             }
           >
-            <RulesTable
-              labelledBy="rules-title"
-              rows={rows}
-              total={filtered.length}
-              salary={salary}
-              destinations={Object.fromEntries(Object.entries(described).map(([id, entry]) => [id, entry.detail]))}
-              selection={selection}
-              onTogglePaused={(rule) => toggleRulePaused(rule.id)}
-              onEdit={setEditing}
-              onDelete={setDeleting}
-            />
+            {rules.isPending ? (
+              <p role="status" className="p-4 text-sm text-ink-600">
+                Loading rules…
+              </p>
+            ) : rules.isError ? (
+              <div role="alert" className="flex flex-wrap items-center gap-3 p-4 text-sm text-ink-700">
+                We couldn&apos;t load your rules.
+                <Button type="button" variant="light-outline" onClick={() => rules.refetch()}>
+                  Try again
+                </Button>
+              </div>
+            ) : noRulesAtAll ? (
+              <EmptyState
+                className="p-6"
+                message="No split rules yet"
+                description="A rule moves part of each salary to a wallet or a beneficiary, in the order you choose."
+              >
+                <Button type="button" variant="brand" size="lg" className="mt-3" onClick={openCreate}>
+                  Create rule
+                </Button>
+              </EmptyState>
+            ) : (
+              <RulesTable
+                labelledBy="rules-title"
+                rows={rows}
+                total={filtered.length}
+                selection={selection}
+                busy={busy}
+                onPause={(rule) => act(rule, pause.mutateAsync)}
+                onResume={(rule) => act(rule, resume.mutateAsync)}
+                onEdit={(rule) => setEditingId(rule.id)}
+                onDelete={setDeleting}
+                emptyTitle="No matching rules"
+                emptyMessage="Try another search or filter, or add a rule."
+              />
+            )}
           </TablePanel>
         </div>
       </div>
 
       <RuleFormModal
-        key={createParam ?? "closed"}
+        key={`create-${createParam ?? "closed"}`}
         open={creating}
-        draft={draft}
-        onClose={() => table.update({ create: null })}
+        preselect={preselect}
+        onClose={closeForm}
+        onReconfigure={(id) => table.update({ create: null, edit: id })}
       />
       <RuleFormModal
-        key={editingRule?.id ?? "not-editing"}
-        open={editingRule !== null}
-        rule={editingRule ?? undefined}
-        onClose={() => {
-          setEditing(null)
-          if (editParam) table.update({ edit: null, create: null })
+        key={`edit-${openRuleId ?? "none"}`}
+        open={openRuleId !== null}
+        ruleId={openRuleId}
+        onClose={closeForm}
+        onReconfigure={(id) => {
+          setEditingId(null)
+          table.update({ create: null, edit: id })
         }}
       />
       <ConfirmDialog
         open={deleting !== null}
         title={`Delete ${deleting?.name}?`}
-        description="This rule will stop splitting your salary from the next payday. Past splits stay in your history."
+        description="This rule stops moving money from your next split. Past splits and transactions are kept."
         confirmLabel="Delete"
-        onConfirm={() => deleting && deleteRule(deleting.id)}
+        onConfirm={() => deleting && act(deleting, remove.mutateAsync)}
         onClose={() => setDeleting(null)}
       />
     </div>

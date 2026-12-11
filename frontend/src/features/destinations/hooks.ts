@@ -1,7 +1,7 @@
-import { useState } from "react"
-import { keepPreviousData, useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query"
+import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query"
 
 import { useAccessToken } from "@/features/auth/hooks"
+import { useCursorPages } from "@/hooks/useCursorPages"
 import { invalidateOnboarding, newIdempotencyKey } from "@/features/onboarding/hooks"
 import { salaryAccountKey } from "@/features/salary-account/hooks"
 
@@ -22,7 +22,7 @@ import {
   updateBeneficiary,
   updateWallet,
 } from "./api"
-import type { BeneficiaryInput, BeneficiaryPatch, Page, WalletInput } from "./types"
+import type { BeneficiaryInput, BeneficiaryPatch, WalletInput } from "./types"
 
 export const walletsKey = ["wallets"] as const
 export const walletKey = (id: string) => ["wallets", id] as const
@@ -35,7 +35,7 @@ export const banksKey = ["banks"] as const
 const ONE_DAY = 24 * 60 * 60_000
 export const HISTORY_PAGE_SIZE = 10
 
-function useSignedIn() {
+export function useSignedIn() {
   return Boolean(useAccessToken())
 }
 
@@ -61,30 +61,6 @@ export function useBeneficiary(id: string | undefined) {
 
 export function useBanks() {
   return useQuery({ queryKey: banksKey, queryFn: listBanks, staleTime: ONE_DAY, gcTime: ONE_DAY, enabled: useSignedIn() })
-}
-
-/**
- * Cursor pagination for histories: remembers the cursors of the pages already seen so Previous
- * works, and keeps the last page on screen while the next one loads.
- */
-function useCursorPages<T>(baseKey: readonly unknown[], fetchPage: (cursor: string | null) => Promise<Page<T>>, enabled: boolean) {
-  const [cursors, setCursors] = useState<(string | null)[]>([null])
-  const index = cursors.length - 1
-  const query = useQuery({
-    queryKey: [...baseKey, { cursor: cursors[index] }],
-    queryFn: () => fetchPage(cursors[index]),
-    enabled,
-    placeholderData: keepPreviousData,
-  })
-  const nextCursor = query.data?.next_cursor ?? null
-  return {
-    ...query,
-    page: index + 1,
-    hasNext: Boolean(nextCursor) && !query.isPlaceholderData,
-    hasPrevious: index > 0,
-    next: () => nextCursor && setCursors((current) => [...current, nextCursor]),
-    previous: () => setCursors((current) => (current.length > 1 ? current.slice(0, -1) : current)),
-  }
 }
 
 export function useWalletActivity(id: string) {

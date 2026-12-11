@@ -23,7 +23,7 @@ export const BENEFICIARY_CATEGORIES = [
 ] as const
 export type BeneficiaryCategory = (typeof BENEFICIARY_CATEGORIES)[number]["value"]
 
-/** null until split rules are wired (FR-14). `value` is a percent, or kobo for fixed rules. */
+/** The rule that feeds a destination. Its amount and readiness come from GET /split-rules/{id}. */
 export type LinkedRule = {
   id: string
   name: string

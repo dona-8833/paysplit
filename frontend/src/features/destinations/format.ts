@@ -1,5 +1,3 @@
-import { formatMinorNaira } from "@/lib/format"
-
 import type { LinkedRule } from "./types"
 
 // Dates here are formatted in UTC so a calendar day ("2026-12-23") isn't shifted.
@@ -14,11 +12,6 @@ function parts(iso: string) {
 export function formatCreatedDate(iso: string) {
   const { month, day, year } = parts(iso)
   return `${month} ${day} ${year}`
-}
-
-/** "20%" or "₦75,000.00" (fixed values are kobo). */
-export function formatRuleValue(rule: Pick<LinkedRule, "method" | "value">) {
-  return rule.method === "percentage" ? `${rule.value}%` : formatMinorNaira(rule.value)
 }
 
 /** Progress shown on bars: 0 to 100. The label shows the real percentage, which may pass 100. */

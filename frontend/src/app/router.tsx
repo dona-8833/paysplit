@@ -11,7 +11,11 @@ import { DestinationsPage } from "@/features/destinations/DestinationsPage"
 import { WalletDetailPage } from "@/features/destinations/WalletDetailPage"
 import { DashboardPage } from "@/features/dashboard/DashboardPage"
 import { SettingsPage } from "@/features/settings/SettingsPage"
+import { RuleDetailPage } from "@/features/split-rules/RuleDetailPage"
 import { SplitRulesPage } from "@/features/split-rules/SplitRulesPage"
+import { ExecutionDetailPage } from "@/features/splits/ExecutionDetailPage"
+import { SplitHistoryPage } from "@/features/splits/SplitHistoryPage"
+import { ComingSoon } from "@/components/common/ComingSoon"
 import { TransactionsPage } from "@/features/transactions/TransactionsPage"
 import { LoginModal } from "@/features/auth/pages/LoginModal"
 import { SignupModal } from "@/features/auth/pages/SignupModal"
@@ -93,10 +97,16 @@ export const router = createBrowserRouter([
               },
               { path: "/dashboard", element: <DashboardPage /> },
               { path: "/transactions", element: <TransactionsPage /> },
+              // FR-22/23 placeholders, so links from split details already resolve.
+              { path: "/transactions/:transactionId", element: <ComingSoon title="Transaction details" /> },
+              { path: "/transactions/:transactionId/receipt", element: <ComingSoon title="Receipt" /> },
               { path: "/wallet", element: <DestinationsPage /> },
               { path: "/wallet/:walletId", element: <WalletDetailPage /> },
               { path: "/wallet/beneficiaries/:beneficiaryId", element: <BeneficiaryDetailPage /> },
               { path: "/split-rules", element: <SplitRulesPage /> },
+              { path: "/split-rules/:ruleId", element: <RuleDetailPage /> },
+              { path: "/splits", element: <SplitHistoryPage /> },
+              { path: "/splits/executions/:executionId", element: <ExecutionDetailPage /> },
               { path: "/settings", element: <SettingsPage /> },
               {
                 path: "/salary-account",

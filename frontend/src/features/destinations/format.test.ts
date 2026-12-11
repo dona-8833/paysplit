@@ -1,16 +1,11 @@
 import { describe, expect, it } from "vitest"
 
-import { barPercent, formatCreatedDate, formatRuleValue, ruleLink, walletStyle } from "./format"
+import { barPercent, formatCreatedDate, ruleLink, walletStyle } from "./format"
 import { categoryLabel } from "./types"
 
 describe("destination formatting", () => {
   it("formats dates as in the design", () => {
     expect(formatCreatedDate("2026-12-23")).toBe("Dec 23 2026")
-  })
-
-  it("formats rule values from percent or kobo", () => {
-    expect(formatRuleValue({ method: "percentage", value: 20 })).toBe("20%")
-    expect(formatRuleValue({ method: "fixed", value: 7_500_000 })).toBe("₦75,000.00")
   })
 
   it("caps the bar but not the label", () => {

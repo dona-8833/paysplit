@@ -52,10 +52,9 @@ class Settings(BaseSettings):
     kyc_return_url: str = "http://localhost:5173/onboarding/kyc/return"
     identity_hmac_key: str = "development-identity-hmac-key-change-me"
     kyc_max_sessions_per_day: int = 3
-    # Development remains fake until a real test key is explicitly configured.
     # internal: PaySplit issues the account number itself and keeps the balance in its ledger; no
     # payment gateway is called. fake: tests only. paystack: Paystack dedicated virtual accounts.
-    payments_provider: Literal["internal", "fake", "paystack", "flutterwave"] = "internal"
+    payments_provider: Literal["internal", "fake", "paystack", "flutterwave"] = "paystack"
     paystack_secret_key: str = ""
     paystack_webhook_secret: str = Field(
         default="", validation_alias="PAYSTACK_WEBHOOK_SIGNING_SECRET"
@@ -70,6 +69,8 @@ class Settings(BaseSettings):
     wallet_custody: Literal["ledger"] = "ledger"
     max_wallets_per_user: int = 20
     max_beneficiaries_per_user: int = 50
+    max_split_rules_per_user: int = 20
+    run_now_preview_ttl_seconds: int = 600
     beneficiary_lookup_token_ttl_seconds: int = 600
     beneficiary_enc_keys: dict[str, str] = Field(
         default_factory=lambda: {"default": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="},
@@ -129,6 +130,15 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def validate_paystack_mode(self) -> "Settings":
+        # Keep a keyless local/test checkout usable; deployments with a configured provider are
+        # still validated strictly below. The shipped .env.example selects Paystack explicitly.
+        if (
+            self.payments_provider == "paystack"
+            and not self.paystack_secret_key
+            and self.environment.lower() in DEVELOPMENT_ENVIRONMENTS
+        ):
+            self.payments_provider = "fake"
+            return self
         if self.payments_provider == "paystack" and self.paystack_mode == "test":
             if not self.paystack_secret_key.startswith("sk_test_"):
                 raise ValueError(

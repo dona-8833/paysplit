@@ -9,7 +9,7 @@ import { cn } from "cn"
 import { Lock } from "lucide-react"
 import { Tooltip } from "radix-ui"
 
-import { useCapability } from "@/features/onboarding/hooks"
+import { useCapability, type CapabilityState } from "@/features/onboarding/hooks"
 import type { Action } from "@/features/onboarding/types"
 import { describeRestriction } from "@/lib/restrictions"
 import { toast } from "@/lib/toast"
@@ -32,6 +32,11 @@ type LockedActionProps = {
   display?: "inline" | "compact"
   /** Classes for the wrapper, e.g. "w-full" when the button fills its row. */
   className?: string
+  /**
+   * Overrides the capability, for actions the server also gates elsewhere (e.g. Run Now's
+   * availability from /splits/overview). Its message is shown as given.
+   */
+  state?: CapabilityState
 }
 
 const CHECKING = "Checking what you can do…"
@@ -41,8 +46,9 @@ const CHECKING = "Checking what you can do…"
  * tells people why and how to unlock it. The control stays focusable (aria-disabled, not disabled)
  * so keyboard and screen-reader users can reach the explanation; pressing it shows the reason.
  */
-export function LockedAction({ action, children, display = "inline", className }: LockedActionProps) {
-  const capability = useCapability(action)
+export function LockedAction({ action, children, display = "inline", className, state }: LockedActionProps) {
+  const fromServer = useCapability(action)
+  const capability = state ?? fromServer
   const noteId = useId()
 
   if (capability.allowed) return children

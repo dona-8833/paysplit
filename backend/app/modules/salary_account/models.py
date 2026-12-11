@@ -60,6 +60,8 @@ class SalaryPayment(Base):
     narration: Mapped[str | None] = mapped_column(Text)
     status: Mapped[str] = mapped_column(String, nullable=False)
     split_status: Mapped[str] = mapped_column(String, nullable=False, server_default="unsplit")
+    # The split that used this payment ("split" status); null while unsplit.
+    split_execution_id: Mapped[UUID | None] = mapped_column(PGUUID(as_uuid=True))
     is_test: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="false")
     received_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=text("now()"), nullable=False

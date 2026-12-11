@@ -111,7 +111,7 @@ describe("dashboard onboarding card", () => {
     const firstRule = await screen.findByRole("link", {
       name: "Start: Set your first rule",
     })
-    expect(firstRule).toHaveAttribute("href", "/split-rules")
+    expect(firstRule).toHaveAttribute("href", "/split-rules?create=new")
     expect(screen.queryByText("Creating your salary account…")).not.toBeInTheDocument()
 
     // Polling stops once the account is active.
@@ -188,7 +188,9 @@ describe("dashboard onboarding card", () => {
     expect(screen.getByText("No activity yet")).toBeInTheDocument()
     expect(screen.getByText("No wallet yet")).toBeInTheDocument()
     expect(screen.queryByText(/from last month/)).not.toBeInTheDocument()
-    expect(screen.getByRole("link", { name: "How to unlock" })).toHaveAttribute("href", "/kyc/identity")
+    // The salary account card and Run Now both point to identity verification.
+    const unlocks = screen.getAllByRole("link", { name: "How to unlock" })
+    expect(unlocks.map((link) => link.getAttribute("href"))).toEqual(["/kyc/identity", "/kyc/identity"])
   })
 })
 

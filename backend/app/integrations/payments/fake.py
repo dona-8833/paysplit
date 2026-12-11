@@ -45,6 +45,19 @@ class FakePaymentsProvider:
             raise AccountNotFound()
         return {"account_name": "Test Account"}
 
+    async def create_recipient(
+        self, bank_code: str, account_number: str, account_name: str
+    ) -> str:
+        return f"fake-recipient-{bank_code}-{account_number[-4:]}"
+
+    async def initiate_transfer(
+        self, amount_minor: int, recipient_ref: str, reference: str, reason: str
+    ) -> dict[str, object]:
+        return {"status": "success", "reference": reference, "recipient": recipient_ref}
+
+    async def verify_transfer(self, reference: str) -> dict[str, object]:
+        return {"status": "success", "reference": reference}
+
 
 NO_NAME_CHECK_BANK = "999"
 FAKE_BANKS = (

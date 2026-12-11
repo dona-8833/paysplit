@@ -1,8 +1,38 @@
+"""Split overview, Run Now preview, and split history (FR-18 to FR-20)."""
+
+import logging
+from uuid import UUID
+
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.core.exceptions import AppError
+from app.modules.salary_account import service as salary_service
+from app.modules.salary_account.models import SalaryPayment
+from app.modules.split_rules import service as rules
+from app.modules.split_rules.models import SplitRule
+from app.modules.split_rules.schemas import DestinationOut
+from app.modules.split_rules.service import Destination
+from app.modules.splits import engine
+from app.modules.splits.models import SplitAllocation, SplitExecution
+from app.modules.splits.schemas import (
+    AllocationOut,
+    ExecutionDetailOut,
+    ExecutionPage,
+    ExecutionSummaryOut,
+    OverviewOut,
+    PreviewAllocationOut,
+    PreviewOut,
+    RunNowAllowance,
+    SourcePaymentOut,
+    TransactionOut,
+)
 from app.modules.users.eligibility import Action
 from app.modules.users.models import User
 from app.modules.users.policy import Decision, check_financial_action
+from app.modules.wallets.service import reference as transaction_reference
+
+logger = logging.getLogger(__name__)
 
 
 def can_execute_for(session: Session, user: User) -> Decision:
@@ -10,11 +40,223 @@ def can_execute_for(session: Session, user: User) -> Decision:
     return check_financial_action(session, user, Action.execute_split)
 
 
-def on_salary_confirmed(payment: object) -> None:
-    """Hook for the future split engine; salary confirmation never splits here."""
-    return None
+def destination_out(destination: Destination) -> DestinationOut:
+    return DestinationOut(
+        type=destination.type,  # type: ignore[arg-type]
+        id=destination.id,
+        name=destination.name,
+        category=destination.category,
+        masked_account=destination.masked_account,
+        archived=destination.archived,
+    )
 
 
-def has_active_rule(user_id: object) -> bool:
-    """FR-14 interface; no split-rule persistence exists yet."""
-    return False
+def summary_out(execution: SplitExecution) -> ExecutionSummaryOut:
+    return ExecutionSummaryOut.model_validate(execution, from_attributes=True)
+
+
+def _payments_out(payments: list[SalaryPayment]) -> list[SourcePaymentOut]:
+    return [
+        SourcePaymentOut(id=p.id, amount_minor=p.amount_minor, confirmed_at=p.confirmed_at)
+        for p in payments
+    ]
+
+
+def detail_out(session: Session, user: User, execution: SplitExecution) -> ExecutionDetailOut:
+    payments = session.scalars(
+        select(SalaryPayment)
+        .where(SalaryPayment.split_execution_id == execution.id)
+        .order_by(SalaryPayment.confirmed_at)
+    ).all()
+    rows = session.scalars(
+        select(SplitAllocation)
+        .where(SplitAllocation.execution_id == execution.id)
+        .order_by(SplitAllocation.position)
+    ).all()
+    allocations = []
+    for row in rows:
+        rule = session.get(SplitRule, row.rule_id) if row.rule_id else None
+        current = rules.resolve_destination(
+            session, user.id, row.destination_type, row.destination_id
+        )
+        destination = Destination(
+            row.destination_type,
+            row.destination_id,
+            row.destination_name,
+            row.destination_category,
+            row.destination_masked,
+            current is None or current.archived,
+        )
+        transaction = (
+            TransactionOut(
+                id=row.ledger_journal_id,
+                reference=transaction_reference(row.ledger_journal_id),
+                status=row.transaction_status or row.status,
+                provider_reference_masked=None,
+                receipt_available=False,
+            )
+            if row.ledger_journal_id
+            else None
+        )
+        allocations.append(
+            AllocationOut(
+                id=row.id,
+                position=row.position,
+                priority=row.priority,
+                rule_id=row.rule_id,
+                rule_name=row.rule_name,
+                rule_deleted=rule is None or rule.deleted_at is not None,
+                destination=destination_out(destination),
+                method=row.method,  # type: ignore[arg-type]
+                value=row.value,
+                requested_minor=row.requested_minor,
+                actual_minor=row.actual_minor,
+                available_before_minor=row.available_before_minor,
+                status=row.status,  # type: ignore[arg-type]
+                reason_code=row.reason_code,
+                reason_message=row.reason_message,
+                transaction=transaction,
+                updated_at=row.updated_at,
+            )
+        )
+    return ExecutionDetailOut(
+        **summary_out(execution).model_dump(),
+        source_payments=_payments_out(list(payments)),
+        allocations=allocations,
+    )
+
+
+def run_now_allowance(session: Session, user: User) -> RunNowAllowance:
+    decision = check_financial_action(session, user, Action.run_split_now)
+    if not decision.allowed:
+        reason = (decision.details or {}).get("reason_code") or decision.code
+        return RunNowAllowance(allowed=False, reason_code=str(reason), message=decision.message)
+    if not engine.unsplit_payments(session, user.id):
+        return RunNowAllowance(
+            allowed=False, reason_code="NO_UNALLOCATED_FUNDS", message="No new salary to split"
+        )
+    if not rules.active_rules(session, user.id):
+        return RunNowAllowance(
+            allowed=False, reason_code="NO_ACTIVE_RULES", message="Activate a split rule first"
+        )
+    return RunNowAllowance(allowed=True)
+
+
+def last_execution(session: Session, user_id: UUID) -> SplitExecution | None:
+    return session.scalar(
+        select(SplitExecution)
+        .where(SplitExecution.user_id == user_id)
+        .order_by(SplitExecution.executed_at.desc(), SplitExecution.id.desc())
+        .limit(1)
+    )
+
+
+def overview(session: Session, user: User) -> OverviewOut:
+    payments = engine.unsplit_payments(session, user.id)
+    last = last_execution(session, user.id)
+    return OverviewOut(
+        unallocated_minor=sum(p.amount_minor for p in payments),
+        unallocated_payment_count=len(payments),
+        run_now=run_now_allowance(session, user),
+        last_execution=summary_out(last) if last else None,
+        next_expected_split_date=salary_service.schedule(session, user)["next_expected_split_date"],  # type: ignore[arg-type]
+    )
+
+
+def preview(session: Session, user: User) -> PreviewOut:
+    account = engine.active_salary_account(session, user)
+    if account is None:
+        raise AppError("ACTION_RESTRICTED", "Your salary account isn't active.", 403)
+    payments = engine.unsplit_payments(session, user.id)
+    if not payments:
+        raise AppError("NO_UNALLOCATED_FUNDS", "There's no new salary to split.", 409)
+    balance = engine.salary_ledger(session, account).balance_minor
+    plan = engine.make_plan(session, user, payments, rules.active_rules(session, user.id), balance)
+    token, expires = engine.issue_token(user, plan)
+    return PreviewOut(
+        source_payments=_payments_out(payments),
+        base_minor=plan.base_minor,
+        available_minor=plan.available_minor,
+        allocations=[
+            PreviewAllocationOut(
+                position=a.position,
+                rule_id=a.rule.id,
+                rule_name=a.rule.name,
+                destination=destination_out(a.destination),
+                method=a.rule.method,  # type: ignore[arg-type]
+                value=rules.rule_value(a.rule),
+                priority=a.rule.priority,
+                requested_minor=a.requested_minor,
+                expected_outcome=a.outcome,  # type: ignore[arg-type]
+                reason_code=a.reason_code,
+                reason_message=a.reason_message,
+            )
+            for a in plan.allocations
+        ],
+        expected_allocated_minor=plan.allocated_minor,
+        expected_remaining_minor=plan.remaining_minor,
+        preview_token=token,
+        expires_at=expires,
+    )
+
+
+def parse_cursor(cursor: str | None) -> int:
+    """Cursors are opaque to clients; here they're the offset of the next page."""
+    if cursor is None:
+        return 0
+    try:
+        offset = int(cursor)
+    except ValueError:
+        raise AppError("INVALID_CURSOR", "The page cursor is not valid.", 422) from None
+    if offset < 0:
+        raise AppError("INVALID_CURSOR", "The page cursor is not valid.", 422)
+    return offset
+
+
+def list_executions(
+    session: Session, user: User, status: str | None, cursor: str | None, limit: int
+) -> ExecutionPage:
+    offset = parse_cursor(cursor)
+    query = select(SplitExecution).where(SplitExecution.user_id == user.id)
+    if status:
+        query = query.where(SplitExecution.status == status)
+    rows = session.scalars(
+        query.order_by(SplitExecution.executed_at.desc(), SplitExecution.id.desc())
+        .offset(offset)
+        .limit(limit + 1)
+    ).all()
+    return ExecutionPage(
+        items=[summary_out(row) for row in rows[:limit]],
+        next_cursor=str(offset + limit) if len(rows) > limit else None,
+    )
+
+
+def get_owned(session: Session, user: User, execution_id: UUID) -> SplitExecution:
+    execution = session.scalar(
+        select(SplitExecution).where(
+            SplitExecution.id == execution_id, SplitExecution.user_id == user.id
+        )
+    )
+    if execution is None:
+        raise AppError("NOT_FOUND", "Split not found.", 404)
+    return execution
+
+
+def on_salary_confirmed(session: Session, user: User) -> SplitExecution | None:
+    """Splits a newly confirmed salary automatically, when the user may and has active rules.
+
+    Never raises: a salary that can't be split now stays unsplit for Run Now or the next salary.
+    The caller commits.
+    """
+    if not can_execute_for(session, user).allowed or not rules.active_rules(session, user.id):
+        return None
+    try:
+        with session.begin_nested():
+            return engine.execute(session, user, trigger="automatic")
+    except AppError as error:
+        logger.info("Automatic split skipped for a user: %s", error.code)
+        return None
+
+
+def has_active_rule(session: Session, user_id: UUID) -> bool:
+    return rules.has_active_rule(session, user_id)
