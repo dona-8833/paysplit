@@ -335,8 +335,6 @@ describe("signed-in routes", () => {
     expect(publicAdmin).toEqual([
       "/admin/login",
       "/admin/sign-in",
-      "/admin/sign-in/verify",
-      "/admin/sign-in/enrol",
       "/admin/forgot-password",
       "/admin/reset-password",
       "/admin/accept-invite",

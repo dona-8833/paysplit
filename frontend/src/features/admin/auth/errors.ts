@@ -24,8 +24,6 @@ export function adminAuthMessage(error: unknown) {
       return `Too many attempts. Try again in ${minutes(waitSeconds(error))} minutes.`
     case "ADMIN_IP_NOT_ALLOWED":
       return "Admin access isn't allowed from this network."
-    case "INVALID_CODE":
-      return "That code didn't work. Check your authenticator app and try again."
   }
   if (error.status === 429) {
     const wait = waitSeconds(error)

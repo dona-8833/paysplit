@@ -1,7 +1,7 @@
 """Shared pieces of the admin console (FR-29 to FR-33): roles, guards, secrets and audit.
 
-Secrets an admin handles (passwords, codes, MFA, step-up, reset and invite tokens, recovery codes,
-authenticator secrets) are stored only as hashes or ciphertext and never logged.
+Secrets an admin handles (passwords, step-up, reset and invite tokens) are stored only as hashes
+and never logged.
 """
 
 import hashlib

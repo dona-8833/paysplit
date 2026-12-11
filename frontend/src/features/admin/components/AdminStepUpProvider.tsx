@@ -9,13 +9,11 @@ import { errorMessage } from "@/lib/errors"
 
 import { requestStepUp } from "../auth/api"
 import { onAdminSessionCleared } from "../lib/admin-session"
-import { codePayload, emptyCode, type CodeValue } from "../lib/code"
 import { AdminStepUpCancelled, AdminStepUpContext, isAdminStepUpRequired, type AdminStepUp } from "../lib/step-up"
-import { CodeField } from "./CodeField"
 
 type Pending = { resolve: (token: string) => void; reject: (error: AdminStepUpCancelled) => void }
 
-/** Admin version of the customer StepUpProvider: password plus authenticator code. */
+/** Admin version of the customer StepUpProvider: the admin's password. */
 export function AdminStepUpProvider({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(false)
   const pending = useRef<Pending | null>(null)
@@ -68,43 +66,34 @@ export function AdminStepUpProvider({ children }: { children: ReactNode }) {
 
 function AdminStepUpDialog({ onConfirmed, onCancel }: { onConfirmed: (token: string) => void; onCancel: () => void }) {
   const [password, setPassword] = useState("")
-  const [code, setCode] = useState<CodeValue>(emptyCode)
-  const [errors, setErrors] = useState<{ password?: string; code?: string; form?: string }>({})
+  const [errors, setErrors] = useState<{ password?: string; form?: string }>({})
   const [busy, setBusy] = useState(false)
 
   async function submit(event: FormEvent) {
     event.preventDefault()
     if (busy) return
-    const payload = codePayload(code)
-    const next = {
-      password: password ? undefined : "Enter your password",
-      code: payload && "code" in payload ? undefined : "Enter the 6-digit code from your authenticator app",
-    }
-    if (next.password || next.code) {
-      setErrors(next)
+    if (!password) {
+      setErrors({ password: "Enter your password" })
       return
     }
     setBusy(true)
     setErrors({})
     try {
-      const grant = await requestStepUp(password, (payload as { code: string }).code)
+      const grant = await requestStepUp(password)
       setPassword("")
       onConfirmed(grant.step_up_token)
     } catch (error) {
       setBusy(false)
-      setCode(emptyCode())
       if (isApiError(error) && (error.code === "INVALID_CREDENTIALS" || error.code === "INVALID_PASSWORD")) {
         setPassword("")
         setErrors({ password: "That password isn't right. Try again." })
-      } else if (isApiError(error) && error.code === "INVALID_CODE") {
-        setErrors({ code: "That code didn't work. Check your authenticator app and try again." })
       } else setErrors({ form: errorMessage(error) })
     }
   }
 
   return (
     <Modal width={480} onClose={onCancel}>
-      <ModalHeader title="Confirm it's you" description="Enter your password and a code from your authenticator app." />
+      <ModalHeader title="Confirm it's you" description="Enter your password to continue." />
       <form noValidate onSubmit={(event) => void submit(event)} className="flex w-full flex-col" aria-busy={busy}>
         <div className="flex flex-col gap-4 px-6">
           <TextField
@@ -115,7 +104,6 @@ function AdminStepUpDialog({ onConfirmed, onCancel }: { onConfirmed: (token: str
             error={errors.password}
             onChange={(event) => setPassword(event.target.value)}
           />
-          <CodeField value={code} onChange={setCode} error={errors.code} />
           <FormAlert message={errors.form ?? null} />
         </div>
         <ModalActions className="flex-col sm:flex-row">

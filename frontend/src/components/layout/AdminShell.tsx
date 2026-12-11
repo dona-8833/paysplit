@@ -93,10 +93,8 @@ function AccountMenu() {
  * the admin's name and role; left navigation that becomes a sheet below md; a skip link.
  */
 export function AdminShell() {
-  const me = useAdminMe().data
   const environment = useEnvironmentLabel()
   const [menuOpen, setMenuOpen] = useState(false)
-  const codesLeft = me?.recovery_codes_remaining
 
   return (
     <div className="flex min-h-screen flex-col bg-[#f4f6f8] font-inter text-[#171918] [color-scheme:light]">
@@ -145,14 +143,6 @@ export function AdminShell() {
           <NavLinks />
         </nav>
         <main id="admin-main" tabIndex={-1} className="flex min-w-0 flex-1 flex-col gap-4 p-4 outline-none md:p-8">
-          {codesLeft !== undefined && codesLeft <= 2 && (
-            <div role="status" className="rounded-[12px] border border-[#f5c46b] bg-[#fff8eb] px-4 py-3 text-sm leading-5 text-[#7a4b00]">
-              You have {codesLeft} recovery {codesLeft === 1 ? "code" : "codes"} left.{" "}
-              <Link to="/admin/settings#two-step" className="font-medium underline">
-                Create new ones in Settings.
-              </Link>
-            </div>
-          )}
           <Outlet />
         </main>
       </div>

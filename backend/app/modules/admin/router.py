@@ -35,15 +35,12 @@ from app.modules.admin.reads import router as reads_router
 from app.modules.admin.schemas import (
     AcceptInviteRequest,
     EmailRequest,
-    EnrolConfirmRequest,
-    MfaTokenRequest,
     PasswordChangeRequest,
     ProfileUpdate,
     ResetPasswordRequest,
     SignInRequest,
     StepUpRequest,
     TokenRequest,
-    VerifyRequest,
 )
 from app.modules.auth.router import require_allowed_origin
 
@@ -121,9 +118,6 @@ def me_out(session: Session, admin: Admin, family: UUID | None) -> dict[str, obj
         "role": admin.role,
         "role_label": ROLE_LABELS.get(admin.role, admin.role.title()),
         "permissions": permissions_for(admin),
-        "mfa_enabled": admin.totp_enabled_at is not None,
-        "mfa_enabled_at": admin.totp_enabled_at.isoformat() if admin.totp_enabled_at else None,
-        "recovery_codes_remaining": auth_service.recovery_codes_remaining(session, admin),
         "last_sign_in_at": admin.last_sign_in_at.isoformat() if admin.last_sign_in_at else None,
         "password_changed_at": (
             admin.password_changed_at.isoformat() if admin.password_changed_at else None
@@ -158,54 +152,10 @@ def sign_in(
     data: SignInRequest, request: Request, session: Session = Depends(get_db)
 ) -> JSONResponse:
     ip = _guard(request)
-    step, token, ttl = _keep_failures(
-        session, lambda: auth_service.sign_in(session, str(data.email), data.password, ip)
-    )
-    session.commit()
-    return JSONResponse(
-        {"next": step, "mfa_token": token, "expires_in": ttl}, headers={"Cache-Control": "no-store"}
-    )
-
-
-@auth_router.post("/mfa/enrol/start")
-def enrol_start(
-    data: MfaTokenRequest, request: Request, session: Session = Depends(get_db)
-) -> JSONResponse:
-    _guard(request)
-    body = auth_service.enrol_start(session, data.mfa_token)
-    session.commit()
-    return JSONResponse(body, headers={"Cache-Control": "no-store"})
-
-
-@auth_router.post("/mfa/enrol/confirm")
-def enrol_confirm(
-    data: EnrolConfirmRequest, request: Request, session: Session = Depends(get_db)
-) -> JSONResponse:
-    ip = _guard(request)
-    admin, issued, codes = _keep_failures(
-        session,
-        lambda: auth_service.enrol_confirm(
-            session, data.mfa_token, data.code, ip, request.headers.get("user-agent")
-        ),
-    )
-    session.commit()
-    return _session_response(session, admin, issued, recovery_codes=codes)
-
-
-@auth_router.post("/mfa/verify")
-def verify(
-    data: VerifyRequest, request: Request, session: Session = Depends(get_db)
-) -> JSONResponse:
-    ip = _guard(request)
     admin, issued = _keep_failures(
         session,
-        lambda: auth_service.verify(
-            session,
-            data.mfa_token,
-            data.code,
-            data.recovery_code,
-            ip,
-            request.headers.get("user-agent"),
+        lambda: auth_service.sign_in(
+            session, str(data.email), data.password, ip, request.headers.get("user-agent")
         ),
     )
     session.commit()
@@ -278,8 +228,6 @@ def reset_password(
             data.token,
             data.new_password,
             data.confirm_password,
-            data.code,
-            data.recovery_code,
             ip,
         ),
     )
@@ -287,19 +235,14 @@ def reset_password(
     return Response(status_code=204)
 
 
-@auth_router.post("/invite/accept")
+@auth_router.post("/invite/accept", status_code=204)
 def accept_invite(
     data: AcceptInviteRequest, request: Request, session: Session = Depends(get_db)
-) -> JSONResponse:
+) -> Response:
     ip = _guard(request)
-    token, ttl = auth_service.accept_invite(
-        session, data.token, data.new_password, data.confirm_password, ip
-    )
+    auth_service.accept_invite(session, data.token, data.new_password, data.confirm_password, ip)
     session.commit()
-    return JSONResponse(
-        {"next": "mfa_enrol", "mfa_token": token, "expires_in": ttl},
-        headers={"Cache-Control": "no-store"},
-    )
+    return Response(status_code=204)
 
 
 @auth_router.post("/step-up")
@@ -311,7 +254,7 @@ def step_up(
 ) -> JSONResponse:
     ip = request_ip(request)
     token, ttl = _keep_failures(
-        session, lambda: auth_service.step_up(session, admin, data.password, data.code, ip)
+        session, lambda: auth_service.step_up(session, admin, data.password, ip)
     )
     session.commit()
     return JSONResponse(
@@ -380,7 +323,6 @@ def change_password(
             data.current_password,
             data.new_password,
             data.confirm_password,
-            data.code,
             ip,
         ),
     )
@@ -389,20 +331,6 @@ def change_password(
         {"access_token": token, "token_type": "bearer", "expires_in": ttl},
         headers={"Cache-Control": "no-store"},
     )
-
-
-@me_router.post("/me/recovery-codes")
-def recovery_codes(
-    request: Request,
-    admin: Admin = Depends(require_permission("self_manage")),
-    session: Session = Depends(get_db),
-    step_up: str | None = Depends(step_up_token),
-) -> JSONResponse:
-    auth_service.consume_step_up(session, admin, step_up)
-    codes = auth_service.new_recovery_codes(session, admin)
-    record(session, "admin.recovery_codes_created", admin.id, request_ip(request))
-    session.commit()
-    return JSONResponse({"recovery_codes": codes}, headers={"Cache-Control": "no-store"})
 
 
 @me_router.get("/me/activity")

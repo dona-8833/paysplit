@@ -12,7 +12,7 @@ export const adminClient = createApiClient({
   refreshPath: "/admin/auth/refresh",
   // Sign-in, MFA, reset and step-up answer 401 for a wrong secret: never refresh-and-retry them.
   noRetry: ["/admin/auth/"],
-  noRefreshCodes: ["INVALID_CREDENTIALS", "INVALID_CODE", "INVALID_PASSWORD", "MFA_TOKEN_EXPIRED"],
+  noRefreshCodes: ["INVALID_CREDENTIALS", "INVALID_PASSWORD"],
 })
 
 export const adminApi = adminClient.api

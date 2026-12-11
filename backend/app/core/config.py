@@ -95,12 +95,10 @@ class Settings(BaseSettings):
     admin_lockout_threshold: int = 5
     admin_lockout_minutes: int = 15
     admin_ip_allowlist: str = ""
-    # FR-29 to FR-33. The MFA token links the password step to the authenticator step.
-    admin_mfa_token_ttl_seconds: int = 300
+    # FR-29 to FR-33.
     admin_step_up_ttl_seconds: int = 300
     admin_reset_ttl_minutes: int = 30
     admin_invite_ttl_hours: int = 72
-    admin_totp_issuer: str = "PaySplit Admin"
     # The first admin's sign-in, from the environment. On the first sign-in with this email (and
     # only if no admin has it yet) an active admin is created with this password; two-step
     # verification is then set up on that sign-in. Later password changes are not overwritten.

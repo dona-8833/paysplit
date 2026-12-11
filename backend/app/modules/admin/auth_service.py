@@ -1,15 +1,12 @@
-"""Admin sign-in, two-step verification, sessions, step-up, password reset and invites (FR-29).
+"""Admin sign-in, sessions, step-up, password reset and invites (FR-29).
 
-Sign-in is two steps: the password returns a short-lived MFA token (never a session), and only an
-authenticator code (or a recovery code) exchanges it for a session. Sessions end after
+Sign-in is email and password only: the admin set in the environment (ADMIN_BOOTSTRAP_EMAIL and
+ADMIN_BOOTSTRAP_PASSWORD) is checked against those values every time. Sessions end after
 ADMIN_SESSION_IDLE_MINUTES without a refresh and ADMIN_SESSION_MAX_HOURS after sign-in, whatever
-happens. Every secret is stored as a hash (tokens, recovery codes) or ciphertext (the authenticator
-secret), and none is ever logged.
+happens. Tokens are stored only as hashes, and no secret is ever logged.
 """
 
 import logging
-import re
-import secrets
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from html import escape
@@ -18,7 +15,6 @@ from uuid import UUID, uuid4
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
-from app.core import crypto
 from app.core.config import get_settings
 from app.core.exceptions import AppError
 from app.core.rate_limit import limiter
@@ -30,7 +26,6 @@ from app.core.security import (
     verify_password,
 )
 from app.integrations.email.client import EmailDeliveryError, get_email_client
-from app.modules.admin import totp
 from app.modules.admin.common import (
     aware,
     mask_email,
@@ -39,18 +34,12 @@ from app.modules.admin.common import (
     token_hash,
     utc_now,
 )
-from app.modules.admin.models import Admin, AdminRecoveryCode, AdminToken
+from app.modules.admin.models import Admin, AdminToken
 from app.modules.auth.models import RefreshSession
 
 logger = logging.getLogger(__name__)
 
-RECOVERY_CODE_COUNT = 10
-RECOVERY_CODE = re.compile(r"^[a-z0-9]{4}-[a-z0-9]{4}$")
-MAX_CODE_ATTEMPTS = 5
-
 INVALID_CREDENTIALS = ("INVALID_CREDENTIALS", "The email or password is incorrect.", 401)
-MFA_TOKEN_EXPIRED = ("MFA_TOKEN_EXPIRED", "That sign-in has expired. Sign in again.", 401)
-INVALID_CODE = ("INVALID_CODE", "That code didn't work.", 401)
 INVALID_PASSWORD = ("INVALID_PASSWORD", "That password isn't right.", 401)
 SESSION_EXPIRED = ("SESSION_EXPIRED", "Your admin session has ended. Sign in again.", 401)
 RESET_LINK_INVALID = ("RESET_LINK_INVALID", "This reset link isn't valid or has expired.", 400)
@@ -70,7 +59,7 @@ def _equalise_timing(password: str) -> None:
 
 
 def _issue_token(
-    session: Session, admin: Admin, purpose: str, ttl: timedelta, secret: bytes | None = None
+    session: Session, admin: Admin, purpose: str, ttl: timedelta
 ) -> tuple[str, AdminToken]:
     """A new token; earlier unused tokens of the same purpose for this admin stop working."""
     now = utc_now()
@@ -88,7 +77,6 @@ def _issue_token(
         admin_id=admin.id,
         purpose=purpose,
         token_hash=token_hash(purpose, raw),
-        secret_ciphertext=secret,
         expires_at=now + ttl,
         created_at=now,
     )
@@ -109,96 +97,6 @@ def _find_token(session: Session, purposes: tuple[str, ...], raw: str | None) ->
                 return None
             return row
     return None
-
-
-def _failed_attempt(row: AdminToken) -> None:
-    row.failed_attempts += 1
-    if row.failed_attempts >= MAX_CODE_ATTEMPTS:
-        row.used_at = utc_now()
-
-
-# --- Authenticator and recovery codes ----------------------------------------------------------
-
-
-def _encrypt(secret: str) -> bytes:
-    settings = get_settings()
-    return crypto.encrypt(
-        secret, settings.beneficiary_enc_keys, settings.beneficiary_enc_active_key_id
-    )
-
-
-def _decrypt(value: bytes) -> str:
-    return crypto.decrypt(value, get_settings().beneficiary_enc_keys)
-
-
-def _check_totp(admin: Admin, code: str) -> bool:
-    if admin.totp_secret_ciphertext is None or admin.totp_enabled_at is None:
-        return False
-    step = totp.match_step(
-        _decrypt(admin.totp_secret_ciphertext), code, after_step=admin.totp_last_step
-    )
-    if step is None:
-        return False
-    admin.totp_last_step = step
-    return True
-
-
-def _recovery_hash(code: str) -> str:
-    return token_hash("recovery", code.strip().lower())
-
-
-def _use_recovery_code(session: Session, admin: Admin, code: str) -> bool:
-    if not RECOVERY_CODE.match(code.strip().lower()):
-        return False
-    row = session.scalar(
-        select(AdminRecoveryCode).where(
-            AdminRecoveryCode.admin_id == admin.id,
-            AdminRecoveryCode.code_hash == _recovery_hash(code),
-            AdminRecoveryCode.used_at.is_(None),
-        )
-    )
-    if row is None:
-        return False
-    row.used_at = utc_now()
-    return True
-
-
-def check_second_factor(
-    session: Session, admin: Admin, code: str | None, recovery_code: str | None = None
-) -> bool:
-    if code:
-        return _check_totp(admin, code.strip())
-    if recovery_code:
-        return _use_recovery_code(session, admin, recovery_code)
-    return False
-
-
-def new_recovery_codes(session: Session, admin: Admin) -> list[str]:
-    """Ten fresh codes like "abcd-1234"; every earlier code stops working. Shown once."""
-    session.query(AdminRecoveryCode).filter(AdminRecoveryCode.admin_id == admin.id).delete()
-    alphabet = "abcdefghjkmnpqrstuvwxyz23456789"
-    codes = []
-    for _ in range(RECOVERY_CODE_COUNT):
-        raw = "".join(secrets.choice(alphabet) for _ in range(8))
-        code = f"{raw[:4]}-{raw[4:]}"
-        codes.append(code)
-        session.add(
-            AdminRecoveryCode(
-                admin_id=admin.id, code_hash=_recovery_hash(code), created_at=utc_now()
-            )
-        )
-    session.flush()
-    return codes
-
-
-def recovery_codes_remaining(session: Session, admin: Admin) -> int:
-    return len(
-        session.scalars(
-            select(AdminRecoveryCode.id).where(
-                AdminRecoveryCode.admin_id == admin.id, AdminRecoveryCode.used_at.is_(None)
-            )
-        ).all()
-    )
 
 
 # --- Passwords ---------------------------------------------------------------------------------
@@ -329,7 +227,7 @@ def refresh(
         record(session, "admin.session_expired", current.principal_id, ip)
         raise AppError(*SESSION_EXPIRED)
     admin = session.get(Admin, current.principal_id)
-    if admin is None or admin.status != "active" or admin.totp_enabled_at is None:
+    if admin is None or admin.status != "active":
         _revoke_family(session, current.family_id)
         raise AppError(*SESSION_EXPIRED)
     current.revoked_at = now
@@ -365,8 +263,10 @@ def _lockout_error(admin: Admin) -> AppError:
     )
 
 
-def sign_in(session: Session, email: str, password: str, ip: str) -> tuple[str, str, int]:
-    """(next step, MFA token, seconds it lasts). Failures are recorded; the caller commits them."""
+def sign_in(
+    session: Session, email: str, password: str, ip: str, user_agent: str | None
+) -> tuple[Admin, IssuedSession]:
+    """Email and password, straight to a session. Failures are recorded; the caller commits them."""
     limiter.check(f"admin-sign-in:ip:{ip}", 20, 300)
     limiter.check(f"admin-sign-in:email:{email.lower()}", 10, 300)
     settings = get_settings()
@@ -393,11 +293,10 @@ def sign_in(session: Session, email: str, password: str, ip: str) -> tuple[str, 
         raise AppError(*INVALID_CREDENTIALS)
     admin.failed_sign_in_count = 0
     admin.locked_until = None
-    step = "mfa_verify" if admin.totp_enabled_at is not None else "mfa_enrol"
-    ttl = settings.admin_mfa_token_ttl_seconds
-    raw, _ = _issue_token(session, admin, step, timedelta(seconds=ttl))
-    record(session, "admin.password_accepted", admin.id, ip)
-    return step, raw, ttl
+    admin.last_sign_in_at = utc_now()
+    issued = issue_session(session, admin, ip, user_agent)
+    record(session, "admin.signed_in", admin.id, ip)
+    return admin, issued
 
 
 def env_admin(session: Session, email: str, admin: Admin | None) -> Admin | None:
@@ -439,87 +338,14 @@ def env_admin(session: Session, email: str, admin: Admin | None) -> Admin | None
     return admin
 
 
-def _mfa_token(session: Session, purpose: str, raw: str) -> tuple[AdminToken, Admin]:
-    row = _find_token(session, (purpose,), raw)
-    admin = session.get(Admin, row.admin_id) if row is not None else None
-    if row is None or admin is None or admin.status != "active":
-        raise AppError(*MFA_TOKEN_EXPIRED)
-    return row, admin
-
-
-def enrol_start(session: Session, raw: str) -> dict[str, str]:
-    row, admin = _mfa_token(session, "mfa_enrol", raw)
-    if row.secret_ciphertext is None:
-        row.secret_ciphertext = _encrypt(totp.new_secret())
-    secret = _decrypt(row.secret_ciphertext)
-    issuer = get_settings().admin_totp_issuer
-    return {
-        "otpauth_uri": totp.otpauth_uri(secret, issuer, admin.email),
-        "secret_base32": secret,
-        "issuer": issuer,
-        "account_label": admin.email,
-    }
-
-
-def enrol_confirm(
-    session: Session, raw: str, code: str, ip: str, user_agent: str | None
-) -> tuple[Admin, IssuedSession, list[str]]:
-    row, admin = _mfa_token(session, "mfa_enrol", raw)
-    step = (
-        totp.match_step(_decrypt(row.secret_ciphertext), code.strip())
-        if row.secret_ciphertext is not None
-        else None
-    )
-    if step is None:
-        _failed_attempt(row)
-        record(session, "admin.mfa_failed", admin.id, ip, metadata={"step": "enrol"})
-        raise AppError(*INVALID_CODE)
-    row.used_at = utc_now()
-    admin.totp_secret_ciphertext = row.secret_ciphertext
-    admin.totp_enabled_at = utc_now()
-    admin.totp_last_step = step
-    admin.last_sign_in_at = utc_now()
-    codes = new_recovery_codes(session, admin)
-    issued = issue_session(session, admin, ip, user_agent)
-    record(session, "admin.mfa_enrolled", admin.id, ip)
-    record(session, "admin.signed_in", admin.id, ip)
-    return admin, issued, codes
-
-
-def verify(
-    session: Session,
-    raw: str,
-    code: str | None,
-    recovery_code: str | None,
-    ip: str,
-    user_agent: str | None,
-) -> tuple[Admin, IssuedSession]:
-    limiter.check(f"admin-mfa:ip:{ip}", 30, 300)
-    row, admin = _mfa_token(session, "mfa_verify", raw)
-    if not check_second_factor(session, admin, code, recovery_code):
-        _failed_attempt(row)
-        record(session, "admin.mfa_failed", admin.id, ip, metadata={"step": "verify"})
-        raise AppError(*INVALID_CODE)
-    row.used_at = utc_now()
-    admin.last_sign_in_at = utc_now()
-    issued = issue_session(session, admin, ip, user_agent)
-    if recovery_code and not code:
-        record(session, "admin.recovery_code_used", admin.id, ip)
-    record(session, "admin.signed_in", admin.id, ip)
-    return admin, issued
-
-
 # --- Step-up -----------------------------------------------------------------------------------
 
 
-def step_up(session: Session, admin: Admin, password: str, code: str, ip: str) -> tuple[str, int]:
+def step_up(session: Session, admin: Admin, password: str, ip: str) -> tuple[str, int]:
     limiter.check(f"admin-step-up:{admin.id}", 10, 300)
     if admin.password_hash is None or not verify_password(password, admin.password_hash):
         record(session, "admin.step_up_failed", admin.id, ip, metadata={"reason": "password"})
         raise AppError(*INVALID_PASSWORD, fields={"password": "That password isn't right."})
-    if not _check_totp(admin, code.strip()):
-        record(session, "admin.step_up_failed", admin.id, ip, metadata={"reason": "code"})
-        raise AppError(*INVALID_CODE, fields={"code": "That code didn't work."})
     ttl = get_settings().admin_step_up_ttl_seconds
     raw, _ = _issue_token(session, admin, "step_up", timedelta(seconds=ttl))
     record(session, "admin.step_up", admin.id, ip)
@@ -529,7 +355,7 @@ def step_up(session: Session, admin: Admin, password: str, code: str, ip: str) -
 def consume_step_up(session: Session, admin: Admin, raw: str | None) -> None:
     row = _find_token(session, ("step_up",), raw)
     if row is None or row.admin_id != admin.id:
-        raise AppError("ADMIN_STEP_UP_REQUIRED", "Confirm your password and code to continue.", 403)
+        raise AppError("ADMIN_STEP_UP_REQUIRED", "Confirm your password to continue.", 403)
     row.used_at = utc_now()
 
 
@@ -554,11 +380,11 @@ def _send(to: str, subject: str, lines: list[str], link: str, key: str) -> None:
 
 
 def forgot_password(session: Session, email: str, ip: str) -> None:
-    """Always looks the same to the caller; only an active, enrolled admin gets a link."""
+    """Always looks the same to the caller; only an active admin gets a link."""
     limiter.check(f"admin-forgot:ip:{ip}", 10, 3600)
     limiter.check(f"admin-forgot:email:{email.lower()}", 3, 3600)
     admin = session.scalar(select(Admin).where(Admin.email == email.strip().lower()))
-    if admin is None or admin.status != "active" or admin.totp_enabled_at is None:
+    if admin is None or admin.status != "active":
         record(session, "admin.reset_requested_unknown", None, ip, target_id=None)
         return
     minutes = get_settings().admin_reset_ttl_minutes
@@ -569,8 +395,7 @@ def forgot_password(session: Session, email: str, ip: str) -> None:
         "Reset your PaySplit Admin password",
         [
             f"Hi {admin.first_name},",
-            f"Use this link within {minutes} minutes to set a new admin password. You'll also "
-            "need a code from your authenticator app.",
+            f"Use this link within {minutes} minutes to set a new admin password.",
         ],
         _link("/admin/reset-password", raw),
         f"admin_reset:{row.id}",
@@ -587,7 +412,7 @@ def _reset_token(session: Session, raw: str) -> tuple[AdminToken, Admin]:
 
 def check_reset(session: Session, raw: str) -> dict[str, object]:
     _, admin = _reset_token(session, raw)
-    return {"valid": True, "email_masked": mask_email(admin.email), "requires": "totp"}
+    return {"valid": True, "email_masked": mask_email(admin.email)}
 
 
 def reset_password(
@@ -595,17 +420,11 @@ def reset_password(
     raw: str,
     new_password: str,
     confirm_password: str,
-    code: str | None,
-    recovery_code: str | None,
     ip: str,
 ) -> None:
     limiter.check(f"admin-reset:ip:{ip}", 20, 3600)
     row, admin = _reset_token(session, raw)
     check_new_password(admin, new_password, confirm_password)
-    if not check_second_factor(session, admin, code, recovery_code):
-        _failed_attempt(row)
-        record(session, "admin.reset_code_failed", admin.id, ip)
-        raise AppError(*INVALID_CODE, fields={"code": "That code didn't work."})
     row.used_at = utc_now()
     _set_password(session, admin, new_password)
     revoke_all_sessions(session, admin)
@@ -643,7 +462,7 @@ def invite(
         [
             f"Hi {admin.first_name},",
             f"You've been invited to the PaySplit admin console. Use this link within {hours} "
-            "hours to set your password and two-step verification.",
+            "hours to set your password.",
         ],
         link,
         f"admin_invite:{row.id}",
@@ -653,7 +472,8 @@ def invite(
 
 def accept_invite(
     session: Session, raw: str, new_password: str, confirm_password: str, ip: str
-) -> tuple[str, int]:
+) -> None:
+    """Sets the password and activates the admin, who then signs in as usual."""
     limiter.check(f"admin-invite:ip:{ip}", 20, 3600)
     row = _find_token(session, ("invite",), raw)
     admin = session.get(Admin, row.admin_id) if row is not None else None
@@ -663,10 +483,7 @@ def accept_invite(
     row.used_at = utc_now()
     _set_password(session, admin, new_password)
     admin.status = "active"
-    ttl = get_settings().admin_mfa_token_ttl_seconds
-    mfa, _ = _issue_token(session, admin, "mfa_enrol", timedelta(seconds=ttl))
     record(session, "admin.invite_accepted", admin.id, ip)
-    return mfa, ttl
 
 
 # --- Own account -------------------------------------------------------------------------------
@@ -679,7 +496,6 @@ def change_password(
     current_password: str,
     new_password: str,
     confirm_password: str,
-    code: str,
     ip: str,
 ) -> tuple[str, int]:
     """New password; other sessions end, this one carries on with a new access token."""
@@ -687,8 +503,6 @@ def change_password(
     if admin.password_hash is None or not verify_password(current_password, admin.password_hash):
         record(session, "admin.password_change_failed", admin.id, ip)
         raise AppError(*INVALID_PASSWORD, fields={"current_password": "That password isn't right."})
-    if not _check_totp(admin, code.strip()):
-        raise AppError(*INVALID_CODE, fields={"code": "That code didn't work."})
     check_new_password(admin, new_password, confirm_password)
     _set_password(session, admin, new_password)
     revoke_all_sessions(session, admin, keep_family=family)

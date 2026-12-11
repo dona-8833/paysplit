@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
-import { screen, waitFor } from "@testing-library/react"
+import { screen } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { renderToStaticMarkup } from "react-dom/server"
 import { createMemoryRouter, RouterProvider } from "react-router"
@@ -13,9 +13,8 @@ import { adminApi, adminClient } from "./lib/admin-api-client"
 import { resetAdminSessionState, signOutAdmin, startAdminSession } from "./lib/admin-session"
 import { adminKeys } from "./lib/keys"
 import { runStatusTone } from "./payins/schemas"
-import { currentMfaFlow, endMfaFlow, startMfaFlow, takeHashToken } from "./auth/flow"
+import { takeHashToken } from "./auth/flow"
 import { SignInPage } from "./auth/pages/SignInPage"
-import { VerifyPage } from "./auth/pages/VerifyPage"
 import { PayinAction } from "./components/PayinAction"
 import { rangeProblem } from "./salary-payments/schemas"
 import { instructionAccountNumber, toRunDetail } from "./payins/api"
@@ -25,7 +24,6 @@ beforeEach(() => {
   resetSession()
   adminClient.resetSession()
   resetAdminSessionState()
-  endMfaFlow()
 })
 
 afterEach(() => {
@@ -66,11 +64,11 @@ describe("admin API client (FR-29)", () => {
     expect(getAccessToken()).toBeNull()
   })
 
-  it("doesn't refresh after a wrong code", async () => {
+  it("doesn't refresh after a wrong password", async () => {
     const fetchMock = mockFetch()
-    fetchMock.mockResolvedValueOnce(jsonResponse(401, apiErrorBody("INVALID_CODE", "Wrong code")))
+    fetchMock.mockResolvedValueOnce(jsonResponse(401, apiErrorBody("INVALID_PASSWORD", "Wrong password")))
     adminClient.setAccessToken("token")
-    await expect(adminApi.put("/admin/me/password", {})).rejects.toMatchObject({ code: "INVALID_CODE" })
+    await expect(adminApi.put("/admin/me/password", {})).rejects.toMatchObject({ code: "INVALID_PASSWORD" })
     expect(fetchMock).toHaveBeenCalledTimes(1)
   })
 })
@@ -118,7 +116,7 @@ describe("cache namespaces", () => {
 describe("sign-in (FR-29)", () => {
   const routes = [
     { path: "/admin/sign-in", element: <SignInPage /> },
-    { path: "/admin/sign-in/verify", element: <VerifyPage /> },
+    { path: "/admin", element: <p>Console home</p> },
   ]
 
   it("shows the server's wrong-credentials answer in the console's words", async () => {
@@ -145,25 +143,38 @@ describe("sign-in (FR-29)", () => {
     expect(await screen.findByText("Too many attempts. Try again in 10 minutes.")).toBeInTheDocument()
   })
 
-  it("moves to the code step with the MFA token in memory only, not the URL", async () => {
+  it("signs straight in with email and password, keeping the token in memory only", async () => {
     const fetchMock = mockFetch()
-    fetchMock.mockResolvedValueOnce(jsonResponse(200, { next: "mfa_verify", mfa_token: "mfa-secret", expires_in: 300 }))
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse(200, {
+        access_token: "admin-access-token",
+        token_type: "bearer",
+        expires_in: 600,
+        admin: {
+          id: "a1",
+          email: "ops@paysplit.test",
+          first_name: "Ops",
+          last_name: "Admin",
+          phone_e164: null,
+          phone_masked: null,
+          role: "admin",
+          role_label: "Administrator",
+          permissions: ["overview_read"],
+          last_sign_in_at: null,
+          password_changed_at: null,
+          session: { idle_timeout_seconds: 1800, absolute_expires_at: "2030-01-01T00:00:00Z" },
+        },
+      }),
+    )
     const { router } = renderRoutes(routes, "/admin/sign-in")
     await userEvent.type(screen.getByLabelText("Email"), "ops@paysplit.test")
     await userEvent.type(screen.getByLabelText("Password"), "secret-password-1")
     await userEvent.click(screen.getByRole("button", { name: "Sign in" }))
-    expect(await screen.findByRole("heading", { name: "Enter your code" })).toBeInTheDocument()
-    expect(router.state.location.pathname).toBe("/admin/sign-in/verify")
-    expect(JSON.stringify(router.state.location)).not.toContain("mfa-secret")
-    expect(currentMfaFlow()?.mfaToken).toBe("mfa-secret")
+    expect(await screen.findByText("Console home")).toBeInTheDocument()
+    expect(router.state.location.pathname).toBe("/admin")
+    expect(adminClient.getAccessToken()).toBe("admin-access-token")
+    expect(JSON.stringify(router.state.location)).not.toContain("admin-access-token")
     expect(window.sessionStorage.length + window.localStorage.length).toBe(0)
-  })
-
-  it("sends an expired code step back to sign-in with the reason", async () => {
-    startMfaFlow({ mfaToken: "t", next: "mfa_verify", expiresIn: -1, from: "/admin" })
-    const { router } = renderRoutes(routes, "/admin/sign-in/verify")
-    await waitFor(() => expect(router.state.location.search).toBe("?reason=mfa_expired"))
-    expect(screen.getByText("That took too long. Please sign in again.")).toBeInTheDocument()
   })
 })
 

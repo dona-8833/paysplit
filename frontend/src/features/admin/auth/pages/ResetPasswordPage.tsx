@@ -5,9 +5,7 @@ import { Button } from "@/components/ui/button"
 import { FormAlert } from "@/features/auth/components/FormAlert"
 import { isApiError } from "@/lib/api-client"
 
-import { CodeField } from "../../components/CodeField"
 import { PasswordFields, type PasswordPair } from "../../components/PasswordFields"
-import { codePayload, emptyCode, type CodeValue } from "../../lib/code"
 import { checkResetToken, resetPassword } from "../api"
 import { AdminAuthLayout } from "../components/AdminAuthLayout"
 import { adminAuthMessage, checkPasswordPair, serverFields } from "../errors"
@@ -19,13 +17,12 @@ const PATH = "/admin/reset-password"
 
 /**
  * /admin/reset-password#token=…: the token is read from the hash and the hash removed from the URL at
- * once; then the link is checked, and a new password is set with an authenticator or recovery code.
+ * once; then the link is checked and a new password is set.
  */
 export function ResetPasswordPage() {
   const [token] = useState(() => takeHashToken(PATH))
   const [state, setState] = useState<State>(() => (token ? { kind: "checking" } : { kind: "invalid" }))
   const [passwords, setPasswords] = useState<PasswordPair>({ new_password: "", confirm_password: "" })
-  const [code, setCode] = useState<CodeValue>(emptyCode)
   const [errors, setErrors] = useState<Record<string, string | undefined>>({})
   const [busy, setBusy] = useState(false)
 
@@ -47,8 +44,6 @@ export function ResetPasswordPage() {
     event.preventDefault()
     if (busy || !token) return
     const fieldErrors: Record<string, string | undefined> = { ...checkPasswordPair(passwords) }
-    const secret = codePayload(code)
-    if (!secret) fieldErrors.code = code.kind === "totp" ? "Enter the 6-digit code from your authenticator app" : "Enter a recovery code like abcd-1234"
     if (Object.keys(fieldErrors).length) {
       setErrors(fieldErrors)
       return
@@ -56,17 +51,15 @@ export function ResetPasswordPage() {
     setBusy(true)
     setErrors({})
     try {
-      await resetPassword({ token, ...passwords, ...secret })
+      await resetPassword({ token, ...passwords })
       forgetHashToken()
       setPasswords({ new_password: "", confirm_password: "" })
       setState({ kind: "done" })
     } catch (error) {
       setBusy(false)
-      setCode(emptyCode())
       const fields = serverFields(error)
       if (fields) setErrors(fields)
       else if (isApiError(error) && error.code === "RESET_LINK_INVALID") setState({ kind: "invalid" })
-      else if (isApiError(error) && error.code === "INVALID_CODE") setErrors({ code: adminAuthMessage(error) })
       else setErrors({ form: adminAuthMessage(error) })
     }
   }
@@ -110,7 +103,6 @@ export function ResetPasswordPage() {
       {state.kind === "form" && (
         <form noValidate onSubmit={(event) => void submit(event)} className="flex flex-col gap-4" aria-busy={busy}>
           <PasswordFields value={passwords} onChange={setPasswords} errors={errors} />
-          <CodeField value={code} onChange={setCode} error={errors.code ?? errors.recovery_code} allowRecovery />
           <FormAlert message={errors.form ?? null} />
           <Button type="submit" variant="brand" size="xl" disabled={busy}>
             {busy ? "Saving…" : "Reset password"}

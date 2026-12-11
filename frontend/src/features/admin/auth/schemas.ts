@@ -27,22 +27,14 @@ export type AdminMe = {
   role: "admin" | "support"
   role_label: string
   permissions: Permission[]
-  mfa_enabled: boolean
-  recovery_codes_remaining: number
   last_sign_in_at: string | null
   password_changed_at: string | null
-  /** Optional in the payload some backends send; shown as "on since" when present. */
-  mfa_enabled_at?: string | null
   session: { idle_timeout_seconds: number; absolute_expires_at: string }
 }
 
-export type SignInNext = "mfa_verify" | "mfa_enrol"
-export type SignInResult = { next: SignInNext; mfa_token: string; expires_in: number }
-export type EnrolStart = { otpauth_uri: string; secret_base32: string; issuer: string; account_label: string }
 export type AdminSession = { access_token: string; expires_in: number; admin: AdminMe }
-export type EnrolConfirm = AdminSession & { recovery_codes: string[] }
 export type TokenPair = { access_token: string; expires_in: number }
-export type ResetCheck = { valid: boolean; email_masked: string; requires: "totp" }
+export type ResetCheck = { valid: boolean; email_masked: string }
 export type StepUpGrant = { step_up_token: string; expires_in: number }
 
 export type ActivityItem = {
@@ -68,8 +60,6 @@ export const forgotSchema = z.object({
   email: z.string().trim().min(1, "Enter your email").email("Enter a valid email address"),
 })
 
-/** Recovery codes look like "abcd-1234". */
-export const RECOVERY_CODE = /^[a-z0-9]{4}-[a-z0-9]{4}$/i
 
 /** Admin passwords have no strength rules: one must be given, and both entries must match. */
 export const newPasswordSchema = z
@@ -83,5 +73,3 @@ export const newPasswordSchema = z
   })
 export type NewPasswordValues = z.infer<typeof newPasswordSchema>
 
-/** 6 digits from an authenticator app. */
-export const totpSchema = z.string().regex(/^\d{6}$/, "Enter the 6-digit code from your authenticator app")

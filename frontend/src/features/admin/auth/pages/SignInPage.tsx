@@ -1,4 +1,5 @@
 import { useState } from "react"
+import { useQueryClient } from "@tanstack/react-query"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { useForm } from "react-hook-form"
 import { Link, Navigate, useLocation, useNavigate, useSearchParams } from "react-router"
@@ -10,18 +11,19 @@ import { useCountdown } from "@/hooks/useCountdown"
 import { isApiError } from "@/lib/api-client"
 
 import { useAdminToken } from "../../lib/admin-api-client"
-import { signOutMessage } from "../../lib/admin-session"
+import { signOutMessage, startAdminSession } from "../../lib/admin-session"
 import { clock } from "../../lib/format"
 import { signIn } from "../api"
 import { AdminAuthLayout } from "../components/AdminAuthLayout"
 import { adminAuthMessage, waitSeconds } from "../errors"
-import { safeAdminReturn, startMfaFlow } from "../flow"
+import { safeAdminReturn } from "../flow"
 import { signInSchema, type SignInValues } from "../schemas"
 
-/** /admin/sign-in: email and password, then the authenticator step (FR-29). */
+/** /admin/sign-in: email and password, straight into the console (FR-29). */
 export function SignInPage() {
   const token = useAdminToken()
   const navigate = useNavigate()
+  const queryClient = useQueryClient()
   const location = useLocation()
   const [params] = useSearchParams()
   const notice = signOutMessage(params.get("reason"))
@@ -36,10 +38,10 @@ export function SignInPage() {
   const onSubmit = form.handleSubmit(async ({ email, password }) => {
     setFormError(null)
     try {
-      const result = await signIn(email.trim(), password)
+      const session = await signIn(email.trim(), password)
       form.reset({ email, password: "" })
-      startMfaFlow({ mfaToken: result.mfa_token, next: result.next, expiresIn: result.expires_in, from })
-      navigate(result.next === "mfa_enrol" ? "/admin/sign-in/enrol" : "/admin/sign-in/verify")
+      startAdminSession(queryClient, session)
+      navigate(from, { replace: true })
     } catch (error) {
       form.setValue("password", "")
       const seconds = waitSeconds(error)

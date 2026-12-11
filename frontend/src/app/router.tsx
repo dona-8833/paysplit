@@ -67,8 +67,6 @@ const admin = {
   guard: lazyNamed(() => import("@/app/guards/RequireAdmin"), "RequireAdmin"),
   shell: lazyNamed(() => import("@/components/layout/AdminShell"), "AdminShell"),
   signIn: lazyNamed(() => import("@/features/admin/auth/pages/SignInPage"), "SignInPage"),
-  verify: lazyNamed(() => import("@/features/admin/auth/pages/VerifyPage"), "VerifyPage"),
-  enrol: lazyNamed(() => import("@/features/admin/auth/pages/EnrolPage"), "EnrolPage"),
   forgot: lazyNamed(() => import("@/features/admin/auth/pages/ForgotPasswordPage"), "ForgotPasswordPage"),
   reset: lazyNamed(() => import("@/features/admin/auth/pages/ResetPasswordPage"), "ResetPasswordPage"),
   invite: lazyNamed(() => import("@/features/admin/auth/pages/AcceptInvitePage"), "AcceptInvitePage"),
@@ -111,8 +109,6 @@ export const router = createBrowserRouter([
       // Admin console (FR-29 to FR-33): its own sign-in, session and shell, all lazy-loaded.
       { path: "/admin/login", element: <Navigate to="/admin/sign-in" replace /> },
       { path: "/admin/sign-in", element: admin.signIn },
-      { path: "/admin/sign-in/verify", element: admin.verify },
-      { path: "/admin/sign-in/enrol", element: admin.enrol },
       { path: "/admin/forgot-password", element: admin.forgot },
       { path: "/admin/reset-password", element: admin.reset },
       { path: "/admin/accept-invite", element: admin.invite },

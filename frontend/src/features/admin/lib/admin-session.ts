@@ -26,7 +26,6 @@ let idleMinutes = DEFAULT_IDLE_MINUTES
 export function signOutMessage(reason: string | null) {
   if (reason === "idle") return `You were signed out after ${idleMinutes} minutes without activity.`
   if (reason === "expired") return "Your session ended. Please sign in again."
-  if (reason === "mfa_expired") return "That took too long. Please sign in again."
   return null
 }
 

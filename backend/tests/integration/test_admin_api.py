@@ -1,4 +1,4 @@
-"""Admin console (FR-29 to FR-33): sign-in with two-step verification, sessions, roles, pay-ins."""
+"""Admin console (FR-29 to FR-33): env-set sign-in, sessions, roles, pay-ins."""
 
 from collections.abc import Iterator
 from datetime import timedelta
@@ -11,7 +11,6 @@ from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from app.core.security import create_access_token
-from app.modules.admin import totp
 from app.modules.admin.models import Admin, PayinRun
 from app.modules.auth.models import RefreshSession
 from app.modules.salary_account.models import SalaryPayment
@@ -33,70 +32,25 @@ def settings_env(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
     yield
 
 
-CLOCK = {"step": 1_000_000}
-
-
-@pytest.fixture(autouse=True)
-def totp_clock(monkeypatch: pytest.MonkeyPatch) -> None:
-    """The authenticator clock, moved on by code() so every code is a fresh one."""
-    CLOCK["step"] = 1_000_000
-    monkeypatch.setattr(totp, "current_step", lambda at=None: CLOCK["step"])
-
-
-def code(secret: str) -> str:
-    CLOCK["step"] += 2
-    return totp.code_at(secret, CLOCK["step"])
-
-
-def sign_in_new(client: TestClient) -> tuple[dict, str]:  # type: ignore[type-arg]
-    """Bootstrap admin: password, enrol, confirm. Returns (session body, authenticator secret)."""
-    first = client.post(f"{AUTH}/sign-in", json={"email": EMAIL, "password": PASSWORD})
-    assert first.status_code == 200, first.text
-    assert first.json()["next"] == "mfa_enrol"
-    mfa = first.json()["mfa_token"]
-    start = client.post(f"{AUTH}/mfa/enrol/start", json={"mfa_token": mfa}).json()
-    assert start["otpauth_uri"].startswith("otpauth://totp/")
-    secret = start["secret_base32"]
-    done = client.post(f"{AUTH}/mfa/enrol/confirm", json={"mfa_token": mfa, "code": code(secret)})
-    assert done.status_code == 200, done.text
-    return done.json(), secret
+def sign_in_new(client: TestClient) -> dict:  # type: ignore[type-arg]
+    """The env admin signs in with email and password and gets a session at once."""
+    response = client.post(f"{AUTH}/sign-in", json={"email": EMAIL, "password": PASSWORD})
+    assert response.status_code == 200, response.text
+    return response.json()
 
 
 def bearer(body: dict) -> dict[str, str]:  # type: ignore[type-arg]
     return {"Authorization": f"Bearer {body['access_token']}"}
 
 
-def test_bootstrap_admin_signs_in_with_two_steps(client: TestClient) -> None:
-    body, secret = sign_in_new(client)
-    assert len(body["recovery_codes"]) == 10
+def test_env_admin_signs_in_with_email_and_password(client: TestClient) -> None:
+    body = sign_in_new(client)
     assert body["admin"]["role"] == "admin" and "payins_create" in body["admin"]["permissions"]
+    assert "mfa_token" not in body and "recovery_codes" not in body
     assert client.cookies.get("ps_admin_refresh")
-
     me = client.get("/api/v1/admin/me", headers=bearer(body))
-    assert me.status_code == 200 and me.json()["mfa_enabled"] is True
+    assert me.status_code == 200 and me.json()["email"] == EMAIL
     assert me.json()["session"]["idle_timeout_seconds"] == 30 * 60
-
-    # Next sign-in: password, then a code (or a recovery code, once).
-    again = client.post(f"{AUTH}/sign-in", json={"email": EMAIL, "password": PASSWORD}).json()
-    assert again["next"] == "mfa_verify"
-    wrong = client.post(
-        f"{AUTH}/mfa/verify", json={"mfa_token": again["mfa_token"], "code": "000000"}
-    )
-    assert error(wrong)["code"] == "INVALID_CODE"
-    recovery = body["recovery_codes"][0]
-    ok = client.post(
-        f"{AUTH}/mfa/verify", json={"mfa_token": again["mfa_token"], "recovery_code": recovery}
-    )
-    assert ok.status_code == 200, ok.text
-    third = client.post(f"{AUTH}/sign-in", json={"email": EMAIL, "password": PASSWORD}).json()
-    reused = client.post(
-        f"{AUTH}/mfa/verify", json={"mfa_token": third["mfa_token"], "recovery_code": recovery}
-    )
-    assert error(reused)["code"] == "INVALID_CODE"
-    assert (
-        client.get("/api/v1/admin/me", headers=bearer(ok.json())).json()["recovery_codes_remaining"]
-        == 9
-    )
 
 
 def test_wrong_passwords_lock_the_admin(client: TestClient) -> None:
@@ -116,7 +70,7 @@ def test_unknown_email_is_just_invalid(client: TestClient) -> None:
 
 
 def test_refresh_rotates_and_sign_out_ends_the_session(client: TestClient) -> None:
-    body, _ = sign_in_new(client)
+    sign_in_new(client)
     refreshed = client.post(f"{AUTH}/refresh")
     assert refreshed.status_code == 200, refreshed.text
     token = refreshed.json()["access_token"]
@@ -144,27 +98,22 @@ def test_idle_session_expires(client: TestClient, db_session: Session) -> None:
     assert error(client.post(f"{AUTH}/refresh"))["code"] == "SESSION_EXPIRED"
 
 
-def test_recovery_codes_need_step_up(client: TestClient) -> None:
-    body, secret = sign_in_new(client)
-    denied = client.post("/api/v1/admin/me/recovery-codes", headers=bearer(body))
+def test_phone_change_needs_step_up(client: TestClient) -> None:
+    body = sign_in_new(client)
+    change = {"phone": "+2348031234567"}
+    denied = client.patch("/api/v1/admin/me", json=change, headers=bearer(body))
     assert denied.status_code == 403 and error(denied)["code"] == "ADMIN_STEP_UP_REQUIRED"
-    grant = client.post(
-        f"{AUTH}/step-up",
-        json={"password": PASSWORD, "code": code(secret)},
-        headers=bearer(body),
-    )
+    grant = client.post(f"{AUTH}/step-up", json={"password": PASSWORD}, headers=bearer(body))
     assert grant.status_code == 200, grant.text
     headers = {**bearer(body), "X-Admin-Step-Up-Token": grant.json()["step_up_token"]}
-    fresh = client.post("/api/v1/admin/me/recovery-codes", headers=headers)
-    assert fresh.status_code == 200 and len(fresh.json()["recovery_codes"]) == 10
-    # Single use.
-    assert client.post("/api/v1/admin/me/recovery-codes", headers=headers).status_code == 403
+    changed = client.patch("/api/v1/admin/me", json=change, headers=headers)
+    assert changed.status_code == 200 and changed.json()["phone_e164"] == "+2348031234567"
 
 
 def test_support_role_reads_but_cannot_start_payins(
     client: TestClient, db_session: Session
 ) -> None:
-    body, _ = sign_in_new(client)
+    body = sign_in_new(client)
     db_session.execute(update(Admin).values(role="support"))
     db_session.commit()
     assert client.get("/api/v1/admin/overview", headers=bearer(body)).status_code == 200
@@ -187,7 +136,7 @@ def test_customer_tokens_dont_open_the_console(client: TestClient, db_session: S
 
 
 def test_a_test_payin_is_booked_split_and_labelled(client: TestClient, db_session: Session) -> None:
-    body, _ = sign_in_new(client)
+    body = sign_in_new(client)
     admin_headers = bearer(body)
     user = make_user(db_session)
     customer, _ = create_access_token(user.id, user.token_version)
@@ -267,7 +216,7 @@ def test_waiting_payin_can_be_cancelled(
     from app.modules.admin import payins
 
     monkeypatch.setattr(payins, "method", lambda: "demo_bank")
-    body, _ = sign_in_new(client)
+    body = sign_in_new(client)
     user = make_user(db_session)
     run = client.post(
         "/api/v1/admin/payins",
@@ -322,7 +271,7 @@ def test_invited_admin_sets_password_then_enrols(
             "confirm_password": "A-long-pass-2026",
         },
     )
-    assert ok.status_code == 200 and ok.json()["next"] == "mfa_enrol"
+    assert ok.status_code == 204
     again = client.post(
         f"{AUTH}/invite/accept",
         json={
@@ -345,4 +294,4 @@ def test_env_login_is_checked_on_every_sign_in(
     old = client.post(f"{AUTH}/sign-in", json={"email": EMAIL, "password": PASSWORD})
     assert error(old)["code"] == "INVALID_CREDENTIALS"
     new = client.post(f"{AUTH}/sign-in", json={"email": EMAIL, "password": "abc"})
-    assert new.status_code == 200 and new.json()["next"] == "mfa_verify"
+    assert new.status_code == 200 and new.json()["access_token"]
