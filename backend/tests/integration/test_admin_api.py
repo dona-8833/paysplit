@@ -309,11 +309,11 @@ def test_invited_admin_sets_password_then_enrols(
     _, link = auth_service.invite(db_session, "new.admin@example.com", "New", "Person", "support")
     db_session.commit()
     token = link.split("#token=")[1]
-    weak = client.post(
+    mismatch = client.post(
         f"{AUTH}/invite/accept",
-        json={"token": token, "new_password": "short1", "confirm_password": "short1"},
+        json={"token": token, "new_password": "short", "confirm_password": "other"},
     )
-    assert error(weak)["code"] == "WEAK_PASSWORD"
+    assert error(mismatch)["code"] == "PASSWORD_MISMATCH"
     ok = client.post(
         f"{AUTH}/invite/accept",
         json={
@@ -335,3 +335,14 @@ def test_invited_admin_sets_password_then_enrols(
     admin = db_session.scalar(select(Admin).where(Admin.email == "new.admin@example.com"))
     db_session.refresh(admin)
     assert admin is not None and admin.status == "active" and admin.password_hash
+
+
+def test_env_login_is_checked_on_every_sign_in(
+    client: TestClient, db_session: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    sign_in_new(client)
+    monkeypatch.setenv("ADMIN_BOOTSTRAP_PASSWORD", "abc")
+    old = client.post(f"{AUTH}/sign-in", json={"email": EMAIL, "password": PASSWORD})
+    assert error(old)["code"] == "INVALID_CREDENTIALS"
+    new = client.post(f"{AUTH}/sign-in", json={"email": EMAIL, "password": "abc"})
+    assert new.status_code == 200 and new.json()["next"] == "mfa_verify"

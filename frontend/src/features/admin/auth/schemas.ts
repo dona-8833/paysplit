@@ -71,23 +71,10 @@ export const forgotSchema = z.object({
 /** Recovery codes look like "abcd-1234". */
 export const RECOVERY_CODE = /^[a-z0-9]{4}-[a-z0-9]{4}$/i
 
-/** The client checks only what the checklist shows; the server decides the rest (common, email). */
-export function passwordRules(password: string) {
-  return [
-    { id: "length", label: "12 or more characters", met: password.length >= 12 && password.length <= 128 },
-    { id: "letter", label: "A letter", met: /[A-Za-z]/.test(password) },
-    { id: "number", label: "A number", met: /\d/.test(password) },
-  ]
-}
-
+/** Admin passwords have no strength rules: one must be given, and both entries must match. */
 export const newPasswordSchema = z
   .object({
-    new_password: z
-      .string()
-      .min(12, "Use at least 12 characters")
-      .max(128, "Use 128 characters or fewer")
-      .regex(/[A-Za-z]/, "Include a letter")
-      .regex(/\d/, "Include a number"),
+    new_password: z.string().min(1, "Enter a new password"),
     confirm_password: z.string().min(1, "Confirm your new password"),
   })
   .refine((values) => values.new_password === values.confirm_password, {

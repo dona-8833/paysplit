@@ -203,35 +203,12 @@ def recovery_codes_remaining(session: Session, admin: Admin) -> int:
 
 # --- Passwords ---------------------------------------------------------------------------------
 
-COMMON_PASSWORDS = {
-    "password1234",
-    "passw0rd1234",
-    "qwerty123456",
-    "123456789abc",
-    "abc123456789",
-    "paysplit1234",
-    "admin1234567",
-    "letmein12345",
-    "welcome12345",
-}
-
 
 def check_new_password(admin: Admin, new_password: str, confirm_password: str) -> None:
-    problem: str | None = None
-    if len(new_password) < 12:
-        problem = "Use at least 12 characters."
-    elif len(new_password) > 128:
-        problem = "Use 128 characters or fewer."
-    elif not re.search(r"[A-Za-z]", new_password):
-        problem = "Include a letter."
-    elif not re.search(r"\d", new_password):
-        problem = "Include a number."
-    elif new_password.lower() in COMMON_PASSWORDS:
-        problem = "This password is too common. Choose another."
-    elif admin.email.split("@")[0].lower() in new_password.lower() and len(admin.email) > 3:
-        problem = "Don't use your email address in your password."
-    if problem:
-        raise AppError("WEAK_PASSWORD", problem, 422, fields={"new_password": problem})
+    """No strength rules for admin passwords: only that one is given and both entries match."""
+    if not new_password:
+        message = "Enter a password."
+        raise AppError("WEAK_PASSWORD", message, 422, fields={"new_password": message})
     if new_password != confirm_password:
         message = "The passwords don't match."
         raise AppError("PASSWORD_MISMATCH", message, 422, fields={"confirm_password": message})
@@ -394,8 +371,7 @@ def sign_in(session: Session, email: str, password: str, ip: str) -> tuple[str, 
     limiter.check(f"admin-sign-in:email:{email.lower()}", 10, 300)
     settings = get_settings()
     admin = session.scalar(select(Admin).where(Admin.email == email.strip().lower()))
-    if admin is None:
-        admin = bootstrap_admin(session, email)
+    admin = env_admin(session, email, admin)
     if admin is None or admin.password_hash is None:
         _equalise_timing(password)
         record(session, "admin.sign_in_failed", None, ip, target_id=None)
@@ -424,34 +400,42 @@ def sign_in(session: Session, email: str, password: str, ip: str) -> tuple[str, 
     return step, raw, ttl
 
 
-def bootstrap_admin(session: Session, email: str) -> Admin | None:
-    """The first admin, from ADMIN_BOOTSTRAP_EMAIL and ADMIN_BOOTSTRAP_PASSWORD, made on demand.
+def env_admin(session: Session, email: str, admin: Admin | None) -> Admin | None:
+    """The admin whose login is set in the environment (ADMIN_BOOTSTRAP_EMAIL/_PASSWORD).
 
-    Only when the email matches and no admin has it yet; an existing admin is never changed, so a
-    password reset or change sticks. The password itself is never logged.
+    Checked on every sign-in: the row is created if missing, and its stored password is brought
+    in line with ADMIN_BOOTSTRAP_PASSWORD, so changing the env value changes the password.
+    The password itself is never logged.
     """
     settings = get_settings()
     wanted = settings.admin_bootstrap_email.strip().lower()
     password = settings.admin_bootstrap_password
-    if not wanted or not password or email.strip().lower() != wanted:
-        return None
-    if len(password) < 12:
-        logger.warning("ADMIN_BOOTSTRAP_PASSWORD is shorter than 12 characters; admin not created")
-        return None
-    admin = Admin(
-        email=wanted,
-        password_hash=hash_password(password),
-        first_name=settings.admin_bootstrap_first_name[:50] or "PaySplit",
-        last_name=settings.admin_bootstrap_last_name[:50] or "Admin",
-        role=settings.admin_bootstrap_role,
-        status="active",
-        token_version=0,
-        failed_sign_in_count=0,
-        password_changed_at=utc_now(),
-    )
-    session.add(admin)
+    if not wanted or not password:
+        if admin is None:
+            logger.warning(
+                "Admin sign-in for an unknown email, and ADMIN_BOOTSTRAP_EMAIL or "
+                "ADMIN_BOOTSTRAP_PASSWORD is not set"
+            )
+        return admin
+    if email.strip().lower() != wanted:
+        return admin
+    if admin is None:
+        admin = Admin(
+            email=wanted,
+            first_name=settings.admin_bootstrap_first_name[:50] or "PaySplit",
+            last_name=settings.admin_bootstrap_last_name[:50] or "Admin",
+            role=settings.admin_bootstrap_role,
+            status="active",
+            token_version=0,
+            failed_sign_in_count=0,
+        )
+        session.add(admin)
+        record(session, "admin.bootstrapped", None, None)
+    if admin.password_hash is None or not verify_password(password, admin.password_hash):
+        admin.password_hash = hash_password(password)
+        admin.password_changed_at = utc_now()
+    admin.status = "active"
     session.flush()
-    record(session, "admin.bootstrapped", admin.id, None)
     return admin
 
 
@@ -706,9 +690,6 @@ def change_password(
     if not _check_totp(admin, code.strip()):
         raise AppError(*INVALID_CODE, fields={"code": "That code didn't work."})
     check_new_password(admin, new_password, confirm_password)
-    if verify_password(new_password, admin.password_hash):
-        message = "Choose a password you haven't used here before."
-        raise AppError("WEAK_PASSWORD", message, 422, fields={"new_password": message})
     _set_password(session, admin, new_password)
     revoke_all_sessions(session, admin, keep_family=family)
     record(session, "admin.password_changed", admin.id, ip)
