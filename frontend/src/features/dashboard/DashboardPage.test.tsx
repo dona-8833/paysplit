@@ -5,6 +5,8 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 
 import { RequireAuth } from "@/app/guards/RequireAuth"
 import { router } from "@/app/router"
+import { AppShell } from "@/components/layout/AppShell"
+import { RequireAdmin } from "@/features/admin/guards"
 import { clearAccessToken, setAccessToken } from "@/lib/api-client"
 import { makeEmptySummary, makeSummary } from "@/test/fixtures/dashboard"
 import { ALLOWED, makeOnboarding, withStep } from "@/test/fixtures/onboarding"
@@ -307,8 +309,10 @@ describe("dashboard summary (FR-21)", () => {
 
 describe("signed-in routes", () => {
   it("are all behind the sign-in and verified-email guards", () => {
-    // The app shell is the top-level route without a path of its own (the others are public pages).
-    const shell = router.routes[0].children!.find((route) => route.path === undefined)!
+    // The app shell is the top-level route rendering AppShell (the others are public or admin pages).
+    const shell = router.routes[0].children!.find(
+      (route) => isValidElement(route.element) && route.element.type === AppShell,
+    )!
     const guarded = shell.children![0]
     expect(isValidElement(guarded.element) && guarded.element.type).toBe(RequireAuth)
     expect(shell.children).toHaveLength(1)
@@ -324,5 +328,14 @@ describe("signed-in routes", () => {
         "/salary-account",
       ]),
     )
+  })
+
+  it("puts every admin page except its sign-in behind the admin guard", () => {
+    const top = router.routes[0].children!
+    const adminRoutes = top.filter((route) => route.path?.startsWith("/admin"))
+    expect(adminRoutes.map((route) => route.path)).toEqual(["/admin/login"])
+    const guard = top.find((route) => isValidElement(route.element) && route.element.type === RequireAdmin)!
+    expect(guard.children!.map((route) => route.path)).toEqual(["/admin"])
+    expect(guard.children![0].children!.map((route) => route.path ?? "index")).toEqual(["index", "users", "users/:userId", "settings"])
   })
 })

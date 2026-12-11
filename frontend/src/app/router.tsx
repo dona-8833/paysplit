@@ -5,7 +5,14 @@ import { RequireKyc } from "@/app/guards/RequireKyc"
 import { RequireVerifiedEmail } from "@/app/guards/RequireVerifiedEmail"
 import { RootLayout } from "@/app/RootLayout"
 
+import { AdminShell } from "@/components/layout/AdminShell"
 import { AppShell } from "@/components/layout/AppShell"
+import { RequireAdmin } from "@/features/admin/guards"
+import { AdminLoginPage } from "@/features/admin/pages/AdminLoginPage"
+import { AdminOverviewPage } from "@/features/admin/pages/AdminOverviewPage"
+import { AdminSettingsPage } from "@/features/admin/pages/AdminSettingsPage"
+import { AdminUserDetailPage } from "@/features/admin/pages/AdminUserDetailPage"
+import { AdminUsersPage } from "@/features/admin/pages/AdminUsersPage"
 import { BeneficiaryDetailPage } from "@/features/destinations/BeneficiaryDetailPage"
 import { DestinationsPage } from "@/features/destinations/DestinationsPage"
 import { WalletDetailPage } from "@/features/destinations/WalletDetailPage"
@@ -67,6 +74,23 @@ export const router = createBrowserRouter([
       // Public: opened from an email (never posts by itself) and after an account closes.
       { path: "/notifications/unsubscribe", element: <UnsubscribePage /> },
       { path: "/account-closed", element: <AccountClosedPage /> },
+      // Admin console: its own sign-in and shell; every page needs an admin role (GET /admin/me).
+      { path: "/admin/login", element: <AdminLoginPage /> },
+      {
+        element: <RequireAdmin />,
+        children: [
+          {
+            path: "/admin",
+            element: <AdminShell />,
+            children: [
+              { index: true, element: <AdminOverviewPage /> },
+              { path: "users", element: <AdminUsersPage /> },
+              { path: "users/:userId", element: <AdminUserDetailPage /> },
+              { path: "settings", element: <AdminSettingsPage /> },
+            ],
+          },
+        ],
+      },
       {
         element: <AppShell />,
         children: [
