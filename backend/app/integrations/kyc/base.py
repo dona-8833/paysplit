@@ -38,6 +38,7 @@ class KycProvider(Protocol):
         expected_first_name: str,
         expected_last_name: str,
         callback_url: str,
+        expected_id: tuple[str, str] | None = None,
     ) -> ProviderSession: ...
     async def get_decision(self, session_id: str) -> NormalizedDecision: ...
     async def verify_webhook(

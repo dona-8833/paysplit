@@ -15,6 +15,7 @@ import { makeOnboarding } from "@/test/fixtures/onboarding"
 import { apiErrorBody, jsonResponse, mockFetch, renderRoutes } from "@/test/render"
 
 import { navigation } from "../didit"
+import { forgetIdNumber } from "../id-number-store"
 import { forgetVerification, rememberVerification } from "../verification-store"
 import { IdentityStep } from "./IdentityStep"
 import { KycReturnPage } from "./KycReturnPage"
@@ -58,6 +59,7 @@ beforeEach(() => setAccessToken("jwt"))
 afterEach(() => {
   clearAccessToken()
   forgetVerification()
+  forgetIdNumber()
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
 })
@@ -162,25 +164,57 @@ describe("select verification region (FR-04)", () => {
     serve(baseRoutes)
     const { router } = renderAt("/kyc/identity", <IdentityStep />)
     expect(await screen.findByRole("heading", { name: "Select Verification Region" })).toBeInTheDocument()
-    const nigeria = screen.getByRole("radio", { name: /Nigeria Identity/ })
-    expect(nigeria).toBeChecked()
+    expect(screen.getByRole("radio", { name: /Nigeria Identity/ })).toBeChecked()
     expect(screen.getByText("BVN + NIN")).toBeInTheDocument()
     expect(screen.getByText("Passport / Driver's License")).toBeInTheDocument()
     expect(screen.getByRole("radio", { name: "Bank Verification Number (BVN)" })).toHaveAttribute("aria-checked", "true")
-    expect(screen.getByText(/Dial \*565\*0#/)).toBeInTheDocument()
-    // Didit collects the number: no ID field or upload on PaySplit's page.
-    expect(screen.queryByRole("textbox")).not.toBeInTheDocument()
+
+    const bvn = screen.getByRole("textbox", { name: "BVN" })
+    expect(bvn).toHaveAttribute("placeholder", "e.g., 22234918239")
+    expect(bvn).toHaveAccessibleDescription(/Dial \*565\*0# on your registered mobile number to check BVN/)
 
     const user = userEvent.setup()
+    await user.click(screen.getByRole("button", { name: "Verify BVN" }))
+    expect(await screen.findByText("Enter your 11-digit BVN")).toBeInTheDocument()
+    expect(router.state.location.pathname).toBe("/kyc/identity")
+
     await user.click(screen.getByRole("radio", { name: "National ID (NIN)" }))
-    expect(screen.getByText(/Dial \*346#/)).toBeInTheDocument()
+    expect(screen.getByRole("textbox", { name: "NIN" })).toHaveAccessibleDescription(/Dial \*346#/)
+    expect(screen.getByRole("button", { name: "Verify NIN" })).toBeInTheDocument()
 
     await user.click(screen.getByRole("radio", { name: /International ID/ }))
     expect(screen.getByRole("radio", { name: "Passport" })).toHaveAttribute("aria-checked", "true")
+    expect(screen.queryByRole("textbox")).not.toBeInTheDocument()
+    expect(screen.getByText("PNG, JPG (up to 2MB)")).toBeInTheDocument()
     await user.click(screen.getByRole("radio", { name: "Driver's License" }))
-    await user.click(screen.getByRole("button", { name: "Start verification" }))
+    await user.click(screen.getByRole("button", { name: "Submit for verification" }))
     await waitFor(() => expect(router.state.location.pathname).toBe("/kyc/liveness"))
     expect(router.state.location.search).toBe("?method=drivers_license")
+  })
+
+  it("sends a typed BVN to Didit with the session, from memory only", async () => {
+    stubCamera(() => Promise.resolve(fakeStream()))
+    stubScreen(false)
+    const fetchMock = serve({
+      ...baseRoutes,
+      "POST /kyc/sessions": ok({ verification_id: "v-1", session_url: "https://verify.didit.me/s/1" }, 201),
+    })
+    renderRoutes(
+      [
+        { path: "/kyc/identity", element: <IdentityStep /> },
+        { path: "/kyc/liveness", element: <LivenessStep /> },
+      ],
+      "/kyc/identity",
+    )
+    const user = userEvent.setup()
+    await user.type(await screen.findByRole("textbox", { name: "BVN" }), "222 3491 8239")
+    await user.click(screen.getByRole("button", { name: "Verify BVN" }))
+
+    expect(await screen.findByTitle("Identity verification with Didit")).toBeInTheDocument()
+    const [post] = calls(fetchMock, "POST", "/kyc/sessions")
+    expect(JSON.parse(String(post[1]?.body))).toEqual({ method: "bvn", id_number: "22234918239" })
+    expect(window.location.href).not.toContain("22234918239")
+    expect(JSON.stringify(window.history.state ?? null)).not.toContain("22234918239")
   })
 
   it("offers only International ID outside Nigeria", async () => {
@@ -194,11 +228,11 @@ describe("select verification region (FR-04)", () => {
     serve({ ...baseRoutes, "GET /kyc/config": ok(DOCUMENT_CONFIG) })
     const { router } = renderAt("/kyc/identity", <IdentityStep />)
     expect(await screen.findByRole("radio", { name: /International ID/ })).toBeChecked()
-    await userEvent.setup().click(screen.getByRole("button", { name: "Start verification" }))
+    await userEvent.setup().click(screen.getByRole("button", { name: "Submit for verification" }))
     await waitFor(() => expect(router.state.location.search).toBe("?method=document"))
   })
 
-  it("preselects an open verification and continues it", async () => {
+  it("preselects an open verification and continues it without asking for the number again", async () => {
     serve({
       ...baseRoutes,
       "GET /kyc/status": ok(

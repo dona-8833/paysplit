@@ -43,6 +43,9 @@ export type OnboardingGroup = (typeof ONBOARDING_GROUPS)[number] & GroupState
 
 /** The group's open state, from its steps' server statuses. */
 function groupState(onboarding: Onboarding, keys: readonly StepKey[]): GroupState {
+  // KYC is done once the identity is approved, like "Signup Account" once the email is verified,
+  // even if one of its server steps (liveness) lags behind the decision.
+  if (keys.includes("identity") && onboarding.kyc_status === "approved") return { status: "complete" }
   const steps = keys.map((key) => findStep(onboarding, key)).filter((step) => step !== undefined)
   if (steps.every((step) => step.status === "complete")) return { status: "complete" }
   const open = steps.find((step) => isActionable(step))

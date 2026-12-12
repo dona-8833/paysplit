@@ -1,13 +1,14 @@
-import { useState } from "react"
-import { Info } from "lucide-react"
+import { useId, useState } from "react"
 import { Link, useNavigate } from "react-router"
 
 import { Button } from "@/components/ui/button"
 import { ChoiceCards } from "@/components/ui/choice-cards"
 import { SegmentedControl } from "@/components/ui/segmented-control"
+import { TextField } from "@/components/ui/text-field"
 import { StepCard } from "../components/KycFields"
 import { KycStatusView } from "../components/KycStatusCard"
 import { useKycConfig, useKycStatus } from "../hooks"
+import { forgetIdNumber, holdIdNumber } from "../id-number-store"
 import { methodCopy } from "../kyc-methods"
 import { hasOpenSession, livenessPath } from "../kyc-status"
 import type { KycMethod, KycRegion } from "../kyc-types"
@@ -17,6 +18,12 @@ const REGIONS: Array<{ key: KycRegion; title: string; separator: string }> = [
   { key: "nigeria", title: "Nigeria Identity", separator: " + " },
   { key: "international", title: "International ID", separator: " / " },
 ]
+
+/** How to find each number, as in the design ("Dial *565*0#…"). Methods listed here ask for it. */
+const NUMBER_HINTS: Record<string, string> = {
+  bvn: "Dial *565*0# on your registered mobile number to check BVN.",
+  nin: "Dial *346# on your registered mobile number to check NIN.",
+}
 
 function regionOf(method: KycMethod): KycRegion {
   return method.region === "nigeria" ? "nigeria" : "international"
@@ -33,14 +40,18 @@ function Loading() {
 
 /**
  * FR-04 "Select Verification Region": Nigeria Identity (BVN, NIN) or International ID (passport,
- * driver's licence), from GET /kyc/config. The number or document itself is captured inside Didit's
- * window on the next screen, never by PaySplit. An open verification is preselected and continued.
+ * driver's licence), from GET /kyc/config, as in the design. A typed BVN/NIN is held in memory and
+ * sent once to Didit as the number it should find (PaySplit never stores it); the document photo is
+ * taken in Didit's window. An open verification is preselected and continued.
  */
 export function IdentityStep() {
   const navigate = useNavigate()
   const config = useKycConfig()
   const status = useKycStatus({ poll: true })
   const [picked, setPicked] = useState<{ region?: KycRegion; method?: string }>({})
+  const [idNumber, setIdNumber] = useState("")
+  const [numberError, setNumberError] = useState<string>()
+  const hintId = useId()
 
   if (config.isPending || status.isPending) return <Loading />
   if (config.isError || status.isError) {
@@ -90,6 +101,29 @@ export function IdentityStep() {
   const region = regions.find((r) => r.key === regionKey) ?? regions[0]
   const method = region.methods.find((m) => m.key === (picked.method ?? openMethod?.key)) ?? region.methods[0]
   const copy = methodCopy(method.key, method.label, method.description)
+  const asksNumber = NUMBER_HINTS[method.key] !== undefined
+
+  function start() {
+    forgetIdNumber()
+    if (asksNumber) {
+      const digits = idNumber.replace(/\s/g, "")
+      // Continuing an open verification reuses its session, so the number is optional then.
+      if (digits || !resuming) {
+        if (!/^\d{11}$/.test(digits)) {
+          setNumberError(`Enter your 11-digit ${copy.name}`)
+          return
+        }
+        holdIdNumber(method.key, digits)
+      }
+    }
+    navigate(livenessPath(method.key))
+  }
+
+  const submitLabel = resuming
+    ? "Continue verification"
+    : asksNumber
+      ? `Verify ${copy.name}`
+      : "Submit for verification"
 
   return (
     <div className="flex w-full flex-col gap-4">
@@ -97,15 +131,8 @@ export function IdentityStep() {
       <StepCard
         title="Select Verification Region"
         description="Provide government identification credentials corresponding to your country."
-        submitLabel={resuming ? "Continue verification" : "Start verification"}
-        onSubmit={() => navigate(livenessPath(method.key))}
-        footer={
-          <p className="text-sm leading-5 text-ink-600">
-            By choosing {resuming ? "Continue" : "Start"} verification, you agree that Didit, our verification
-            partner, processes your {copy.inSentence}, photos and a video of
-            your face to verify your identity for PaySplit.
-          </p>
-        }
+        submitLabel={submitLabel}
+        onSubmit={start}
       >
         <ChoiceCards
           name="kyc-region"
@@ -116,25 +143,63 @@ export function IdentityStep() {
             title: r.title,
             detail: r.methods.map((m) => methodCopy(m.key, m.label, m.description).name).join(r.separator),
           }))}
-          onChange={(value) => setPicked({ region: value })}
+          onChange={(value) => {
+            setPicked({ region: value })
+            setIdNumber("")
+            setNumberError(undefined)
+          }}
         />
-        <div className="flex w-full flex-col gap-3">
+        <div className="flex w-full flex-col gap-2.5">
           <SegmentedControl
             label="Select Identity Verification Method *"
             value={method.key}
             options={region.methods.map((m) => ({ value: m.key, label: m.label }))}
-            onChange={(value) => setPicked({ region: region.key, method: value })}
+            onChange={(value) => {
+              setPicked({ region: region.key, method: value })
+              setIdNumber("")
+              setNumberError(undefined)
+            }}
           />
-          <div className="flex items-start gap-3 rounded-[12px] border border-ink-300 bg-[#fff] p-4 shadow-ui-xs">
-            <Info aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-blue-500" />
-            <div className="flex flex-col gap-1 text-sm leading-5 text-ink-700">
-              <p>{copy.hint}</p>
-              <p>
-                Then you&apos;ll record a short selfie video. Your details go straight to Didit over a secure
-                connection; PaySplit keeps only the last 4 characters of the ID number.
+          {asksNumber ? (
+            <div className="flex w-full flex-col gap-1.5">
+              <TextField
+                label={copy.name}
+                hideLabel
+                inputMode="numeric"
+                autoComplete="off"
+                maxLength={14}
+                placeholder="e.g., 22234918239"
+                value={idNumber}
+                onChange={(event) => {
+                  setIdNumber(event.target.value.replace(/[^\d\s]/g, ""))
+                  setNumberError(undefined)
+                }}
+                error={numberError}
+                aria-describedby={hintId}
+              />
+              <p id={hintId} className="text-sm leading-[22px] text-ink-700">
+                {NUMBER_HINTS[method.key]} Your identifier is strictly encrypted and transmitted via secure TLS to the
+                approved verification provider. It is never logged in plaintext.
               </p>
             </div>
-          </div>
+          ) : (
+            <button
+              type="button"
+              onClick={start}
+              className="flex w-full flex-col items-center gap-3 rounded-[12px] border border-[#eaecf0] bg-[#fff] px-6 py-4 text-center transition-colors hover:border-ink-300 focus-visible:ring-3 focus-visible:ring-blue-500/30 focus-visible:outline-none"
+            >
+              <span className="flex size-10 items-center justify-center rounded-full border-[6px] border-[#f9fafb] bg-[#f2f4f7]">
+                <img src="/images/kyc/upload-cloud.svg" alt="" width={20} height={20} className="block size-5" />
+              </span>
+              <span className="flex flex-col gap-1">
+                <span className="text-sm leading-5 text-[#475467]">
+                  <span className="font-semibold text-[#1e2f5c]">Click to upload</span> or drag and drop
+                </span>
+                <span className="text-xs leading-[18px] text-[#475467]">PNG, JPG (up to 2MB)</span>
+              </span>
+              <span className="sr-only">: opens the secure verification window to photograph or upload your {copy.inSentence}</span>
+            </button>
+          )}
         </div>
       </StepCard>
     </div>

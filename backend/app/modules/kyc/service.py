@@ -190,6 +190,9 @@ REUSE_ACTIONS = {"CONTINUE_VERIFICATION", "RESUME_VERIFICATION"}
 #: Provider statuses where the user hasn't begun the session yet.
 UNSTARTED_PROVIDER_STATUSES = {None, "", "Not Started"}
 
+#: Methods whose number can be typed in PaySplit, and Didit's name for each.
+ID_NUMBER_TYPES = {"bvn": "BVN", "nin": "NIN"}
+
 #: An unstarted session older than this gets a fresh link instead. It may predate a workflow change
 #: (Didit then shows "This check is not ready yet" for good), and starting over costs the user
 #: nothing.
@@ -290,7 +293,9 @@ def _adopt(
     return row
 
 
-async def create(session: Session, user: User, method: str) -> KycVerification:
+async def create(
+    session: Session, user: User, method: str, id_number: str | None = None
+) -> KycVerification:
     """Start a verification, or hand back the open one when its link is still good.
 
     An open session is first refreshed from the provider. It is reused only while the user can still
@@ -300,6 +305,13 @@ async def create(session: Session, user: User, method: str) -> KycVerification:
     superseded by a fresh session, so nobody is stuck with a dead link.
     """
     workflow = workflow_for(user.country_code or "", method)
+    if id_number is not None and method not in ID_NUMBER_TYPES:
+        raise AppError(
+            "VALIDATION_ERROR",
+            "Only a BVN or NIN can be entered here.",
+            422,
+            {"id_number": "Only a BVN or NIN can be entered here."},
+        )
     jurisdiction = enabled_jurisdiction(user.country_code or "")
     offered = {item.key for item in jurisdiction.methods} if jurisdiction else set()
     open_row = session.scalar(
@@ -357,8 +369,15 @@ async def create(session: Session, user: User, method: str) -> KycVerification:
         raise AppError(
             "KYC_RATE_LIMITED", "You have reached the verification limit. Try again later.", 429
         )
+    # The typed BVN/NIN goes only to Didit, as the number it should find; it's never stored.
+    expected = {"expected_id": (ID_NUMBER_TYPES[method], id_number)} if id_number else {}
     created = await provider().create_session(
-        user.id, workflow, user.first_name, user.last_name, get_settings().kyc_return_url
+        user.id,
+        workflow,
+        user.first_name,
+        user.last_name,
+        get_settings().kyc_return_url,
+        **expected,
     )
     known = session.scalar(
         select(KycVerification).where(

@@ -33,8 +33,9 @@ export function getKycStatus() {
  * POST /kyc/sessions. `idempotencyKey` is one per attempt: a retry of the same attempt sends the
  * same key so the server can return the session it already made.
  */
-export function startKycSession(method: string, idempotencyKey: string) {
-  return api.post<KycSession>("/kyc/sessions", { method }, { headers: { "Idempotency-Key": idempotencyKey } })
+export function startKycSession(method: string, idempotencyKey: string, idNumber?: string) {
+  const body = idNumber ? { method, id_number: idNumber } : { method }
+  return api.post<KycSession>("/kyc/sessions", body, { headers: { "Idempotency-Key": idempotencyKey } })
 }
 
 /** Asks the server to fetch the provider's latest decision. Call when the user is back from Didit. */

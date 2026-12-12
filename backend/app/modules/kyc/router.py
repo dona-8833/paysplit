@@ -66,7 +66,7 @@ async def create_session(
     idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
 ) -> KycSessionOut:
     limiter.check(f"kyc-session:{user.id}", 5, 3600)
-    row = await service.create(session, user, data.method)
+    row = await service.create(session, user, data.method, data.id_number)
     session.commit()
     return KycSessionOut(
         verification_id=str(row.id),

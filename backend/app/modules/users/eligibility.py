@@ -359,8 +359,9 @@ def onboarding(
         {
             "key": StepKey.liveness,
             "title": "Complete liveness check",
+            # An approved verification covers liveness, whatever Didit's own liveness field says.
             "status": "complete"
-            if snapshot.liveness_status == "not_started"
+            if snapshot.kyc_status == "approved" or snapshot.liveness_status == "not_started"
             else snapshot.liveness_status,
             "required_for": [
                 Action.activate_split_rule,

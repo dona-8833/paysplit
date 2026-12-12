@@ -207,3 +207,21 @@ def test_internal_account_numbers_are_unique(db_session: Session) -> None:
     numbers = {service._new_account_number(db_session) for _ in range(50)}
     assert len(numbers) == 50
     assert all(len(number) == 10 and number.startswith("90") for number in numbers)
+
+
+def test_an_approved_verification_completes_every_kyc_step(
+    api: TestClient, db_session: Session, user: User
+) -> None:
+    approve(db_session, user)
+    row = db_session.scalar(select(KycVerification).where(KycVerification.user_id == user.id))
+    # An approved verification stores Didit's raw liveness result, "passed"; the step must still
+    # read "complete" so the "Complete KYC" stage shows as done.
+    assert row is not None and row.liveness_status == "passed"
+
+    onboarding = steps(api)
+
+    assert [onboarding[key]["status"] for key in ("profile", "identity", "liveness")] == [
+        "complete",
+        "complete",
+        "complete",
+    ]

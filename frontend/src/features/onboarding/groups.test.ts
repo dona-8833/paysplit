@@ -42,4 +42,13 @@ describe("onboarding groups", () => {
     const fresh = onboardingGroups(withStatuses({ profile: "not_started" }))[1]
     expect(fresh.status === "actionable" && fresh.started).toBe(false)
   })
+
+  it("marks Complete KYC done once the identity is approved, like Signup Account", () => {
+    const approved = withStep(withStatuses({ identity: "complete", liveness: "in_progress" }), "identity", {
+      status: "complete",
+    })
+    const groups = onboardingGroups({ ...approved, kyc_status: "approved" })
+    expect(groups.map((group) => group.status).slice(0, 2)).toEqual(["complete", "complete"])
+    expect(groupProgress({ ...approved, kyc_status: "approved" }).percent).toBe(67)
+  })
 })

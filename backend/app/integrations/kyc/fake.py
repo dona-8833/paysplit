@@ -11,6 +11,8 @@ class FakeKycProvider:
     def __init__(self) -> None:
         self.sessions: dict[str, NormalizedDecision] = {}
         self.counter = 0
+        #: What the last session was asked to expect (tests only; the fake keeps nothing else).
+        self.last_expected_id: tuple[str, str] | None = None
 
     async def create_session(
         self,
@@ -19,8 +21,10 @@ class FakeKycProvider:
         expected_first_name: str,
         expected_last_name: str,
         callback_url: str,
+        expected_id: tuple[str, str] | None = None,
     ) -> ProviderSession:
         self.counter += 1
+        self.last_expected_id = expected_id
         session_id = f"fake-{uuid4()}"
         self.sessions[session_id] = NormalizedDecision(
             "Not Started", "not_started", "not_started", "unknown", None, None, datetime.now(UTC)

@@ -25,6 +25,7 @@ class DiditKycProvider:
         expected_first_name: str,
         expected_last_name: str,
         callback_url: str,
+        expected_id: tuple[str, str] | None = None,
     ) -> ProviderSession:
         payload = {
             "workflow_id": workflow_id,
@@ -37,6 +38,13 @@ class DiditKycProvider:
                 "last_name": expected_last_name,
             },
         }
+        if expected_id:
+            # The BVN/NIN the user typed in PaySplit; Didit compares it with what it verifies.
+            id_type, number = expected_id
+            details = payload["expected_details"]
+            assert isinstance(details, dict)
+            details["identification_number"] = number
+            details["identification_number_type"] = id_type
         try:
             async with httpx.AsyncClient(
                 base_url=self.settings.didit_base_url, timeout=httpx.Timeout(10.0, connect=5.0)

@@ -95,3 +95,58 @@ def test_every_method_has_a_workflow_when_only_the_bvn_and_nin_settings_are_set(
         "passport": "wf-bvn",
         "drivers_license": "wf-bvn",
     }
+
+
+def test_a_typed_bvn_goes_to_didit_only(
+    api: TestClient, db_session: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import httpx
+
+    from app.integrations.kyc.didit import DiditKycProvider
+    from app.modules.kyc import service
+    from app.modules.kyc.models import KycVerification
+
+    api.put("/api/v1/me/profile", json={"country_code": "NG", "phone": "08034567890"})
+
+    refused = api.post(
+        "/api/v1/kyc/sessions", json={"method": "passport", "id_number": "22234918239"}
+    )
+    assert refused.status_code == 422
+    short = api.post("/api/v1/kyc/sessions", json={"method": "bvn", "id_number": "1234"})
+    assert short.status_code == 422
+
+    started = api.post("/api/v1/kyc/sessions", json={"method": "bvn", "id_number": "222 3491 8239"})
+    assert started.status_code == 201
+    assert service._fake.last_expected_id == ("BVN", "22234918239")
+    # PaySplit stores none of it.
+    row = db_session.query(KycVerification).one()
+    assert "22234918239" not in repr(vars(row))
+
+    # Didit receives it as the expected identification number.
+    sent: dict[str, object] = {}
+
+    async def post(self: object, url: str, **kwargs: object) -> httpx.Response:
+        sent.update(kwargs["json"])  # type: ignore[arg-type]
+        return httpx.Response(
+            201,
+            json={
+                "session_id": "s-1",
+                "url": "https://verify.didit.me/s-1",
+                "status": "Not Started",
+            },
+            request=httpx.Request("POST", url),
+        )
+
+    monkeypatch.setattr(httpx.AsyncClient, "post", post)
+    import asyncio
+    from uuid import uuid4
+
+    asyncio.run(
+        DiditKycProvider().create_session(
+            uuid4(), "wf", "Ada", "Obi", "https://x/return", expected_id=("NIN", "12345678901")
+        )
+    )
+    details = sent["expected_details"]
+    assert isinstance(details, dict)
+    assert details["identification_number"] == "12345678901"
+    assert details["identification_number_type"] == "NIN"

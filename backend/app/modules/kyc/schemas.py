@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 
 class KycMethodOut(BaseModel):
@@ -30,6 +30,14 @@ class KycStatusOut(BaseModel):
 
 class KycSessionRequest(BaseModel):
     method: str = Field(min_length=1)
+    #: BVN or NIN typed on "Select Verification Region". Passed to Didit as the expected number
+    #: and never stored by PaySplit.
+    id_number: str | None = Field(default=None, pattern=r"^\d{11}$")
+
+    @field_validator("id_number", mode="before")
+    @classmethod
+    def digits_only(cls, value: object) -> object:
+        return "".join(value.split()) if isinstance(value, str) else value
 
 
 class KycSessionOut(BaseModel):

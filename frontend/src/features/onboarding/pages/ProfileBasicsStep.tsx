@@ -49,7 +49,7 @@ export function ProfileBasicsStep() {
   return (
     <StepCard
       title="Profile Basics"
-      description="Select your operating region and add your mobile number for salary processing."
+      description="Select your operating region and default currency for salary processing."
       submitLabel={isSaving ? "Saving…" : "Continue"}
       submitDisabled={isLoading || isSaving}
       onSubmit={() => void submit()}

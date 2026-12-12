@@ -17,6 +17,7 @@ import {
 } from "./api"
 import type { KycStatusOut, ProfileOut, ProfileUpdate } from "./kyc-types"
 import type { Action, KycStatus, StepKey } from "./types"
+import { forgetIdNumber, heldIdNumber } from "./id-number-store"
 import { rememberVerification } from "./verification-store"
 
 export const onboardingKey = ["me", "onboarding"] as const
@@ -180,10 +181,13 @@ function isNetworkError(error: unknown) {
 export function useStartKycSession() {
   const queryClient = useQueryClient()
   return useMutation({
+    // A typed BVN/NIN is read from memory here rather than passed in, so it never sits in the
+    // mutation cache's variables.
     mutationFn: ({ method, idempotencyKey }: { method: string; idempotencyKey: string }) =>
-      startKycSession(method, idempotencyKey),
+      startKycSession(method, idempotencyKey, heldIdNumber(method)),
     retry: (failureCount, error) => failureCount < 2 && isNetworkError(error),
     onSuccess: async (session) => {
+      forgetIdNumber()
       rememberVerification(session.verification_id)
       await invalidateKyc(queryClient)
     },

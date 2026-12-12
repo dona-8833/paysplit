@@ -29,9 +29,9 @@ export function nationalNumber(phoneE164: string | null | undefined) {
   return parsePhoneNumberFromString(phoneE164)?.formatNational() ?? phoneE164
 }
 
-/** A sample mobile number in the country's own format ("0803 456 7890"), for placeholders. */
+/** A sample mobile number for placeholders: the design's "803 456 7890" for Nigeria. */
 export function exampleNumber(countryCode: string | undefined) {
-  if (countryCode === "NG") return "0803 456 7890"
+  if (countryCode === "NG") return "803 456 7890"
   if (!countryCode) return ""
   try {
     return getExampleNumber(countryCode as CountryCode, examples)?.formatNational() ?? ""

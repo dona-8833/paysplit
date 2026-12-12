@@ -53,7 +53,6 @@ function KycStepper({ currentStage, onboarding }: { currentStage: number; onboar
                   !current && !done && "text-[#000]",
                 )}
               >
-                {status === "locked" && <Lock aria-hidden="true" className="size-4 shrink-0" />}
                 {label}
                 <span className="sr-only"> ({STEP_STATUS_LABELS[status]})</span>
               </span>
