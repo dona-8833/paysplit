@@ -112,7 +112,14 @@ def test_reports_network_failures(monkeypatch: pytest.MonkeyPatch) -> None:
             "PaySplit <hello@paysplit.example>",
             {"name": "PaySplit", "email": "hello@paysplit.example"},
         ),
-        ("hello@paysplit.example", {"email": "hello@paysplit.example"}),
+        # No name given: still sent as PaySplit, never as the address's local part.
+        ("hello@paysplit.example", {"name": "PaySplit", "email": "hello@paysplit.example"}),
+        # Quotes pasted around the whole value in a hosting dashboard.
+        (
+            '"Team <hello@paysplit.example>"',
+            {"name": "Team", "email": "hello@paysplit.example"},
+        ),
+        ("'hello@paysplit.example'", {"name": "PaySplit", "email": "hello@paysplit.example"}),
     ],
 )
 def test_parses_the_sender(value: str, expected: dict[str, str]) -> None:

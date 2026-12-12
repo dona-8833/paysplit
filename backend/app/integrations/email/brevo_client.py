@@ -13,14 +13,19 @@ logger = logging.getLogger(__name__)
 
 BREVO_SEND_URL = "https://api.brevo.com/v3/smtp/email"
 DEVELOPMENT_MESSAGE_ID = "development-message"
+DEFAULT_SENDER_NAME = "PaySplit"
 
 
 def parse_sender(value: str) -> dict[str, str]:
-    """Turn 'PaySplit <noreply@example.com>' (or a bare address) into Brevo's sender object."""
-    name, address = parseaddr(value)
-    if not address or "@" not in address:
+    """Turn 'PaySplit <noreply@example.com>' (or a bare address) into Brevo's sender object.
+
+    Emails always go out under a name: PaySplit unless EMAIL_FROM names another. Without one,
+    inboxes show the address's local part (e.g. "noreply") as the sender.
+    """
+    name, address = parseaddr(value.strip().strip("\"'").strip())
+    if not address or "@" not in address or " " in address:
         raise EmailDeliveryError(f"EMAIL_FROM is not a valid sender address: {value!r}")
-    return {"name": name, "email": address} if name else {"email": address}
+    return {"name": name.strip() or DEFAULT_SENDER_NAME, "email": address}
 
 
 class BrevoEmailClient:
