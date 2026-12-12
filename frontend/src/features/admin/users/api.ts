@@ -1,5 +1,6 @@
 import { toExecutionDetail } from "@/features/splits/types"
-import { toTrace } from "@/features/transactions/api"
+import { toListItem, toTrace } from "@/features/transactions/api"
+import type { TransactionFilters, TransactionPage } from "@/features/transactions/types"
 
 import { adminApi } from "../lib/admin-api-client"
 import { filtersToParams } from "../payins/api"
@@ -21,6 +22,25 @@ const items = <T,>(raw: T[] | { items: T[] }): T[] => (Array.isArray(raw) ? raw 
 
 export const listUsers = (filters: UserFilters, cursor: string | null, limit = 20) =>
   adminApi.get<UserPage>(`/admin/users?${filtersToParams(filters, cursor, limit)}`)
+
+/** One numbered page of the users list: the API pages by offset, so page N starts at (N - 1) × size. */
+export const listUsersPage = (filters: UserFilters, page: number, size: number) =>
+  listUsers(filters, page > 1 ? String((page - 1) * size) : null, size)
+
+/** A customer's transactions as they see them, one numbered page at a time. */
+export async function getUserTransactions(id: string, filters: TransactionFilters, page: number, limit: number): Promise<TransactionPage> {
+  const params = new URLSearchParams()
+  filters.type.forEach((type) => params.append("type", type))
+  if (filters.wallet_id) params.set("wallet_id", filters.wallet_id)
+  if (filters.beneficiary_id) params.set("beneficiary_id", filters.beneficiary_id)
+  if (filters.q) params.set("q", filters.q)
+  params.set("page", String(page))
+  params.set("limit", String(limit))
+  const result = await adminApi.get<{ items: Parameters<typeof toListItem>[0][]; next_cursor: string | null; total: number }>(
+    `${user(id)}/transactions?${params}`,
+  )
+  return { items: result.items.map(toListItem), next_cursor: result.next_cursor, total: result.total }
+}
 
 export const getUser = (id: string) => adminApi.get<AdminUserDetail>(user(id))
 

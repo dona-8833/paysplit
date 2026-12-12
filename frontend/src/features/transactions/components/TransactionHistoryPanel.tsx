@@ -6,7 +6,7 @@ import { useTimeZone } from "@/features/onboarding/hooks"
 import { todayIn } from "@/lib/dates"
 
 import { saveFile } from "../download"
-import { HISTORY_TABLE_PAGE_SIZE, useTransactionPage } from "../hooks"
+import { HISTORY_TABLE_PAGE_SIZE, useTransactionPage, type HistorySource } from "../hooks"
 import { selectedTransactionsCsv } from "../selection-csv"
 import { NO_FILTERS, type TransactionFilters, type TransactionListItem, type TransactionType } from "../types"
 import { useDebouncedSearch } from "../useDebouncedSearch"
@@ -26,6 +26,8 @@ type TransactionHistoryPanelProps = {
   compact?: boolean
   emptyMessage: string
   className?: string
+  /** Someone else's history (the admin console); the signed-in customer's by default. */
+  source?: HistorySource
 }
 
 /**
@@ -41,6 +43,7 @@ export function TransactionHistoryPanel({
   compact = false,
   emptyMessage,
   className,
+  source,
 }: TransactionHistoryPanelProps) {
   const titleId = useId()
   const timeZone = useTimeZone() ?? "Africa/Lagos"
@@ -59,7 +62,7 @@ export function TransactionHistoryPanel({
   const types = scopes.find((option) => option.value === scope)?.types
   // Query keys compare by value, so a fresh object each render doesn't refetch.
   const filters: TransactionFilters = { ...NO_FILTERS, ...fixed, ...(types ? { type: types } : {}), q }
-  const query = useTransactionPage(filters, page)
+  const query = useTransactionPage(filters, page, source)
   const items = query.data?.items ?? []
   const total = query.data?.total ?? 0
   const pageCount = Math.max(1, Math.ceil(total / HISTORY_TABLE_PAGE_SIZE))
@@ -151,7 +154,7 @@ export function TransactionHistoryPanel({
           />
         )}
       </TablePanel>
-      <TransactionDetailsDrawer transactionId={open?.id ?? null} item={open ?? undefined} timeZone={timeZone} onClose={() => setOpen(null)} />
+      <TransactionDetailsDrawer transactionId={open?.id ?? null} item={open ?? undefined} timeZone={timeZone} onClose={() => setOpen(null)} source={source} />
     </>
   )
 }

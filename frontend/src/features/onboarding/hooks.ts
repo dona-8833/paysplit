@@ -41,6 +41,11 @@ export function useOnboarding() {
   })
 }
 
+/** "Tier 2" once onboarding is complete (verified, with a salary account); "Tier 1" until then. */
+export function useTier() {
+  return useOnboarding().data?.is_complete ? "Tier 2" : "Tier 1"
+}
+
 export type CapabilityState = {
   allowed: boolean
   /** Server message when the action is blocked (null while loading or when allowed). */

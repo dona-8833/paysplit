@@ -119,6 +119,16 @@ describe("settings navigation", () => {
 })
 
 describe("profile (FR-25)", () => {
+  it("shows Tier 1 until onboarding is complete, then Tier 2", async () => {
+    serve()
+    const first = renderRoutes(ROUTES, "/settings/profile")
+    expect(await screen.findByText("Tier 1")).toBeInTheDocument()
+    first.unmount()
+    serve({ "GET /me/onboarding": ok(makeOnboarding({ is_complete: true })) })
+    renderRoutes(ROUTES, "/settings/profile")
+    expect(await screen.findByText("Tier 2")).toBeInTheDocument()
+  })
+
   it("keeps a verified name read-only with the reason", async () => {
     serve()
     renderRoutes(ROUTES, "/settings/profile")

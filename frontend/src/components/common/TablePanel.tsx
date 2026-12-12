@@ -99,13 +99,15 @@ type TableFooterProps = {
   page: number
   pageCount: number
   onPageChange: (page: number) => void
+  /** What the rows are, e.g. "employees". */
+  noun?: string
 }
 
-export function TableFooter({ shown, total, page, pageCount, onPageChange }: TableFooterProps) {
+export function TableFooter({ shown, total, page, pageCount, onPageChange, noun = "activity entries" }: TableFooterProps) {
   return (
     <div className="flex min-h-[63px] flex-wrap items-center justify-between gap-3 py-3 pr-[10px] pl-[9px]">
       <p className="text-sm leading-5 text-[#555653]">
-        Showing {shown} of {total.toLocaleString("en-US")} activity entries
+        Showing {shown} of {total.toLocaleString("en-US")} {noun}
       </p>
       <Pagination page={page} pageCount={pageCount} onPageChange={onPageChange} />
     </div>

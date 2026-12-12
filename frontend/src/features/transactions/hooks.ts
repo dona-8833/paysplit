@@ -5,7 +5,7 @@ import { isApiError } from "@/lib/api-client"
 
 import { getReceipt, getTransaction, getTransactionTrace, listTransactions } from "./api"
 import { receiptKey, traceKey, transactionKey, transactionListKey, transactionPageKey } from "./keys"
-import type { TransactionDetail, TransactionFilters, TransactionTrace } from "./types"
+import type { TransactionDetail, TransactionFilters, TransactionPage, TransactionTrace } from "./types"
 
 export const HISTORY_PAGE_SIZE = 20
 /** A pending or retrying transaction is refreshed this often while its page is open. */
@@ -25,13 +25,25 @@ export function useTransactions(filters: TransactionFilters) {
 /** Rows per numbered page of the history table. */
 export const HISTORY_TABLE_PAGE_SIZE = 10
 
+/**
+ * Where a history table's pages come from when they aren't the signed-in customer's own: the admin
+ * console's view of one customer. Its rows open without the customer-only receipt, with `trace`.
+ */
+export type HistorySource = {
+  /** Query key prefix; the filters and page are added to it. */
+  key: readonly unknown[]
+  load: (filters: TransactionFilters, page: number, limit: number) => Promise<TransactionPage>
+  trace?: (transactionId: string) => TraceSource
+}
+
 /** GET /transactions?page=N: one numbered page, keeping the last page on screen while the next loads. */
-export function useTransactionPage(filters: TransactionFilters, page: number) {
+export function useTransactionPage(filters: TransactionFilters, page: number, source?: HistorySource) {
+  const signedIn = useSignedIn()
   return useQuery({
-    queryKey: transactionPageKey(filters, page),
-    queryFn: () => listTransactions(filters, null, HISTORY_TABLE_PAGE_SIZE, page),
+    queryKey: source ? [...source.key, filters, page] : transactionPageKey(filters, page),
+    queryFn: () => (source ? source.load(filters, page, HISTORY_TABLE_PAGE_SIZE) : listTransactions(filters, null, HISTORY_TABLE_PAGE_SIZE, page)),
     placeholderData: keepPreviousData,
-    enabled: useSignedIn(),
+    enabled: source ? true : signedIn,
   })
 }
 

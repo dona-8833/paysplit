@@ -6,11 +6,12 @@ import { formatNairaWhole } from "@/lib/format"
 
 import { receiptPdfPath } from "../api"
 import { fetchFile, saveFile } from "../download"
-import { useTransaction } from "../hooks"
+import { useTransaction, type HistorySource } from "../hooks"
 import { RECEIPT_UNAVAILABLE } from "../labels"
 import { destinationText } from "../rows"
 import type { TransactionDetail, TransactionListItem } from "../types"
 import { TestTag, TransactionStatus } from "./TransactionBits"
+import { TraceSection } from "./TraceSection"
 
 const PARTY_KINDS: Record<string, string> = {
   wallet: "Wallet",
@@ -52,10 +53,12 @@ type DrawerProps = {
   item?: TransactionListItem
   timeZone?: string
   onClose: () => void
+  /** Someone else's transaction (admin): shown from the row, with its trace, and no receipt export. */
+  source?: HistorySource
 }
 
 /** Figma "Transaction Details": a sheet from the right with the amount, parties and receipt export. */
-export function TransactionDetailsDrawer({ transactionId, item, timeZone = "Africa/Lagos", onClose }: DrawerProps) {
+export function TransactionDetailsDrawer({ transactionId, item, timeZone = "Africa/Lagos", onClose, source }: DrawerProps) {
   return (
     <Dialog.Root open={Boolean(transactionId)} onOpenChange={(next) => !next && onClose()}>
       <Dialog.Portal>
@@ -67,15 +70,16 @@ export function TransactionDetailsDrawer({ transactionId, item, timeZone = "Afri
             "data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:slide-in-from-right-8",
           )}
         >
-          {transactionId && <DrawerBody transactionId={transactionId} item={item} timeZone={timeZone} />}
+          {transactionId && <DrawerBody transactionId={transactionId} item={item} timeZone={timeZone} source={source} />}
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>
   )
 }
 
-function DrawerBody({ transactionId, item, timeZone }: { transactionId: string; item?: TransactionListItem; timeZone: string }) {
-  const query = useTransaction(transactionId)
+function DrawerBody({ transactionId, item, timeZone, source }: { transactionId: string; item?: TransactionListItem; timeZone: string; source?: HistorySource }) {
+  // The customer endpoint only knows the signed-in customer's own transactions.
+  const query = useTransaction(source ? undefined : transactionId)
   const data: TransactionDetail | TransactionListItem | undefined = query.data ?? item
   const detail = query.data
 
@@ -126,9 +130,17 @@ function DrawerBody({ transactionId, item, timeZone }: { transactionId: string; 
         )}
       </div>
 
-      <div className="flex min-h-[90px] shrink-0 flex-wrap items-center justify-end gap-3 border-t border-[#e4e4e4] px-4 py-4 sm:px-6">
-        {data && <ExportReceipt transactionId={transactionId} reference={data.reference} available={data.receipt_available} />}
-      </div>
+      {source ? (
+        source.trace && (
+          <div className="px-4 pb-6 sm:px-6">
+            <TraceSection transactionId={transactionId} timeZone={timeZone} source={source.trace(transactionId)} />
+          </div>
+        )
+      ) : (
+        <div className="flex min-h-[90px] shrink-0 flex-wrap items-center justify-end gap-3 border-t border-[#e4e4e4] px-4 py-4 sm:px-6">
+          {data && <ExportReceipt transactionId={transactionId} reference={data.reference} available={data.receipt_available} />}
+        </div>
+      )}
     </>
   )
 }

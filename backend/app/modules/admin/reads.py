@@ -37,6 +37,9 @@ from app.modules.splits.models import SplitAllocation, SplitExecution
 from app.modules.transactions import trace as trace_service
 from app.modules.transactions.dashboard import pending_outgoing
 from app.modules.transactions.models import Transaction
+from app.modules.transactions.schemas import TransactionPage
+from app.modules.transactions.service import list_transactions
+from app.modules.users import avatar as avatar_service
 from app.modules.users.models import AccountClosureRequest, User
 from app.modules.wallets import service as wallet_service
 from app.modules.wallets.models import Wallet
@@ -152,6 +155,59 @@ def user_row(session: Session, user: User) -> dict[str, object]:
     }
 
 
+def kyc_method_label(kyc: KycVerification | None) -> str | None:
+    """ "BVN + Biometrics ID": the ID number checked, and the selfie when there was one."""
+    if kyc is None:
+        return None
+    id_name = kyc_service.ID_NUMBER_TYPES.get(kyc.method, kyc.method.upper())
+    if kyc.liveness_status in {"not_started", "not_required"}:
+        return id_name
+    return f"{id_name} + Biometrics ID"
+
+
+def latest_kyc(session: Session, user: User) -> KycVerification | None:
+    return session.scalar(
+        select(KycVerification)
+        .where(KycVerification.user_id == user.id)
+        .order_by(KycVerification.created_at.desc())
+        .limit(1)
+    )
+
+
+def paid_total(session: Session, user: User) -> int:
+    return int(
+        session.scalar(
+            select(func.coalesce(func.sum(SalaryPayment.amount_minor), 0)).where(
+                SalaryPayment.user_id == user.id, SalaryPayment.status == "confirmed"
+            )
+        )
+        or 0
+    )
+
+
+def list_extras(session: Session, user: User) -> dict[str, object]:
+    """The Manage Users columns that cost a query each: only worked out for the rows on a page."""
+    account = payins.salary_account(session, user.id)
+    schedule = salary_service.schedule(session, user)
+    return {
+        "country_code": user.country_code or "NG",
+        "kyc_method_label": kyc_method_label(latest_kyc(session, user)),
+        "salary_account": (
+            {
+                "bank_name": account.bank_name or "",
+                "account_number_masked": payins.masked(account.account_number),
+                "currency": "NGN",
+            }
+            if account is not None and account.status == "active"
+            else None
+        ),
+        "total_paid_minor": paid_total(session, user),
+        "salary_day": user.expected_salary_day,
+        "monthly_salary_minor": user.monthly_salary_minor,
+        "paid_this_cycle": schedule.get("cycle_status") == "received",
+    }
+
+
 @router.get("/users")
 def list_users(
     _: Admin = Depends(require_permission("users_read")),
@@ -201,8 +257,12 @@ def list_users(
     if payin_eligible in {"true", "false"}:
         wanted = payin_eligible == "true"
         rows = [r for r in rows if r["payin"]["eligible"] is wanted]  # type: ignore[index]
+    page = page_of(rows, cursor, limit)
+    by_id = {str(user.id): user for user in users}
+    for row in page["items"]:  # type: ignore[attr-defined]
+        row.update(list_extras(session, by_id[row["id"]]))
     session.commit()
-    return {**page_of(rows, cursor, limit), "total_estimate": len(rows)}
+    return {**page, "total_estimate": len(rows)}
 
 
 @router.get("/users/{user_id}")
@@ -229,6 +289,7 @@ def user_detail(
     wallets = session.scalars(
         select(Wallet).where(Wallet.user_id == user.id, Wallet.archived_at.is_(None))
     ).all()
+    photo = avatar_service.get(session, user.id)
     unsplit = engine.unsplit_payments(session, user.id)
     schedule = salary_service.schedule(session, user)
     day = schedule.get("expected_salary_day")
@@ -263,6 +324,7 @@ def user_detail(
             "country_code": user.country_code or "NG",
             "created_at": iso(user.created_at),
             "account_status": account_status(session, user),
+            "avatar_url": avatar_service.data_url(photo) if photo else None,
             "closure": (
                 {"status": closure.status, "requested_at": iso(closure.requested_at)}
                 if closure is not None
@@ -277,6 +339,9 @@ def user_detail(
             "id_masked": f"*******{kyc.id_last4}" if kyc and kyc.id_last4 else None,
             "decided_at": iso(kyc.approved_at) if kyc else None,
             "liveness_status": kyc.liveness_status if kyc else None,
+            "identity_status": kyc.identity_status if kyc else None,
+            "method_label": kyc_method_label(kyc),
+            "submitted_at": iso(kyc.created_at) if kyc else None,
         },
         "salary_account": (
             {
@@ -302,6 +367,14 @@ def user_detail(
             "beneficiaries": count(
                 Beneficiary, Beneficiary.user_id == user.id, Beneficiary.archived_at.is_(None)
             ),
+            "beneficiary_categories": int(
+                session.scalar(
+                    select(func.count(func.distinct(Beneficiary.category))).where(
+                        Beneficiary.user_id == user.id, Beneficiary.archived_at.is_(None)
+                    )
+                )
+                or 0
+            ),
             "active_rules": count(
                 SplitRule,
                 SplitRule.user_id == user.id,
@@ -315,7 +388,10 @@ def user_detail(
             "expected_day": day,
             "next_expected_date": schedule.get("next_expected_salary_date"),
             "label": f"Day {day} of the month" if day else None,
+            "monthly_salary_minor": user.monthly_salary_minor,
+            "cycle_status": schedule.get("cycle_status"),
         },
+        "total_paid_minor": paid_total(session, user),
         "payin": payins.eligibility(session, user),
         "last_payin_run": last_run_out,
     }
@@ -383,6 +459,7 @@ def user_wallets(
                 "name": wallet.name,
                 "category": wallet.category,
                 "category_label": CATEGORY_LABELS.get(wallet.category, wallet.category.title()),
+                "accent_color": wallet.accent_color,
                 "target_amount_minor": wallet.target_amount_minor,
                 "balance_minor": out.available_balance_minor,
                 "pending_minor": 0,
@@ -440,6 +517,16 @@ def rule_out(session: Session, user: User, rule: SplitRule, denial: Any) -> dict
         .limit(1)
     ).first()
     status = "deleted" if rule.deleted_at is not None else rule.status
+    month_start = datetime.combine(datetime.now(LAGOS).date().replace(day=1), time(), LAGOS)
+    allocated = session.scalar(
+        select(func.coalesce(func.sum(SplitAllocation.actual_minor), 0))
+        .join(SplitExecution, SplitAllocation.execution_id == SplitExecution.id)
+        .where(
+            SplitAllocation.rule_id == rule.id,
+            SplitAllocation.status == "successful",
+            SplitExecution.executed_at >= month_start,
+        )
+    )
     return {
         "id": str(rule.id),
         "name": rule.name,
@@ -472,6 +559,7 @@ def rule_out(session: Session, user: User, rule: SplitRule, denial: Any) -> dict
             if last
             else None
         ),
+        "allocated_this_month_minor": int(allocated or 0),
         "created_at": iso(rule.created_at),
         "updated_at": iso(rule.updated_at),
     }
@@ -567,6 +655,37 @@ def user_execution(
             "admin_name": f"{starter.first_name} {starter.last_name}" if starter else None,
         }
     return body
+
+
+@router.get("/users/{user_id}/transactions", response_model=TransactionPage)
+def user_transactions(
+    user_id: str,
+    type: list[str] | None = Query(default=None),
+    wallet_id: UUID | None = None,
+    beneficiary_id: UUID | None = None,
+    q: str | None = Query(default=None, min_length=2, max_length=64),
+    page: int = Query(default=1, ge=1, le=100_000),
+    limit: int = Query(default=10, ge=1, le=50),
+    _: Admin = Depends(require_permission("executions_read")),
+    session: Session = Depends(get_db),
+) -> TransactionPage:
+    """A customer's transactions as they see them (Manage Users "Financial Activity")."""
+    user = get_user(session, user_id)
+    rows, next_cursor, total = list_transactions(
+        session,
+        user.id,
+        types=type or [],
+        statuses=[],
+        wallet_id=wallet_id,
+        beneficiary_id=beneficiary_id,
+        start=None,
+        end=None,
+        query=q.strip() if q else None,
+        cursor=None,
+        limit=limit,
+        page=page,
+    )
+    return TransactionPage(items=rows, next_cursor=next_cursor, total=total)
 
 
 @router.get("/users/{user_id}/transactions/{transaction_id}/trace")

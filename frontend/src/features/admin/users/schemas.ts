@@ -18,6 +18,15 @@ export type AdminUserRow = {
   account_status: string
   created_at: string
   payin: PayinEligibility
+  // Manage Users columns, worked out for the rows on the page.
+  country_code?: string
+  kyc_method_label?: string | null
+  salary_account?: { bank_name: string; account_number_masked: string; currency: string } | null
+  total_paid_minor?: number
+  salary_day?: number | null
+  monthly_salary_minor?: number | null
+  /** This pay cycle's salary has arrived. */
+  paid_this_cycle?: boolean
 }
 
 export type UserPage = { items: AdminUserRow[]; next_cursor: string | null; total_estimate?: number }
@@ -43,6 +52,7 @@ export type AdminUserDetail = {
     country_code: string
     created_at: string
     account_status: string
+    avatar_url?: string | null
     closure: { status?: string; requested_at?: string } | null
   }
   verification: {
@@ -53,6 +63,9 @@ export type AdminUserDetail = {
     id_masked: string | null
     decided_at: string | null
     liveness_status: string | null
+    identity_status?: string | null
+    method_label?: string | null
+    submitted_at?: string | null
   }
   salary_account: {
     status: string
@@ -69,8 +82,15 @@ export type AdminUserDetail = {
     wallets_total_minor: number
     pending_outgoing_minor: number
   }
-  counts: { wallets: number; beneficiaries: number; active_rules: number; salary_payments: number; executions: number }
-  schedule: { expected_day?: number | null; next_expected_date?: string | null; label?: string | null } | null
+  counts: { wallets: number; beneficiaries: number; beneficiary_categories?: number; active_rules: number; salary_payments: number; executions: number }
+  schedule: {
+    expected_day?: number | null
+    next_expected_date?: string | null
+    label?: string | null
+    monthly_salary_minor?: number | null
+    cycle_status?: string | null
+  } | null
+  total_paid_minor?: number
   payin: PayinEligibility
   last_payin_run: { id: string; reference: string; overall_status: string; overall_status_label: string; created_at: string } | null
 }
@@ -82,6 +102,7 @@ export type AdminWallet = {
   name: string
   category: string
   category_label: string
+  accent_color?: string | null
   target_amount_minor: number | null
   balance_minor: number
   pending_minor: number
@@ -118,6 +139,7 @@ export type AdminRule = {
   version: number
   readiness: Readiness
   last_execution: { execution_id: string; executed_at: string; status: string; reason_code: string | null } | null
+  allocated_this_month_minor?: number
   created_at: string
   updated_at: string
 }

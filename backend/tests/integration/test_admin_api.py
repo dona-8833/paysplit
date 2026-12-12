@@ -222,6 +222,31 @@ def test_a_test_payin_is_booked_split_and_labelled(client: TestClient, db_sessio
     # Two payments to the same customer: disbursed to one employee.
     assert salary["confirmed_users"] == 1
 
+    # Manage Users: the list's money columns, the user page's summary and its tabs.
+    listed_users = client.get(
+        "/api/v1/admin/users", params={"q": user.email}, headers=admin_headers
+    ).json()
+    row = listed_users["items"][0]
+    assert row["total_paid_minor"] == sum(item["amount_minor"] for item in payments["items"])
+    assert row["country_code"] == "NG"
+    assert set(row) >= {"salary_account", "salary_day", "monthly_salary_minor", "paid_this_cycle"}
+    page = client.get(f"/api/v1/admin/users/{user.id}", headers=admin_headers).json()
+    assert page["profile"]["avatar_url"] is None
+    assert page["counts"]["beneficiary_categories"] == 0
+    assert page["total_paid_minor"] == row["total_paid_minor"]
+    history = client.get(
+        f"/api/v1/admin/users/{user.id}/transactions",
+        params={"type": "salary_credit", "page": 1, "limit": 10},
+        headers=admin_headers,
+    ).json()
+    assert history["total"] == 2 and {item["type"] for item in history["items"]} == {
+        "salary_credit"
+    }
+    split_rules = client.get(
+        f"/api/v1/admin/users/{user.id}/split-rules", headers=admin_headers
+    ).json()["items"]
+    assert split_rules[0]["allocated_this_month_minor"] == 2 * 100_000_00
+
 
 def test_waiting_payin_can_be_cancelled(
     client: TestClient, db_session: Session, monkeypatch: pytest.MonkeyPatch

@@ -5,6 +5,7 @@ import { Avatar } from "@/components/common/Avatar"
 import { Button } from "@/components/ui/button"
 import { CornerDialog, CornerDialogClose, CornerDialogTitle } from "@/components/ui/corner-dialog"
 import { useLogout } from "@/features/auth/hooks"
+import { useTier } from "@/features/onboarding/hooks"
 import { SalaryAccountView } from "@/features/salary-account/components/SalaryAccountView"
 import { fullName, useProfile } from "@/lib/profile"
 
@@ -23,6 +24,7 @@ export function ProfileMenu({ open, onClose }: ProfileMenuProps) {
   const [confirmingSignOut, setConfirmingSignOut] = useState(false)
   const logout = useLogout()
   const profile = useProfile()
+  const tier = useTier()
   const name = fullName(profile)
 
   function close() {
@@ -69,7 +71,7 @@ export function ProfileMenu({ open, onClose }: ProfileMenuProps) {
         <Avatar size={40} className="ring-1 ring-[#e4e4e4]" />
         <div className="flex min-w-0 flex-1 flex-col">
           <CornerDialogTitle className="truncate text-xl leading-6 font-semibold text-[#000]">{name}</CornerDialogTitle>
-          <p className="text-sm leading-5 text-[#8d8d8d]">{profile.tier}</p>
+          <p className="text-sm leading-5 text-[#8d8d8d]">{tier}</p>
         </div>
         <CornerDialogClose
           aria-label="Close"

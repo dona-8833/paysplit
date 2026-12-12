@@ -7,8 +7,11 @@ import { barPercent, formatCreatedDate, walletStyle } from "../format"
 import { categoryLabel, type WalletSummary } from "../types"
 import { WalletTile } from "./WalletTile"
 
-/** Wallet summary: balance, category, goal progress (only with a target) and a link to its details. */
-export function WalletCard({ wallet }: { wallet: WalletSummary }) {
+/**
+ * Wallet summary: balance, category, goal progress (only with a target) and a link to its details.
+ * `link={false}` leaves the link out (the admin console shows a customer's wallets read-only).
+ */
+export function WalletCard({ wallet, link = true }: { wallet: WalletSummary; link?: boolean }) {
   const { tint } = walletStyle(wallet)
   const hasTarget = wallet.target_amount_minor !== null
   const percent = barPercent(wallet.progress_percent ?? 0)
@@ -46,7 +49,7 @@ export function WalletCard({ wallet }: { wallet: WalletSummary }) {
       )}
 
       <div className="mt-10 border-t border-dashed border-[#e7e7f4]" />
-      <div className="mt-[27px] flex items-center justify-between gap-3">
+      <div className={link ? "mt-[27px] flex items-center justify-between gap-3" : "mt-[27px] flex items-center justify-center gap-3"}>
         <p className="text-sm leading-5 text-[#727272]">
           {wallet.created_at && (
             <>
@@ -54,14 +57,14 @@ export function WalletCard({ wallet }: { wallet: WalletSummary }) {
             </>
           )}
         </p>
-        <Link
+        {link && <Link
           to={`/wallet/${wallet.id}`}
           aria-label={`View ${wallet.name}`}
           className="flex items-center gap-1 rounded-[6px] text-xs leading-[15px] text-[#121212] hover:underline"
         >
           View wallet
           <img src="/images/destinations/arrow-right-sm.svg" alt="" width={16} height={16} className="block size-4" />
-        </Link>
+        </Link>}
       </div>
     </article>
   )

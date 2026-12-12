@@ -2,21 +2,20 @@ import { useRef, useState, type ChangeEvent } from "react"
 
 import { CopyButton } from "@/components/common/CopyButton"
 import { useMe } from "@/features/auth/hooks"
-import { useProfile as useServerProfile } from "@/features/onboarding/hooks"
+import { useProfile as useServerProfile, useTier } from "@/features/onboarding/hooks"
 import { Avatar } from "@/components/common/Avatar"
 import { describeError } from "@/features/auth/errors"
 import { useAvatar, useRemoveAvatar, useSaveAvatar } from "@/features/profile-photo/hooks"
 import { MAX_SOURCE_BYTES, squarePhoto } from "@/features/profile-photo/resize"
-import { useProfile } from "@/lib/profile"
 import { toast } from "@/lib/toast"
 import { accountId, formatMemberSince } from "../profile-form"
 
 /**
  * Photo, name, tier and account id, with photo upload and removal (Figma profile card). New accounts
- * show a placeholder until a photo is added. The tier is still kept on this device.
+ * show a placeholder until a photo is added. The tier is Tier 2 once onboarding is complete.
  */
 export function ProfileCard() {
-  const profile = useProfile()
+  const tier = useTier()
   const me = useMe().data
   const details = useServerProfile().data
   const name = [details?.first_name ?? me?.first_name, details?.last_name ?? me?.last_name].filter(Boolean).join(" ")
@@ -65,7 +64,7 @@ export function ProfileCard() {
           <h2 className="truncate text-[22px] leading-[28px] text-[#000] min-[360px]:text-[28px] min-[360px]:leading-[34px]">
             {name || <span className="inline-block h-7 w-40 animate-pulse rounded bg-[#e9ecef]" aria-label="Loading name" />}
           </h2>
-          <p className="text-sm leading-5 text-[#888]">{profile.tier}</p>
+          <p className="text-sm leading-5 text-[#888]">{tier}</p>
         </div>
       </div>
 
