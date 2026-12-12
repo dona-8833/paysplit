@@ -18,6 +18,7 @@ import { HISTORY_TABLE_PAGE_SIZE, useTransactionPage } from "../hooks"
 import { statusPresentation, TYPE_LABELS } from "../labels"
 import { filtersFromParams, SEARCH_MIN_LENGTH, uuidish } from "../schemas"
 import { selectedTransactionsCsv } from "../selection-csv"
+import { useDebouncedSearch } from "../useDebouncedSearch"
 import type { StatementAccount, TransactionFilters, TransactionListItem, TransactionType } from "../types"
 
 type Scope = "all" | "wallet" | "beneficiary"
@@ -54,21 +55,6 @@ function useExtraFilterSummary(filters: TransactionFilters) {
   if (filters.from) parts.push(`From ${formatDate(filters.from)}`)
   if (filters.to) parts.push(`To ${formatDate(filters.to)}`)
   return parts.join(" · ")
-}
-
-/** Waits 300 ms after typing stops; a single character is never searched. */
-function useDebouncedSearch(current: string | null, onSearch: (q: string | null) => void) {
-  const [text, setText] = useState(current ?? "")
-
-  useEffect(() => {
-    const q = text.trim()
-    if (q.length > 0 && q.length < SEARCH_MIN_LENGTH) return
-    if ((q || null) === current) return
-    const timer = window.setTimeout(() => onSearch(q || null), 300)
-    return () => window.clearTimeout(timer)
-  }, [text, current, onSearch])
-
-  return [text, setText] as const
 }
 
 /** FR-22 (Figma "Transactions"): history in numbered pages; a row opens its details in a drawer. */

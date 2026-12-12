@@ -3,7 +3,7 @@
 from datetime import UTC, datetime
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Query, Response
+from fastapi import APIRouter, Depends, Response
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -33,9 +33,9 @@ from app.modules.beneficiaries.schemas import (
     BeneficiaryUpdate,
     ResolveOut,
     ResolveRequest,
-    TransferPage,
 )
 from app.modules.split_rules.service import delete_rules_for, linked_rule_for
+from app.modules.transactions.models import Transaction
 from app.modules.users.eligibility import Action
 from app.modules.users.models import User
 
@@ -74,8 +74,21 @@ def _detail(
         narration=row.narration,
         created_at=row.created_at,
         archived_at=row.archived_at,
+        total_transferred_minor=_total_transferred(session, row),
         details=change,
     )
+
+
+def _total_transferred(session: Session, row: Beneficiary) -> int:
+    total = session.scalar(
+        select(func.coalesce(func.sum(Transaction.amount_minor), 0)).where(
+            Transaction.user_id == row.user_id,
+            Transaction.type == "beneficiary_transfer",
+            Transaction.destination_id == row.id,
+            Transaction.status == "successful",
+        )
+    )
+    return int(total or 0)
 
 
 def _owned(session: Session, user: User, beneficiary_id: UUID) -> Beneficiary:
@@ -352,15 +365,3 @@ def reveal_account_number(
     response.headers["Cache-Control"] = "no-store"
     return AccountNumberOut(account_number=number)
 
-
-@router.get("/{beneficiary_id}/transfers", response_model=TransferPage)
-def transfers(
-    beneficiary_id: UUID,
-    cursor: str | None = None,
-    limit: int = Query(default=20, ge=1, le=100),
-    user: User = Depends(owner),
-    session: Session = Depends(get_db),
-) -> TransferPage:
-    _owned(session, user, beneficiary_id)
-    # Payouts arrive with the split engine and transfers (FR-15 onwards); none exist before.
-    return TransferPage(items=[], next_cursor=None)

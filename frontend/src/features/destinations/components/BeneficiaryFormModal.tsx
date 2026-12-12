@@ -1,4 +1,5 @@
 import { useEffect, useId, useState, type FormEvent } from "react"
+import { CircleCheck } from "lucide-react"
 import { Link, useNavigate } from "react-router"
 
 import { Modal, ModalActions, TextureHeader } from "@/components/ui/modal"
@@ -34,7 +35,7 @@ type Lookup =
 const LOOKUP_DELAY_MS = 400
 const RULE_AFFECTED = "Future split transfers will go to the new account."
 
-type Errors = Partial<Record<keyof BeneficiaryFormValues | "confirm", string>>
+type Errors = Partial<Record<keyof BeneficiaryFormValues, string>>
 
 /** "Add Recipient/Beneficiary": bank, account number with name lookup, name, category and narration. */
 export function BeneficiaryFormModal({ open, ...props }: BeneficiaryFormModalProps) {
@@ -52,7 +53,6 @@ function BeneficiaryForm({ onClose, beneficiary, onSaved }: Omit<BeneficiaryForm
   const create = useCreateBeneficiary()
   const update = useUpdateBeneficiary(beneficiary?.id ?? "")
   const pending = create.isPending || update.isPending
-  const listId = useId()
   const lookupId = useId()
 
   const [values, setValues] = useState<BeneficiaryFormValues>({
@@ -62,15 +62,12 @@ function BeneficiaryForm({ onClose, beneficiary, onSaved }: Omit<BeneficiaryForm
     accountNumber: "",
     narration: beneficiary?.narration ?? "",
   })
-  const [bankText, setBankText] = useState(beneficiary?.bank_name ?? "")
   const [errors, setErrors] = useState<Errors>({})
   const [formError, setFormError] = useState<unknown>(null)
   const [existingId, setExistingId] = useState<string | null>(null)
   const [attempt, setAttempt] = useState(0)
   /** The latest lookup answer, tagged with the bank, number and attempt it was for. */
   const [answer, setAnswer] = useState<{ key: string; lookup: Lookup } | null>(null)
-  /** Which lookup the user confirmed; a new lookup needs a new confirmation. */
-  const [confirmedKey, setConfirmedKey] = useState<string | null>(null)
 
   /** Creating, or editing with a new bank or number: the account must be checked again. */
   const accountChanged = !beneficiary || values.bankCode !== beneficiary.bank_code || values.accountNumber !== ""
@@ -81,7 +78,8 @@ function BeneficiaryForm({ onClose, beneficiary, onSaved }: Omit<BeneficiaryForm
     : answer?.key === lookupKey
       ? answer.lookup
       : { status: "checking" }
-  const confirmed = lookupKey !== null && confirmedKey === lookupKey
+  /** Adding an account whose name the bank confirmed: it's saved under that name. */
+  const nameFromBank = !beneficiary && lookup.status === "found" ? lookup.name : null
 
   // Name enquiry: debounced, and a newer request cancels the one in flight.
   useEffect(() => {
@@ -122,14 +120,8 @@ function BeneficiaryForm({ onClose, beneficiary, onSaved }: Omit<BeneficiaryForm
     setErrors((current) => ({ ...current, [key]: undefined }))
   }
 
-  function chooseBank(text: string) {
-    setBankText(text)
-    const match = banks.data?.find((bank) => bank.name.toLowerCase() === text.trim().toLowerCase())
-    set("bankCode", match?.code ?? "")
-  }
-
   function validate(): Errors {
-    const parsed = beneficiarySchema.safeParse(values)
+    const parsed = beneficiarySchema.safeParse({ ...values, name: nameFromBank ?? values.name })
     const found: Errors = {}
     if (!parsed.success) {
       for (const issue of parsed.error.issues) {
@@ -142,7 +134,6 @@ function BeneficiaryForm({ onClose, beneficiary, onSaved }: Omit<BeneficiaryForm
       if (lookup.status === "not_found") found.accountNumber = lookup.message
       else if (lookup.status === "checking" || lookup.status === "idle") found.accountNumber = "Wait for the account name check"
       else if (lookup.status === "unavailable") found.accountNumber = "Check the account name again before saving"
-      else if (lookup.status === "found" && !confirmed) found.confirm = "Confirm this is the right account"
     }
     return found
   }
@@ -174,7 +165,7 @@ function BeneficiaryForm({ onClose, beneficiary, onSaved }: Omit<BeneficiaryForm
         if (saved.details?.rule_affected) toast({ message: RULE_AFFECTED })
       } else {
         saved = await create.mutateAsync({
-          name: values.name.trim(),
+          name: (nameFromBank ?? values.name).trim(),
           category: values.category,
           bank_code: values.bankCode,
           account_number: values.accountNumber,
@@ -222,70 +213,62 @@ function BeneficiaryForm({ onClose, beneficiary, onSaved }: Omit<BeneficiaryForm
       <TextureHeader title={beneficiary ? "Edit Recipient/\u200BBeneficiary" : "Add Recipient/\u200BBeneficiary"} showClose />
       <form noValidate onSubmit={(event) => void handleSubmit(event)} className="flex w-full flex-col">
         <div className="flex w-full flex-col gap-5 px-6 pt-[22px]">
+          <SelectField
+            label="Bank Name *"
+            placeholder={banks.isPending ? "Loading banks…" : "e.g Access bank"}
+            options={(banks.data ?? []).map((bank) => ({ value: bank.code, label: bank.name }))}
+            value={values.bankCode}
+            onChange={(event) => set("bankCode", event.target.value)}
+            error={errors.bankCode ?? (banks.isError ? "We couldn't load the bank list. Close and try again." : undefined)}
+          />
+
           <div className="flex w-full flex-col items-start gap-5 sm:flex-row">
-            <div className="flex w-full min-w-0 flex-col">
+            <div className="flex w-full min-w-0 flex-col gap-2">
               <TextField
-                label="Bank *"
-                placeholder={banks.isPending ? "Loading banks…" : "Search for a bank"}
-                list={listId}
+                label="Account Number (10 Digits)"
+                inputMode="numeric"
                 autoComplete="off"
-                value={bankText}
-                onChange={(event) => chooseBank(event.target.value)}
-                error={errors.bankCode ?? (banks.isError ? "We couldn't load the bank list. Close and try again." : undefined)}
+                maxLength={10}
+                placeholder={beneficiary ? `Leave blank to keep ${maskAccount(beneficiary.account_number_masked)}` : "e.g 1234567898"}
+                value={values.accountNumber}
+                aria-describedby={lookupId}
+                onChange={(event) => set("accountNumber", event.target.value.replace(/\D/g, "").slice(0, 10))}
+                error={errors.accountNumber ?? (lookup.status === "not_found" ? lookup.message : undefined)}
               />
-              <datalist id={listId}>
-                {banks.data?.map((bank) => <option key={bank.code} value={bank.name} />)}
-              </datalist>
+              <div id={lookupId} aria-live="polite" className="text-sm leading-5">
+                {lookup.status === "checking" && <p className="text-ink-600">Checking the account name…</p>}
+                {lookup.status === "found" && (
+                  <p className="flex items-center gap-2 text-base leading-5 text-[#0f9d3a]">
+                    <span className="sr-only">Account name: </span>
+                    {lookup.name}
+                    <CircleCheck aria-hidden="true" className="size-[18px] shrink-0" fill="#0f9d3a" color="#fff" strokeWidth={2.5} />
+                  </p>
+                )}
+                {lookup.status === "unsupported" && (
+                  <p className="text-ink-700">We can&apos;t confirm this name automatically. You can still save it as not verified.</p>
+                )}
+                {lookup.status === "unavailable" && (
+                  <p className="flex flex-wrap items-center gap-2 text-ink-700">
+                    We couldn&apos;t check the account name just now.
+                    <button type="button" className="font-medium text-blue-500 underline" onClick={() => setAttempt((value) => value + 1)}>
+                      Check again
+                    </button>
+                  </p>
+                )}
+              </div>
             </div>
-            <TextField
-              label={beneficiary ? "Account Number" : "Account Number *"}
-              inputMode="numeric"
-              autoComplete="off"
-              maxLength={10}
-              placeholder={beneficiary ? `Leave blank to keep ${maskAccount(beneficiary.account_number_masked)}` : "10 digits"}
-              value={values.accountNumber}
-              aria-describedby={lookupId}
-              onChange={(event) => set("accountNumber", event.target.value.replace(/\D/g, "").slice(0, 10))}
-              error={errors.accountNumber ?? (lookup.status === "not_found" ? lookup.message : undefined)}
+            <SelectField
+              label="Select Category"
+              placeholder="Choose a category"
+              options={BENEFICIARY_CATEGORIES}
+              value={values.category}
+              onChange={(event) => set("category", event.target.value)}
+              error={errors.category}
             />
           </div>
 
-          <div id={lookupId} aria-live="polite" className="-mt-2 flex flex-col gap-2 text-sm leading-5">
-            {lookup.status === "checking" && <p className="text-ink-600">Checking the account name…</p>}
-            {lookup.status === "found" && (
-              <>
-                <p className="text-ink-900">
-                  Account name: <span className="font-semibold">{lookup.name}</span>
-                </p>
-                <label className="flex items-center gap-2 text-ink-700">
-                  <input
-                    type="checkbox"
-                    checked={confirmed}
-                    onChange={(event) => {
-                      setConfirmedKey(event.target.checked ? lookupKey : null)
-                      setErrors((current) => ({ ...current, confirm: undefined }))
-                    }}
-                    className="size-4 accent-blue-500"
-                  />
-                  This is the account I want to pay
-                </label>
-                {errors.confirm && <p className="text-destructive">{errors.confirm}</p>}
-              </>
-            )}
-            {lookup.status === "unsupported" && (
-              <p className="text-ink-700">We can&apos;t confirm this name automatically. You can still save it as not verified.</p>
-            )}
-            {lookup.status === "unavailable" && (
-              <p className="flex flex-wrap items-center gap-2 text-ink-700">
-                We couldn&apos;t check the account name just now.
-                <button type="button" className="font-medium text-blue-500 underline" onClick={() => setAttempt((value) => value + 1)}>
-                  Check again
-                </button>
-              </p>
-            )}
-          </div>
-
-          <div className="flex w-full flex-col items-start gap-5 sm:flex-row">
+          {/* The bank's name is used when it confirms one; otherwise (or when editing) it's typed. */}
+          {!nameFromBank && (beneficiary || lookup.status === "unsupported" || errors.name) && (
             <TextField
               label="Beneficiary Name *"
               placeholder="e.g. Mum"
@@ -294,18 +277,10 @@ function BeneficiaryForm({ onClose, beneficiary, onSaved }: Omit<BeneficiaryForm
               onChange={(event) => set("name", event.target.value)}
               error={errors.name}
             />
-            <SelectField
-              label="Category *"
-              placeholder="Choose a category"
-              options={BENEFICIARY_CATEGORIES}
-              value={values.category}
-              onChange={(event) => set("category", event.target.value)}
-              error={errors.category}
-            />
-          </div>
+          )}
           <TextField
-            label="Narration (optional)"
-            placeholder="e.g. Monthly upkeep"
+            label="Payment Narration / Reference Note (optional)"
+            placeholder="e.g., payment for rent"
             maxLength={50}
             value={values.narration}
             onChange={(event) => set("narration", event.target.value)}
@@ -326,7 +301,6 @@ function BeneficiaryForm({ onClose, beneficiary, onSaved }: Omit<BeneficiaryForm
         </div>
         <ModalActions divider="medium" className="flex-col sm:flex-row">
           <FormActions
-            noun="Beneficiary"
             editing={Boolean(beneficiary)}
             pending={pending}
             onCancel={onClose}

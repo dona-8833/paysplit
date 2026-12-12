@@ -1,9 +1,7 @@
 import { useState, type ReactNode } from "react"
 import { cn } from "cn"
 import { Dialog } from "radix-ui"
-import { Link } from "react-router"
 
-import { transactionPath } from "@/features/splits/format"
 import { formatNairaWhole } from "@/lib/format"
 
 import { receiptPdfPath } from "../api"
@@ -123,10 +121,7 @@ function DrawerBody({ transactionId, item, timeZone }: { transactionId: string; 
         )}
       </div>
 
-      <div className="flex min-h-[90px] shrink-0 flex-wrap items-center justify-between gap-3 border-t border-[#e4e4e4] px-4 py-4 sm:px-6">
-        <Link to={transactionPath(transactionId)} className="text-sm leading-5 text-blue-500 hover:underline">
-          View full details
-        </Link>
+      <div className="flex min-h-[90px] shrink-0 flex-wrap items-center justify-end gap-3 border-t border-[#e4e4e4] px-4 py-4 sm:px-6">
         {data && <ExportReceipt transactionId={transactionId} reference={data.reference} available={data.receipt_available} />}
       </div>
     </>

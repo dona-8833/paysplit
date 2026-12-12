@@ -7,6 +7,7 @@ import { TableEmpty } from "@/components/common/TablePanel"
 import { TableCheckbox } from "@/components/ui/table-checkbox"
 import type { useRowSelection } from "@/hooks/useRowSelection"
 import { maskAccount } from "@/lib/mask"
+import { formatOrdinalDay } from "../format"
 import { categoryLabel, type BeneficiarySummary } from "../types"
 
 const COLUMNS = "grid grid-cols-[42px_250px_231px_205px_203px_minmax(100px,1fr)_90px] items-center pr-[11px] pl-[14px]"
@@ -15,15 +16,26 @@ type BeneficiaryTableProps = {
   labelledBy: string
   rows: BeneficiarySummary[]
   total: number
+  /** The next expected split day ("YYYY-MM-DD"), when the salary day is known. */
+  nextSplit: string | null
   selection: ReturnType<typeof useRowSelection>
   onEdit: (beneficiary: BeneficiarySummary) => void
   onRemove: (beneficiary: BeneficiarySummary) => void
 }
 
+/** "Nov 25th" when a running rule pays this person, else why nothing is due. */
+function NextSplit({ person, nextSplit }: { person: BeneficiarySummary; nextSplit: string | null }) {
+  const rule = person.linked_rule
+  if (!rule) return <span className="text-[#727272]">No rule</span>
+  if (rule.status === "paused") return <span className="text-[#727272]">Paused</span>
+  if (rule.status !== "active" || !nextSplit) return <span className="text-[#727272]">Not scheduled</span>
+  return <span className="font-semibold">{formatOrdinalDay(nextSplit)}</span>
+}
+
 const actionClass = "flex size-6 items-center justify-center rounded-[6px] transition-colors hover:bg-[#f2f2f2]"
 
 /** Saved recipients with their bank, masked account number, category and split rule. */
-export function BeneficiaryTable({ labelledBy, rows, total, selection, onEdit, onRemove }: BeneficiaryTableProps) {
+export function BeneficiaryTable({ labelledBy, rows, total, nextSplit, selection, onEdit, onRemove }: BeneficiaryTableProps) {
   const ids = rows.map((row) => row.id)
   return (
     <>
@@ -42,7 +54,7 @@ export function BeneficiaryTable({ labelledBy, rows, total, selection, onEdit, o
             <span role="columnheader">Bank Name</span>
             <span role="columnheader">Account Number</span>
             <span role="columnheader">Category</span>
-            <span role="columnheader">Split rule</span>
+            <span role="columnheader">Next split</span>
             <span role="columnheader" className="text-right">
               Action
             </span>
@@ -69,13 +81,13 @@ export function BeneficiaryTable({ labelledBy, rows, total, selection, onEdit, o
                 {person.bank_name}
               </span>
               <span role="cell" className="tracking-[0.3px]">
-                {maskAccount(person.account_number_masked)}
+                {maskAccount(person.account_number_masked).replace("••", "*****")}
               </span>
               <span role="cell">
                 <CategoryTag>{categoryLabel(person.category, "beneficiary")}</CategoryTag>
               </span>
               <span role="cell" className="truncate pr-2">
-                {person.linked_rule ? person.linked_rule.name : <span className="text-[#727272]">No rule</span>}
+                <NextSplit person={person} nextSplit={nextSplit} />
               </span>
               <span role="cell" className="flex items-center justify-end gap-[6px]">
                 <Link to={`/wallet/beneficiaries/${person.id}`} aria-label={`View ${person.name}`} className={actionClass}>

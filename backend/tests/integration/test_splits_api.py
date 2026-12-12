@@ -172,8 +172,9 @@ def test_run_now_moves_money_once_per_key(api: TestClient, db_session: Session, 
         == 100_000_00
     )
     assert salary_balance(db_session, user) == 643_750_00
-    activity = api.get(f"/api/v1/wallets/{wallets['savings']['id']}/activity").json()["items"]
-    assert activity[0]["description"] == "Split from salary: Savings"
+    history = api.get("/api/v1/transactions", params={"wallet_id": wallets["savings"]["id"]})
+    [allocation] = history.json()["items"]
+    assert (allocation["type"], allocation["amount_minor"]) == ("wallet_allocation", 106_250_00)
 
     # The same key again returns the same split and moves nothing.
     replay = run(api, token)

@@ -1,23 +1,19 @@
 import { useEffect, useState, type ReactNode } from "react"
-import { Link, useNavigate, useParams } from "react-router"
+import { useParams } from "react-router"
 
 import { ResourceNotFound } from "@/components/common/ResourceNotFound"
-import { CategoryTag } from "@/components/common/CategoryTag"
-import { MaskedField } from "@/components/common/MaskedField"
 import { MoneyText } from "@/components/common/MoneyText"
+import { StatCard } from "@/components/common/StatCard"
 import { StatusBadge } from "@/components/common/StatusBadge"
 import { Button } from "@/components/ui/button"
-import { receiptPath, transactionPath } from "@/features/splits/format"
+import { TransactionHistoryPanel } from "@/features/transactions/components/TransactionHistoryPanel"
 import { isApiError } from "@/lib/api-client"
 import { isNotFound } from "@/lib/errors"
-import { formatDate } from "@/lib/format"
+import { maskAccount } from "@/lib/mask"
 import { revealAccountNumber } from "./api"
-import { BeneficiaryFormModal } from "./components/BeneficiaryFormModal"
 import { DestinationsFrame, DetailHeader } from "./components/DestinationsFrame"
-import { HistoryTable } from "./components/HistoryTable"
 import { LinkedRuleCard } from "./components/LinkedRuleCard"
-import { RemoveBeneficiaryModal } from "./components/RemoveBeneficiaryModal"
-import { useBeneficiary, useTransfers } from "./hooks"
+import { useBeneficiary } from "./hooks"
 import { categoryLabel, type BeneficiaryDetail } from "./types"
 
 /** How long a revealed account number stays on screen. */
@@ -63,7 +59,7 @@ function Detail({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="flex flex-col gap-[3px]">
       <dt className="text-sm leading-5 font-light text-[#8d8d8d]">{label}</dt>
-      <dd className="text-base leading-[22px] text-[#000]">{children}</dd>
+      <dd className="text-base leading-[22px] break-words text-[#000]">{children}</dd>
     </div>
   )
 }
@@ -103,126 +99,107 @@ function useReveal(id: string) {
   return { value, pending, error, toggle }
 }
 
+/** Copies the full account number, fetching it if it isn't on screen; it isn't kept anywhere. */
+function CopyAccountNumber({ id, revealed }: { id: string; revealed: string | null }) {
+  const [state, setState] = useState<"idle" | "copied" | "failed">("idle")
+
+  async function copy() {
+    try {
+      const number = revealed ?? (await revealAccountNumber(id)).account_number
+      await navigator.clipboard.writeText(number)
+      setState("copied")
+    } catch {
+      setState("failed")
+    }
+    window.setTimeout(() => setState("idle"), 2000)
+  }
+
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => void copy()}
+        aria-label="Copy account number"
+        title={state === "copied" ? "Copied" : state === "failed" ? "Couldn't copy" : "Copy"}
+        className="flex rounded-[6px] p-1 transition-colors hover:bg-[#f2f2f2]"
+      >
+        <img src="/images/destinations/copy.svg" alt="" width={20} height={20} className="block size-5" />
+      </button>
+      <span role="status" className="sr-only">
+        {state === "copied" ? "Account number copied" : state === "failed" ? "We couldn't copy the account number" : ""}
+      </span>
+    </>
+  )
+}
+
 function BeneficiaryDetailView({ person }: { person: BeneficiaryDetail }) {
-  const navigate = useNavigate()
-  const [editing, setEditing] = useState(false)
-  const [removing, setRemoving] = useState(false)
   const reveal = useReveal(person.id)
-  const transfers = useTransfers(person.id)
 
   return (
     <DestinationsFrame current={person.name}>
-      <DetailHeader
-        title={person.name}
-        backTo="/wallet?tab=beneficiaries"
-        actions={
-          <>
-            <button
-              type="button"
-              onClick={() => setEditing(true)}
-              className="flex h-[37px] items-center gap-2 rounded-[10px] px-1 text-sm leading-5 text-[#121212] transition-colors hover:bg-[#f2f2f2]"
-            >
-              <img src="/images/destinations/edit.svg" alt="" width={16} height={16} className="block size-4" />
-              Edit
-            </button>
-            <button
-              type="button"
-              onClick={() => setRemoving(true)}
-              className="flex h-[37px] items-center gap-2 rounded-[10px] px-1 text-sm leading-5 text-[#a03d3d] transition-colors hover:bg-[#fbeeec]"
-            >
-              <img src="/images/destinations/trash.svg" alt="" width={16} height={16} className="block size-4" />
-              Remove
-            </button>
-          </>
-        }
-      />
+      <DetailHeader title={person.name} backTo="/wallet?tab=beneficiaries" />
 
       <div className="mt-[18px] grid items-start gap-4 xl:grid-cols-[419px_minmax(0,1fr)]">
-        <aside
-          aria-label={`${person.name} details`}
-          className="flex flex-col rounded-[24px] border border-[#e4e4e4] bg-[#f9f9f9] p-2"
-        >
-          <dl className="flex flex-col gap-[13px] rounded-[20px] border border-[#e4e4e4] bg-[#fff] px-[15px] pt-[14px] pb-[15px] font-dm-sans">
-            <Detail label="Account Number">
-              <MaskedField
-                label="Account number"
-                value={person.account_number_masked}
-                revealedValue={reveal.value}
-                revealPending={reveal.pending}
-                onToggleReveal={() => void reveal.toggle()}
-              />
-              {reveal.error && (
-                <span role="alert" className="mt-1 block text-sm text-destructive">
-                  {reveal.error}
-                </span>
-              )}
-            </Detail>
-            <Detail label="Account Name">
-              <span className="flex flex-wrap items-center gap-2">
-                {person.account_name ?? "Not confirmed"}
-                {person.verified ? (
-                  <StatusBadge tone="success" label="Verified" />
-                ) : (
-                  <StatusBadge tone="pending" label="Not verified" />
-                )}
-              </span>
-            </Detail>
-            <Detail label="Bank Name">{person.bank_name}</Detail>
-            <Detail label="Category">
-              <CategoryTag>{categoryLabel(person.category, "beneficiary")}</CategoryTag>
-            </Detail>
-            {person.narration && <Detail label="Narration">{person.narration}</Detail>}
-            {person.created_at && <Detail label="Date Added">{formatDate(person.created_at)}</Detail>}
-          </dl>
+        <aside aria-label={`${person.name} details`} className="flex min-w-0 flex-col rounded-[24px] border border-[#e4e4e4] bg-[#f9f9f9] p-2">
+          <StatCard
+            title="Total Allocated"
+            to={`/transactions?beneficiary_id=${encodeURIComponent(person.id)}`}
+            value={<MoneyText whole minor={person.total_transferred_minor ?? 0} />}
+            footer="Cumulative salary split"
+          />
+
           <h3 className="mt-[19px] pl-5 text-lg leading-[22px] text-[#171918]">Linked Rule</h3>
           <div className="mt-[21px]">
             <LinkedRuleCard destination={{ type: "beneficiary", id: person.id }} rule={person.linked_rule} layout="stacked" />
           </div>
+
+          <dl className="mt-4 flex flex-col gap-[13px] rounded-[20px] border border-[#e4e4e4] bg-[#fff] px-[15px] pt-[14px] pb-[15px] font-dm-sans">
+            <div className="flex flex-col gap-1">
+              <div className="flex items-start justify-between gap-3">
+                <dt className="text-sm leading-5 font-light text-[#8d8d8d]">Account Number:</dt>
+                <span className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => void reveal.toggle()}
+                    disabled={reveal.pending}
+                    aria-label={reveal.value ? "Hide account number" : "Show account number"}
+                    className="flex rounded-[6px] p-1 transition-colors hover:bg-[#f2f2f2] disabled:opacity-50"
+                  >
+                    <img src="/images/destinations/eye.svg" alt="" width={20} height={20} className="block size-5" />
+                  </button>
+                  <CopyAccountNumber id={person.id} revealed={reveal.value} />
+                </span>
+              </div>
+              <dd aria-live="polite" className="text-[32px] leading-[40px] tracking-[0.5px] text-[#000] tabular-nums sm:text-[36px] sm:leading-[44px]">
+                {reveal.value ?? maskAccount(person.account_number_masked).replace("••", "••••••")}
+              </dd>
+              {reveal.error && (
+                <p role="alert" className="text-sm text-destructive">
+                  {reveal.error}
+                </p>
+              )}
+            </div>
+            <Detail label="Account Name:">
+              <span className="flex flex-wrap items-center gap-2">
+                {person.account_name ?? person.name}
+                {!person.verified && <StatusBadge tone="pending" label="Not verified" />}
+              </span>
+            </Detail>
+            <Detail label="Bank Name:">{person.bank_name}</Detail>
+            <Detail label="Category">{categoryLabel(person.category, "beneficiary")}</Detail>
+            {person.narration && <Detail label="Narration:">{person.narration}</Detail>}
+          </dl>
         </aside>
 
-        <HistoryTable
-          title="Recent Transfers"
-          rows={(transfers.data?.items ?? []).map((item) => ({
-            id: item.id,
-            reference: item.reference,
-            description: `Transfer to ${person.name}`,
-            status: item.display_status ?? item.status,
-            isUncertain: item.is_uncertain,
-            createdAt: item.created_at,
-            amount: <MoneyText minor={item.amount_minor} />,
-            action: (
-              <span className="flex gap-3">
-                <Link to={transactionPath(item.id)} className="text-blue-500 hover:underline">
-                  Details
-                </Link>
-                {item.receipt_available && (
-                  <Link to={receiptPath(item.id)} className="text-blue-500 hover:underline">
-                    Receipt
-                  </Link>
-                )}
-              </span>
-            ),
-          }))}
-          isLoading={transfers.isPending}
-          isError={transfers.isError}
-          onRetry={() => void transfers.refetch()}
-          emptyMessage="No transfers yet."
-          page={transfers.page}
-          hasPrevious={transfers.hasPrevious}
-          hasNext={transfers.hasNext}
-          onPrevious={transfers.previous}
-          onNext={transfers.next}
+        <TransactionHistoryPanel
+          title="Transfer History"
+          filters={{ beneficiary_id: person.id }}
+          searchable={false}
+          rowAction="receipt"
+          compact
+          emptyMessage={`Transfers to ${person.name} will appear here.`}
         />
       </div>
-
-      <BeneficiaryFormModal open={editing} beneficiary={person} onClose={() => setEditing(false)} />
-      {removing && (
-        <RemoveBeneficiaryModal
-          beneficiary={person}
-          onClose={() => setRemoving(false)}
-          onRemoved={() => navigate("/wallet?tab=beneficiaries", { replace: true })}
-        />
-      )}
     </DestinationsFrame>
   )
 }

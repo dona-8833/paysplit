@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react"
-import { Link, useSearchParams } from "react-router"
+import { useSearchParams } from "react-router"
 
 import { EmptyState } from "@/components/common/EmptyState"
 import { FilterTabs, TableFooter, TablePanel, TableSearch } from "@/components/common/TablePanel"
@@ -7,6 +7,8 @@ import { Button } from "@/components/ui/button"
 import { SegmentedControl } from "@/components/ui/segmented-control"
 import { useRowSelection } from "@/hooks/useRowSelection"
 import { useTableParams } from "@/hooks/useTableParams"
+import { useSalarySchedule } from "@/features/salary-account/hooks"
+import { TransactionHistoryPanel, type HistoryScope } from "@/features/transactions/components/TransactionHistoryPanel"
 import { PAGE_SIZE, paginate } from "@/lib/pagination"
 import { BeneficiaryFormModal } from "./components/BeneficiaryFormModal"
 import { BeneficiaryTable } from "./components/BeneficiaryTable"
@@ -21,16 +23,23 @@ import { categoryLabel, type BeneficiarySummary } from "./types"
 type Tab = "wallets" | "beneficiaries"
 
 const TABS: { value: Tab; label: string }[] = [
-  { value: "wallets", label: "Wallets" },
+  { value: "wallets", label: "Wallet" },
   { value: "beneficiaries", label: "Beneficiary" },
 ]
 
-type VerifiedFilter = "all" | "verified" | "unverified"
+type RuleFilter = "all" | "active" | "paused"
 
-const VERIFIED_FILTERS: { value: VerifiedFilter; label: string }[] = [
+/** Active: a running split rule pays this beneficiary. Paused: its rule is paused. */
+const RULE_FILTERS: { value: RuleFilter; label: string }[] = [
   { value: "all", label: "All" },
-  { value: "verified", label: "Verified" },
-  { value: "unverified", label: "Not verified" },
+  { value: "active", label: "Active" },
+  { value: "paused", label: "Paused" },
+]
+
+const WALLET_SCOPES: HistoryScope[] = [
+  { value: "all", label: "All", types: ["wallet_allocation", "wallet_to_salary"] },
+  { value: "in", label: "Money in", types: ["wallet_allocation"] },
+  { value: "out", label: "Money out", types: ["wallet_to_salary"] },
 ]
 
 function AddButton({ label, onClick }: { label: string; onClick: () => void }) {
@@ -106,20 +115,21 @@ function WalletsTab() {
           description="Create a wallet to save part of every salary."
         />
       )}
-      <p className="mt-4 px-4 text-sm leading-5 text-ink-600">
-        Money in and out of your wallets is listed in{" "}
-        <Link to="/transactions?type=wallet_allocation&type=wallet_to_salary" className="font-medium text-blue-500 underline">
-          Transactions
-        </Link>
-        .
-      </p>
+      <TransactionHistoryPanel
+        title="All Wallet Activity"
+        className="mt-5"
+        filters={{}}
+        scopes={WALLET_SCOPES}
+        emptyMessage="Splits into your wallets and moves back to salary will appear here."
+      />
     </>
   )
 }
 
 function BeneficiariesTab() {
   const beneficiaries = useBeneficiaries()
-  const table = useTableParams(VERIFIED_FILTERS.map((filter) => filter.value), "all")
+  const table = useTableParams(RULE_FILTERS.map((filter) => filter.value), "all")
+  const nextSplit = useSalarySchedule().data?.next_expected_split_date ?? null
   const selection = useRowSelection()
   const [editing, setEditing] = useState<string | null>(null)
   const [removing, setRemoving] = useState<BeneficiarySummary | null>(null)
@@ -129,7 +139,7 @@ function BeneficiariesTab() {
     const needle = query.trim().toLowerCase()
     return (beneficiaries.data ?? []).filter(
       (person) =>
-        (filter === "all" || (filter === "verified") === person.verified) &&
+        (filter === "all" || person.linked_rule?.status === filter) &&
         (!needle ||
           `${person.name} ${person.bank_name} ${categoryLabel(person.category, "beneficiary")}`.toLowerCase().includes(needle)),
     )
@@ -156,7 +166,7 @@ function BeneficiariesTab() {
         tools={
           <>
             <TableSearch label="Search beneficiaries" value={query} onChange={table.setQuery} />
-            <FilterTabs label="Filter by verification" options={VERIFIED_FILTERS} value={filter} onChange={table.setFilter} />
+            <FilterTabs label="Filter by split rule" options={RULE_FILTERS} value={filter} onChange={table.setFilter} />
           </>
         }
         footer={
@@ -167,6 +177,7 @@ function BeneficiariesTab() {
           labelledBy="beneficiaries-title"
           rows={rows}
           total={filtered.length}
+          nextSplit={nextSplit}
           selection={selection}
           onEdit={(person) => setEditing(person.id)}
           onRemove={setRemoving}

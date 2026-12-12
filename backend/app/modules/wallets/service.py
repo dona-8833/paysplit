@@ -1,4 +1,4 @@
-"""Wallet balances, activity and moving money back to the salary account (FR-09 to FR-11)."""
+"""Wallet balances and moving money back to the salary account (FR-09 to FR-11)."""
 
 from datetime import UTC, datetime
 from uuid import UUID
@@ -16,8 +16,6 @@ from app.modules.users.models import User
 from app.modules.users.policy import Decision, check_financial_action
 from app.modules.wallets.models import Wallet
 from app.modules.wallets.schemas import (
-    ActivityItem,
-    ActivityPage,
     MoveAllowanceOut,
     WalletOut,
     WalletSummaryOut,
@@ -63,6 +61,7 @@ def summary(session: Session, wallet: Wallet) -> WalletSummaryOut:
         id=wallet.id,
         name=wallet.name,
         category=wallet.category,
+        accent_color=wallet.accent_color,
         target_amount_minor=wallet.target_amount_minor,
         available_balance_minor=available,
         progress_percent=progress(available, wallet.target_amount_minor),
@@ -130,44 +129,6 @@ def detail(session: Session, user: User, wallet: Wallet) -> WalletOut:
         total_moved_to_salary_minor=moved,
         can_move_to_salary=move_allowance(session, user, wallet, base.available_balance_minor),
     )
-
-
-ACTIVITY_DESCRIPTIONS = {MOVE_KIND: "Moved to salary account", "split": "Split from salary"}
-
-
-def activity(session: Session, wallet: Wallet, cursor: str | None, limit: int) -> ActivityPage:
-    """Ledger entries on the wallet, newest first. The cursor is the last entry id seen."""
-    query = (
-        select(LedgerEntry, LedgerJournal)
-        .join(LedgerJournal, LedgerJournal.id == LedgerEntry.journal_id)
-        .where(LedgerEntry.account_id == wallet.ledger_account_id)
-        .order_by(LedgerEntry.id.desc())
-        .limit(limit + 1)
-    )
-    if cursor:
-        try:
-            query = query.where(LedgerEntry.id < int(cursor))
-        except ValueError:
-            raise AppError("INVALID_CURSOR", "The page cursor is not valid.", 422) from None
-    rows = session.execute(query).all()
-    items = [
-        ActivityItem(
-            id=str(journal.id),
-            transaction_id=journal.transaction_id,
-            reference=reference(journal.id),
-            type=journal.kind,
-            # Ledger postings are final, so wallet activity is never uncertain.
-            status="successful",
-            display_status="successful",
-            amount_minor=entry.amount_minor,
-            direction="in" if entry.side == "C" else "out",
-            description=journal.description or ACTIVITY_DESCRIPTIONS.get(journal.kind),
-            created_at=entry.created_at,
-        )
-        for entry, journal in rows[:limit]
-    ]
-    next_cursor = str(rows[limit - 1][0].id) if len(rows) > limit else None
-    return ActivityPage(items=items, next_cursor=next_cursor)
 
 
 def salary_account(session: Session, user: User) -> SalaryAccount | None:

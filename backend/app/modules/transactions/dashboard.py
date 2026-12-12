@@ -286,6 +286,7 @@ def build_summary(
                 id=wallet.id,
                 name=wallet.name,
                 category=wallet.category,
+                accent_color=wallet.accent_color,
                 balance_minor=available,
                 target_amount_minor=wallet.target_amount_minor,
                 progress_percent=progress(available, wallet.target_amount_minor),

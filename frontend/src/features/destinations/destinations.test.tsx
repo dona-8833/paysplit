@@ -12,6 +12,8 @@ import {
   makeWalletDetail,
 } from "@/test/fixtures/destinations"
 import { ALLOWED, makeOnboarding } from "@/test/fixtures/onboarding"
+import { makeSchedule } from "@/test/fixtures/salary-account"
+import { makeTransaction } from "@/test/fixtures/transactions"
 import { apiErrorBody, jsonResponse, renderRoutes, serveApi } from "@/test/render"
 
 import { BeneficiaryDetailPage, REVEAL_MS } from "./BeneficiaryDetailPage"
@@ -54,7 +56,7 @@ describe("destinations lists (FR-09, FR-12)", () => {
     })
     renderRoutes(ROUTES, "/wallet")
     const trip = await screen.findByRole("article", { name: "Dec Trip Fund" })
-    expect(within(trip).getByText("₦450,000.00")).toBeInTheDocument()
+    expect(within(trip).getByText("₦450,000")).toBeInTheDocument()
     expect(within(trip).getByText("Travel")).toBeInTheDocument()
     expect(within(trip).getByRole("progressbar")).toHaveAttribute("aria-valuenow", "30")
     const rainy = screen.getByRole("article", { name: "Rainy Day" })
@@ -76,11 +78,39 @@ describe("destinations lists (FR-09, FR-12)", () => {
       "GET /beneficiaries": ok([makeBeneficiary(), makeBeneficiary({ id: "b2", name: "Landlord", verified: false })]),
     })
     renderRoutes(ROUTES, "/wallet?tab=beneficiaries")
-    expect(await screen.findAllByText("••4857")).toHaveLength(2)
+    expect(await screen.findAllByText("*****4857")).toHaveLength(2)
     const landlord = screen.getByText("Landlord").closest("[role=row]") as HTMLElement
     expect(within(landlord).getByText("Not verified")).toBeInTheDocument()
     const mum = screen.getByText("Mum").closest("[role=row]") as HTMLElement
     expect(within(mum).queryByText("Not verified")).not.toBeInTheDocument()
+  })
+
+  it("shows the next split day for running rules and filters by Active and Paused", async () => {
+    const rule = (status: string) => ({ id: `r-${status}`, name: "Rule", method: "percentage" as const, value: 10, priority: 1, status })
+    serveApi({
+      "GET /me/onboarding": onboarding,
+      "GET /me/salary-schedule": ok(makeSchedule({ next_expected_split_date: "2026-12-25" })),
+      "GET /beneficiaries": ok([
+        makeBeneficiary({ id: "b1", name: "Mum", linked_rule: rule("active") }),
+        makeBeneficiary({ id: "b2", name: "Landlord", linked_rule: rule("paused") }),
+        makeBeneficiary({ id: "b3", name: "Tutor", linked_rule: null }),
+      ]),
+    })
+    renderRoutes(ROUTES, "/wallet?tab=beneficiaries")
+    const user = userEvent.setup()
+    const row = (name: string) => screen.getByText(name).closest("[role=row]") as HTMLElement
+    await screen.findByText("Mum")
+    expect(await within(row("Mum")).findByText("Dec 25th")).toBeInTheDocument()
+    expect(within(row("Landlord")).getByText("Paused")).toBeInTheDocument()
+    expect(within(row("Tutor")).getByText("No rule")).toBeInTheDocument()
+
+    await user.click(screen.getByRole("button", { name: "Active" }))
+    expect(screen.getByText("Mum")).toBeInTheDocument()
+    expect(screen.queryByText("Landlord")).not.toBeInTheDocument()
+    await user.click(screen.getByRole("button", { name: "Paused" }))
+    expect(screen.getByText("Landlord")).toBeInTheDocument()
+    expect(screen.queryByText("Mum")).not.toBeInTheDocument()
+    expect(screen.queryByText("Tutor")).not.toBeInTheDocument()
   })
 })
 
@@ -93,24 +123,46 @@ describe("wallet form (FR-09)", () => {
     const { router } = renderRoutes([{ path: "/wallet", element: <WalletFormModal open onClose={vi.fn()} /> }], "/wallet")
     const user = userEvent.setup()
 
-    await user.click(screen.getByRole("button", { name: "Save Wallet" }))
+    await user.click(screen.getByRole("button", { name: "Save" }))
     expect(await screen.findByText("Give your wallet a name")).toBeInTheDocument()
     expect(screen.getByText("Choose a category", { selector: "p" })).toBeInTheDocument()
 
     await user.type(screen.getByLabelText("Wallet Name *"), "School Fees")
-    await user.selectOptions(screen.getByLabelText("Category *"), "education")
-    await user.type(screen.getByLabelText("Target Amount (₦, optional)"), "1,500.5")
-    await user.click(screen.getByRole("button", { name: "Save Wallet" }))
+    await user.selectOptions(screen.getByLabelText("Select Category"), "education")
+    await user.type(screen.getByLabelText("Budget Target Amount (₦)"), "1,500.5")
+    await user.click(screen.getByRole("button", { name: "Save" }))
     expect(await screen.findByText("You already have a wallet with this name")).toBeInTheDocument()
 
-    await user.click(screen.getByRole("button", { name: "Save Wallet and Create Split Rule" }))
+    await user.click(screen.getByRole("button", { name: "Create Rule" }))
     await waitFor(() => expect(router.state.location.pathname).toBe("/split-rules"))
     expect(router.state.location.search).toBe("?create=wallet:w9")
     const posts = callsTo(fetchMock, "POST", "/wallets")
-    expect(bodyOf(posts[1])).toEqual({ name: "School Fees", category: "education", description: null, target_amount_minor: 150_050 })
+    expect(bodyOf(posts[1])).toEqual({ name: "School Fees", category: "education", target_amount_minor: 150_050, accent_color: "green" })
   })
 
-  it("removes the target when editing", async () => {
+  it("needs a target unless No Targeted Amount is ticked, and saves the accent colour", async () => {
+    const fetchMock = serveApi({
+      "GET /me/onboarding": onboarding,
+      "POST /wallets": ok(makeWalletDetail({ id: "w9" }), 201),
+    })
+    const onClose = vi.fn()
+    renderRoutes([{ path: "/wallet", element: <WalletFormModal open onClose={onClose} /> }], "/wallet")
+    const user = userEvent.setup()
+
+    await user.type(screen.getByLabelText("Wallet Name *"), "Trip")
+    await user.selectOptions(screen.getByLabelText("Select Category"), "travel")
+    await user.click(screen.getByRole("button", { name: "Save" }))
+    expect(await screen.findByText("Enter a target amount, or tick No Targeted Amount")).toBeInTheDocument()
+
+    await user.click(screen.getByLabelText("No Targeted Amount"))
+    expect(screen.getByLabelText("Budget Target Amount (₦)")).toBeDisabled()
+    await user.selectOptions(screen.getByLabelText("Accent Color"), "purple")
+    await user.click(screen.getByRole("button", { name: "Save" }))
+    await waitFor(() => expect(onClose).toHaveBeenCalled())
+    expect(bodyOf(callsTo(fetchMock, "POST", "/wallets")[0])).toEqual({ name: "Trip", category: "travel", accent_color: "purple" })
+  })
+
+  it("removes the target when editing with No Targeted Amount", async () => {
     const fetchMock = serveApi({
       "GET /me/onboarding": onboarding,
       "PATCH /wallets/w1": ok(makeWalletDetail({ target_amount_minor: null, progress_percent: null })),
@@ -118,12 +170,14 @@ describe("wallet form (FR-09)", () => {
     const onClose = vi.fn()
     renderRoutes([{ path: "/", element: <WalletFormModal open wallet={makeWalletDetail()} onClose={onClose} /> }], "/")
     const user = userEvent.setup()
-    const target = screen.getByLabelText("Target Amount (₦, optional)")
-    expect(target).toHaveValue("1,500,000")
-    await user.clear(target)
+    expect(screen.getByLabelText("Budget Target Amount (₦)")).toHaveValue("1,500,000")
+    await user.click(screen.getByLabelText("No Targeted Amount"))
     await user.click(screen.getByRole("button", { name: "Save Changes" }))
     await waitFor(() => expect(onClose).toHaveBeenCalled())
-    expect(bodyOf(callsTo(fetchMock, "PATCH", "/wallets/w1")[0])).toMatchObject({ target_amount_minor: null })
+    const body = bodyOf(callsTo(fetchMock, "PATCH", "/wallets/w1")[0])
+    expect(body).toMatchObject({ target_amount_minor: null })
+    // Still on its category's colour: no accent is saved until one is picked.
+    expect(body).not.toHaveProperty("accent_color")
   })
 })
 
@@ -201,7 +255,7 @@ describe("wallet detail (FR-10, FR-13)", () => {
           can_move_to_salary: { allowed: false, reason_code: "FEATURE_UNAVAILABLE", message: null },
         }),
       ),
-      "GET /wallets/w1/activity": ok({ items: [], next_cursor: null }),
+      "GET /transactions": ok({ items: [], next_cursor: null, total: 0 }),
       "DELETE /wallets/w1": [fail(409, "WALLET_HAS_RULE", "Has rule", { rule_id: "r1" }), new Response(null, { status: 204 })],
       "GET /wallets": ok([]),
     })
@@ -211,10 +265,9 @@ describe("wallet detail (FR-10, FR-13)", () => {
     expect(await screen.findByText("Target reached · 130%")).toBeInTheDocument()
     expect(screen.getByText("Targets don't lock your money.")).toBeInTheDocument()
     expect(screen.getByText("₦50.00")).toBeInTheDocument()
-    expect(screen.queryByRole("button", { name: /Move to Salary Account/ })).not.toBeInTheDocument()
-    expect(screen.getByRole("button", { name: "Reconfigure rule" })).toBeInTheDocument()
-    expect(screen.getByRole("link", { name: "View all transactions" })).toHaveAttribute("href", "/transactions?wallet_id=w1")
-    expect(screen.getByRole("button", { name: "Download statement" })).toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: "Move to salary account" })).not.toBeInTheDocument()
+    expect(screen.getByRole("button", { name: "Reconfigure Rule" })).toBeInTheDocument()
+    expect(screen.getByRole("link", { name: /Total Allocated/ })).toHaveAttribute("href", "/transactions?wallet_id=w1&type=wallet_allocation")
 
     await user.click(screen.getByRole("button", { name: "Remove" }))
     await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Remove" }))
@@ -225,29 +278,43 @@ describe("wallet detail (FR-10, FR-13)", () => {
     expect(deletes).toEqual(["", "?delete_rule=true"])
   })
 
-  it("links wallet activity to its transaction, not the ledger posting", async () => {
-    const entry = { reference: "PS-TXN-1", type: "split", status: "successful", amount_minor: 1_000, direction: "in", description: "Split from salary", created_at: "2026-12-01T08:00:00Z" }
-    serveApi({
+  it("lists the wallet's transactions with Allocated and Moved tabs, and opens one in the drawer", async () => {
+    const fetchMock = serveApi({
       "GET /me/onboarding": onboarding,
       "GET /wallets/w1": ok(makeWalletDetail()),
-      "GET /wallets/w1/activity": ok({
-        items: [
-          { ...entry, id: "journal-1", transaction_id: "txn-1" },
-          { ...entry, id: "journal-2", reference: "PS-TXN-2", transaction_id: null },
-        ],
+      "GET /transactions": ok({
+        items: [makeTransaction({ id: "txn-1", reference: "PS-TXN-1", type: "wallet_allocation", direction: "internal", destination_label: "Trip" })],
         next_cursor: null,
+        total: 1,
       }),
+      "GET /transactions/txn-1": ok(makeTransaction({ id: "txn-1", reference: "PS-TXN-1", type: "wallet_allocation", direction: "internal" })),
     })
     renderRoutes(ROUTES, "/wallet/w1")
-    const links = await screen.findAllByRole("link", { name: "Details" })
-    expect(links.map((link) => link.getAttribute("href"))).toEqual(["/transactions/txn-1"])
+    const user = userEvent.setup()
+    await screen.findByRole("table", { name: "Wallet Transaction History" })
+    const lists = () =>
+      callsTo(fetchMock, "GET", "/transactions")
+        .map(([input]) => new URL(String(input)))
+        .filter((url) => url.pathname.endsWith("/transactions"))
+        .map((url) => url.searchParams)
+    expect(lists()[0].get("wallet_id")).toBe("w1")
+    expect(lists()[0].getAll("type")).toEqual(["wallet_allocation", "wallet_to_salary"])
+
+    await user.click(screen.getByRole("button", { name: "Moved" }))
+    await waitFor(() => expect(lists().at(-1)!.getAll("type")).toEqual(["wallet_to_salary"]))
+    await user.click(screen.getByRole("button", { name: "Allocated" }))
+    await waitFor(() => expect(lists().at(-1)!.getAll("type")).toEqual(["wallet_allocation"]))
+
+    const table = await screen.findByRole("table", { name: "Wallet Transaction History" })
+    await user.click(within(table).getByRole("button", { name: /View details/ }))
+    expect(await screen.findByRole("dialog", { name: "Transaction Details" })).toBeInTheDocument()
   })
 
   it("asks to move the balance before removing a wallet with money", async () => {
     serveApi({
       "GET /me/onboarding": onboarding,
       "GET /wallets/w1": ok(makeWalletDetail()),
-      "GET /wallets/w1/activity": ok({ items: [], next_cursor: null }),
+      "GET /transactions": ok({ items: [], next_cursor: null, total: 0 }),
       "DELETE /wallets/w1": fail(409, "WALLET_NOT_EMPTY", "Not empty", { available_balance_minor: 45_000_000, pending_minor: 0 }),
     })
     renderRoutes(ROUTES, "/wallet/w1")
@@ -262,11 +329,12 @@ describe("wallet detail (FR-10, FR-13)", () => {
 
 describe("beneficiary form (FR-12)", () => {
   async function fillAccount(user: ReturnType<typeof userEvent.setup>, number = "0123456789") {
-    await user.type(await screen.findByLabelText("Bank *"), "Zenith Bank PLC")
-    await user.type(screen.getByLabelText("Account Number *"), number)
+    await screen.findByRole("option", { name: "Zenith Bank PLC" })
+    await user.selectOptions(screen.getByLabelText("Bank Name *"), "Zenith Bank PLC")
+    await user.type(screen.getByLabelText("Account Number (10 Digits)"), number)
   }
 
-  it("looks the name up once typing stops, needs it confirmed, and sends the lookup token", async () => {
+  it("looks the name up once typing stops, saves under the bank's name, and sends the lookup token", async () => {
     const fetchMock = serveApi({
       "GET /me/onboarding": onboarding,
       "GET /banks": ok(BANKS),
@@ -281,16 +349,13 @@ describe("beneficiary form (FR-12)", () => {
     expect(callsTo(fetchMock, "POST", "/resolve")).toHaveLength(1)
     expect(bodyOf(callsTo(fetchMock, "POST", "/resolve")[0])).toEqual({ bank_code: "057", account_number: "0123456789" })
 
-    await user.type(screen.getByLabelText("Beneficiary Name *"), "Mum")
-    await user.selectOptions(screen.getByLabelText("Category *"), "family")
-    await user.click(screen.getByRole("button", { name: "Save Beneficiary and Create Split Rule" }))
-    expect(await screen.findByText("Confirm this is the right account")).toBeInTheDocument()
-
-    await user.click(screen.getByRole("checkbox", { name: "This is the account I want to pay" }))
-    await user.click(screen.getByRole("button", { name: "Save Beneficiary and Create Split Rule" }))
+    // The confirmed name is what's saved, so there's no name to type.
+    expect(screen.queryByLabelText("Beneficiary Name *")).not.toBeInTheDocument()
+    await user.selectOptions(screen.getByLabelText("Select Category"), "family")
+    await user.click(screen.getByRole("button", { name: "Create Rule" }))
     await waitFor(() => expect(router.state.location.search).toBe("?create=beneficiary:b7"))
     expect(bodyOf(callsTo(fetchMock, "POST", "/beneficiaries")[0])).toEqual({
-      name: "Mum",
+      name: "FUNKE ADEBAYO",
       category: "family",
       bank_code: "057",
       account_number: "0123456789",
@@ -311,11 +376,11 @@ describe("beneficiary form (FR-12)", () => {
     renderRoutes([{ path: "/", element: <BeneficiaryFormModal open onClose={vi.fn()} /> }], "/")
     const user = userEvent.setup()
     await fillAccount(user, "0000000000")
-    await user.click(screen.getByRole("button", { name: "Save Beneficiary" }))
+    await user.click(screen.getByRole("button", { name: "Save" }))
     expect(await screen.findByText("We couldn't find this account. Check the number and the bank.")).toBeInTheDocument()
 
-    await user.clear(screen.getByLabelText("Account Number *"))
-    await user.type(screen.getByLabelText("Account Number *"), "1111111111")
+    await user.clear(screen.getByLabelText("Account Number (10 Digits)"))
+    await user.type(screen.getByLabelText("Account Number (10 Digits)"), "1111111111")
     expect(await screen.findByText(/We can't confirm this name automatically/)).toBeInTheDocument()
   })
 
@@ -331,8 +396,8 @@ describe("beneficiary form (FR-12)", () => {
     await fillAccount(user)
     await screen.findByText(/We can't confirm this name automatically/)
     await user.type(screen.getByLabelText("Beneficiary Name *"), "Mum")
-    await user.selectOptions(screen.getByLabelText("Category *"), "family")
-    await user.click(screen.getByRole("button", { name: "Save Beneficiary" }))
+    await user.selectOptions(screen.getByLabelText("Select Category"), "family")
+    await user.click(screen.getByRole("button", { name: "Save" }))
     expect(await screen.findByRole("link", { name: "Open existing beneficiary" })).toHaveAttribute("href", "/wallet/beneficiaries/b1")
   })
 
@@ -343,7 +408,7 @@ describe("beneficiary form (FR-12)", () => {
     })
     renderRoutes([{ path: "/", element: <BeneficiaryFormModal open beneficiary={person} onClose={vi.fn()} /> }], "/")
     expect(screen.queryByText("Future split transfers will go to the new account.")).not.toBeInTheDocument()
-    await userEvent.setup().type(screen.getByLabelText("Account Number"), "1")
+    await userEvent.setup().type(screen.getByLabelText("Account Number (10 Digits)"), "1")
     expect(screen.getByText("Future split transfers will go to the new account.")).toBeInTheDocument()
   })
 })
@@ -354,26 +419,29 @@ describe("beneficiary detail (FR-13)", () => {
     const fetchMock = serveApi({
       "GET /me/onboarding": onboarding,
       "GET /beneficiaries/b1": ok(makeBeneficiaryDetail()),
-      "GET /beneficiaries/b1/transfers": ok({
-        items: [{ id: "t5", reference: "PS-T-5", status: "successful", amount_minor: 5_000_000, created_at: "2026-12-01T10:00:00Z", receipt_available: true }],
+      "GET /transactions": ok({
+        items: [makeTransaction({ id: "t5", reference: "PS-T-5", type: "beneficiary_transfer", direction: "out", destination_label: "Mum" })],
         next_cursor: null,
+        total: 1,
       }),
       "GET /beneficiaries/b1/account-number": ok({ account_number: "1029384857" }),
     })
     const { queryClient } = renderRoutes(ROUTES, "/wallet/beneficiaries/b1")
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
 
-    expect(await screen.findByText("••4857")).toBeInTheDocument()
-    expect(screen.getByRole("link", { name: "Receipt" })).toHaveAttribute("href", "/transactions/t5/receipt")
+    expect(await screen.findByText("••••••4857")).toBeInTheDocument()
+    const transfers = await screen.findByRole("table", { name: "Transfer History" })
+    expect(within(transfers).getByRole("button", { name: "Download receipt for PS-T-5" })).toBeEnabled()
+    expect(callsTo(fetchMock, "GET", "/transactions").map(([input]) => new URL(String(input)).searchParams.get("beneficiary_id"))).toContain("b1")
     expect(screen.getByRole("button", { name: "Create split rule" })).toBeInTheDocument()
 
-    await user.click(screen.getByRole("button", { name: "Reveal account number" }))
+    await user.click(screen.getByRole("button", { name: "Show account number" }))
     expect(await screen.findByText("1029384857")).toBeInTheDocument()
     expect(callsTo(fetchMock, "GET", "/account-number")).toHaveLength(1)
     expect(JSON.stringify(queryClient.getQueryCache().getAll().map((query) => query.state.data))).not.toContain("1029384857")
 
     await act(() => vi.advanceTimersByTimeAsync(REVEAL_MS))
     expect(screen.queryByText("1029384857")).not.toBeInTheDocument()
-    expect(screen.getByText("••4857")).toBeInTheDocument()
+    expect(screen.getByText("••••••4857")).toBeInTheDocument()
   })
 })

@@ -6,6 +6,7 @@ import { StatusBadge } from "@/components/common/StatusBadge"
 import { RuleFormModal } from "@/features/split-rules/components/RuleFormModal"
 import { notRunningText, ruleBadge, ruleValueText } from "@/features/split-rules/format"
 import { useSplitRule } from "@/features/split-rules/hooks"
+import { formatModifiedDate } from "../format"
 import type { LinkedRule } from "../types"
 
 type LinkedRuleCardProps = {
@@ -61,31 +62,43 @@ export function LinkedRuleCard({ destination, rule, layout = "wide" }: LinkedRul
 
   const badge = detail ? ruleBadge(detail) : null
   const notRunning = detail && detail.status === "active" ? notRunningText(detail) : null
+  const stacked = layout === "stacked"
+  const modified = detail?.updated_at ? (
+    <p className="text-sm leading-5 text-[#727272]">Last Modified: {formatModifiedDate(detail.updated_at)}</p>
+  ) : null
 
   return (
     <div
       className={cn(
         "flex gap-4 rounded-[20px] border border-[#e4e4e4] bg-[#fff]",
-        layout === "stacked" ? "flex-col px-4 pt-[17px] pb-4" : "flex-wrap items-center justify-between pt-[22px] pr-[15px] pb-[15px] pl-4",
+        stacked ? "flex-col px-4 pt-[17px] pb-4" : "flex-wrap items-center justify-between py-[18px] pr-[15px] pl-4",
       )}
     >
-      <div className="flex flex-col gap-[7px]">
-        <p className="flex flex-wrap items-center gap-2 text-sm leading-5 text-[#555653]">
-          {rule.name}
-          {badge && <StatusBadge tone={badge.tone} label={badge.label} />}
-        </p>
+      <div className="flex min-w-0 flex-col gap-[7px]">
+        <p className="text-sm leading-5 text-[#171918]">{stacked ? "Allocation Method & Value" : "Allocation Method/Value"}</p>
         {detail ? (
-          <p className="text-base leading-5 font-semibold text-[#171918]">
-            {ruleValueText(detail)} <span className="text-sm font-normal text-[#727a90]">· priority {detail.priority}</span>
-          </p>
+          <p className="text-lg leading-6 font-semibold text-[#171918]">{ruleValueText(detail)}</p>
         ) : (
-          <p className="text-sm leading-5 text-[#727a90]">
-            {ruleQuery.isError ? "Rule details couldn't load." : "Loading rule…"}
-          </p>
+          <p className="text-sm leading-5 text-[#727a90]">{ruleQuery.isError ? "Rule details couldn't load." : "Loading rule…"}</p>
         )}
-        {notRunning && <StatusBadge tone="pending" label={notRunning} className="max-w-full self-start truncate" />}
+        {(badge && badge.label !== "Active") || notRunning ? (
+          <span className="flex flex-wrap gap-2">
+            {badge && badge.label !== "Active" && <StatusBadge tone={badge.tone} label={badge.label} />}
+            {notRunning && <StatusBadge tone="pending" label={notRunning} className="max-w-full truncate" />}
+          </span>
+        ) : null}
       </div>
-      <RuleButton onClick={() => setOpen(true)} label="Reconfigure rule" className={buttonClass} />
+      {stacked ? (
+        <>
+          <RuleButton onClick={() => setOpen(true)} label="Reconfigure Rule" className={buttonClass} />
+          {modified}
+        </>
+      ) : (
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+          {modified}
+          <RuleButton onClick={() => setOpen(true)} label="Reconfigure Rule" />
+        </div>
+      )}
       {modal}
     </div>
   )

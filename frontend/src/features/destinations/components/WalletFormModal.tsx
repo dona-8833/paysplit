@@ -1,18 +1,19 @@
 import { useState, type BaseSyntheticEvent } from "react"
 import { zodResolver } from "@hookform/resolvers/zod"
-import { Controller, useForm } from "react-hook-form"
+import { Controller, useForm, useWatch } from "react-hook-form"
 import { useNavigate } from "react-router"
 
 import { AmountInput } from "@/components/common/AmountInput"
 import { Modal, ModalActions, TextureHeader } from "@/components/ui/modal"
 import { SelectField } from "@/components/ui/select-field"
+import { TableCheckbox } from "@/components/ui/table-checkbox"
 import { TextField } from "@/components/ui/text-field"
 import { isApiError } from "@/lib/api-client"
 import { koboToInput, parseNairaToKobo } from "@/lib/money"
-import { ruleLink, wantsRule } from "../format"
+import { ACCENTS, ruleLink, walletAccent, wantsRule } from "../format"
 import { useCreateWallet, useUpdateWallet } from "../hooks"
 import { walletSchema, type WalletFormValues } from "../schemas"
-import { WALLET_CATEGORIES, type WalletDetail, type WalletInput, type WalletSummary } from "../types"
+import { ACCENT_COLORS, WALLET_CATEGORIES, type AccentColor, type WalletDetail, type WalletInput, type WalletSummary } from "../types"
 import { FormActions } from "./FormActions"
 import { FormError } from "./FormError"
 
@@ -30,11 +31,17 @@ function initialValues(wallet?: WalletDetail): WalletFormValues {
     name: wallet?.name ?? "",
     category: wallet?.category ?? "",
     target: wallet?.target_amount_minor ? koboToInput(wallet.target_amount_minor) : "",
-    description: wallet?.description ?? "",
+    noTarget: Boolean(wallet) && !wallet?.target_amount_minor,
+    accent: wallet ? walletAccent(wallet) : "green",
   }
 }
 
-/** "Create New Wallet" (and Edit Wallet): name, category, optional target and description. */
+/** The colour dot inside the Accent Color dropdown. */
+function Swatch({ accent }: { accent: AccentColor }) {
+  return <span aria-hidden="true" className="block size-[30px] shrink-0 rounded-full" style={{ backgroundColor: ACCENTS[accent].tile }} />
+}
+
+/** "Create New Wallet" (and Edit Wallet): name, category, target (or none) and accent colour. */
 export function WalletFormModal({ open, ...props }: WalletFormModalProps) {
   return open ? <WalletForm {...props} /> : null
 }
@@ -47,18 +54,21 @@ function WalletForm({ onClose, wallet, onSaved }: Omit<WalletFormModalProps, "op
   const [formError, setFormError] = useState<unknown>(null)
   const form = useForm<WalletFormValues>({ resolver: zodResolver(walletSchema), defaultValues: initialValues(wallet) })
   const { errors } = form.formState
+  const noTarget = useWatch({ control: form.control, name: "noTarget" })
+  const accent = useWatch({ control: form.control, name: "accent" })
 
   async function onSubmit(values: WalletFormValues, event?: BaseSyntheticEvent) {
     const createRule = wantsRule(event)
     setFormError(null)
-    const target = values.target.trim() ? parseNairaToKobo(values.target) : null
+    const target = !values.noTarget && values.target.trim() ? parseNairaToKobo(values.target) : null
     const body: WalletInput = {
       name: values.name.trim(),
       category: values.category,
-      description: values.description.trim() || null,
       target_amount_minor: target?.ok ? target.minor : null,
     }
     if (!wallet && body.target_amount_minor === null) delete body.target_amount_minor
+    // A wallet still on its category's colour keeps following its category until a colour is picked.
+    if (!wallet || wallet.accent_color || values.accent !== walletAccent(wallet)) body.accent_color = values.accent
     try {
       const saved = wallet ? await update.mutateAsync(body) : await create.mutateAsync(body)
       onSaved?.(saved)
@@ -70,7 +80,12 @@ function WalletForm({ onClose, wallet, onSaved }: Omit<WalletFormModalProps, "op
         return
       }
       const fields = isApiError(error) ? error.fields : null
-      const map: Record<string, keyof WalletFormValues> = { name: "name", category: "category", target_amount_minor: "target", description: "description" }
+      const map: Record<string, keyof WalletFormValues> = {
+        name: "name",
+        category: "category",
+        target_amount_minor: "target",
+        accent_color: "accent",
+      }
       const mapped = Object.entries(fields ?? {}).filter(([key]) => map[key])
       for (const [key, message] of mapped) form.setError(map[key], { message })
       if (mapped.length === 0) setFormError(error)
@@ -83,13 +98,13 @@ function WalletForm({ onClose, wallet, onSaved }: Omit<WalletFormModalProps, "op
       <form noValidate onSubmit={form.handleSubmit(onSubmit)} className="flex w-full flex-col">
         <div className="flex w-full flex-col gap-5 px-6 pt-[22px]">
           <div className="flex w-full flex-col items-start gap-5 sm:flex-row">
-            <TextField label="Wallet Name *" placeholder="e.g. Children school fees" maxLength={40} error={errors.name?.message} {...form.register("name")} />
+            <TextField label="Wallet Name *" placeholder="e.g Children school fees" maxLength={40} error={errors.name?.message} {...form.register("name")} />
             <Controller
               control={form.control}
               name="category"
               render={({ field }) => (
                 <SelectField
-                  label="Category *"
+                  label="Select Category"
                   placeholder="Choose a category"
                   options={WALLET_CATEGORIES}
                   error={errors.category?.message}
@@ -98,39 +113,44 @@ function WalletForm({ onClose, wallet, onSaved }: Omit<WalletFormModalProps, "op
               )}
             />
           </div>
-          <Controller
-            control={form.control}
-            name="target"
-            render={({ field }) => (
-              <AmountInput
-                label="Target Amount (₦, optional)"
-                value={field.value}
-                onChange={field.onChange}
-                onBlur={field.onBlur}
-                name={field.name}
-                error={errors.target?.message}
+          <div className="flex w-full flex-col items-start gap-5 sm:flex-row">
+            <div className="flex w-full min-w-0 flex-col gap-2">
+              <Controller
+                control={form.control}
+                name="target"
+                render={({ field }) => (
+                  <AmountInput
+                    label="Budget Target Amount (₦)"
+                    placeholder="e.g ₦1,500,000"
+                    value={noTarget ? "" : field.value}
+                    onChange={field.onChange}
+                    onBlur={field.onBlur}
+                    name={field.name}
+                    disabled={noTarget}
+                    error={noTarget ? undefined : errors.target?.message}
+                  />
+                )}
               />
-            )}
-          />
-          {wallet?.target_amount_minor ? (
-            <p className="-mt-3 text-sm leading-5 text-ink-600">Clear the target to remove it.</p>
-          ) : null}
-          <TextField
-            label="Description (optional)"
-            placeholder="What is this wallet for?"
-            maxLength={200}
-            error={errors.description?.message}
-            {...form.register("description")}
-          />
+              <label className="flex w-fit cursor-pointer items-center gap-2 text-sm leading-5 text-[#171918]">
+                <TableCheckbox
+                  className="size-4 rounded-[4px] border-[#d0d5dd] disabled:opacity-50"
+                  {...form.register("noTarget", { onChange: () => form.clearErrors("target") })}
+                />
+                No Targeted Amount
+              </label>
+            </div>
+            <Controller
+              control={form.control}
+              name="accent"
+              render={({ field }) => (
+                <SelectField label="Accent Color" options={ACCENT_COLORS} leading={<Swatch accent={accent} />} error={errors.accent?.message} {...field} />
+              )}
+            />
+          </div>
           <FormError error={formError} />
         </div>
         <ModalActions divider="medium" className="flex-col sm:flex-row">
-          <FormActions
-            noun="Wallet"
-            editing={Boolean(wallet)}
-            pending={mutation.isPending}
-            onCancel={onClose}
-          />
+          <FormActions editing={Boolean(wallet)} pending={mutation.isPending} onCancel={onClose} />
         </ModalActions>
       </form>
     </Modal>

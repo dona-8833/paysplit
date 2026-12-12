@@ -1,15 +1,15 @@
 import { Link } from "react-router"
 
-import { CategoryTag } from "@/components/common/CategoryTag"
 import { MoneyText } from "@/components/common/MoneyText"
 import { ProgressBar } from "@/components/ui/progress-bar"
-import { formatMinorNaira } from "@/lib/format"
+import { formatNairaWhole } from "@/lib/format"
 import { barPercent, formatCreatedDate, walletStyle } from "../format"
 import { categoryLabel, type WalletSummary } from "../types"
+import { WalletTile } from "./WalletTile"
 
 /** Wallet summary: balance, category, goal progress (only with a target) and a link to its details. */
 export function WalletCard({ wallet }: { wallet: WalletSummary }) {
-  const { tint, icon } = walletStyle(wallet.category)
+  const { tint } = walletStyle(wallet)
   const hasTarget = wallet.target_amount_minor !== null
   const percent = barPercent(wallet.progress_percent ?? 0)
 
@@ -21,21 +21,22 @@ export function WalletCard({ wallet }: { wallet: WalletSummary }) {
     >
       {/* The amount moves under the name when the card is too narrow for both. */}
       <div className="flex flex-wrap items-center gap-x-[9px] gap-y-3">
-        <img src={icon} alt="" width={53} height={53} className="block size-[53px] shrink-0" />
+        <WalletTile wallet={wallet} size={53} />
         <div className="flex min-w-0 flex-1 flex-col items-start gap-[3px]">
           <h3 className="max-w-full truncate text-base leading-5 text-[#000]">{wallet.name}</h3>
-          <CategoryTag>{categoryLabel(wallet.category)}</CategoryTag>
+          <p className="text-xs leading-[15px] text-[#555653]">{categoryLabel(wallet.category)}</p>
         </div>
         <MoneyText
+          whole
           minor={wallet.available_balance_minor}
-          className="w-full text-[28px] leading-[34px] text-[#171918] @[400px]:w-auto @[400px]:shrink-0"
+          className="w-full text-[28px] leading-[34px] text-[#171918] @[360px]:w-auto @[360px]:shrink-0"
         />
       </div>
 
       {hasTarget ? (
         <>
           <div className="mt-[34px] flex items-center justify-between text-xs leading-[15px]">
-            <span className="text-[#696969]">Target: {formatMinorNaira(wallet.target_amount_minor ?? 0)}</span>
+            <span className="text-[#696969]">Target: {formatNairaWhole(wallet.target_amount_minor ?? 0)}</span>
             <span className="font-bold text-[#000]">{Math.round(wallet.progress_percent ?? 0)}%</span>
           </div>
           <ProgressBar value={percent ?? 0} label={`${wallet.name} goal progress`} className="mt-2" />

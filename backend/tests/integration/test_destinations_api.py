@@ -183,11 +183,9 @@ def test_move_to_salary_quote_and_move(api: TestClient, db_session: Session) -> 
     assert detail["total_allocated_minor"] == 20_000
     assert detail["total_moved_to_salary_minor"] == 5_000
 
-    activity = api.get(f"/api/v1/wallets/{wallet['id']}/activity").json()
-    assert [(i["direction"], i["amount_minor"]) for i in activity["items"]] == [
-        ("out", 5_000),
-        ("in", 20_000),
-    ]
+    history = api.get("/api/v1/transactions", params={"wallet_id": wallet["id"]}).json()
+    moves = [i for i in history["items"] if i["type"] == "wallet_to_salary"]
+    assert [i["amount_minor"] for i in moves] == [5_000]
 
 
 def test_move_needs_idempotency_key_and_funds(api: TestClient, db_session: Session) -> None:
@@ -335,10 +333,9 @@ def test_reveal_account_number_is_not_cached(api: TestClient, db_session: Sessio
     assert response.headers["cache-control"] == "no-store"
 
 
-def test_delete_beneficiary_and_transfers(api: TestClient) -> None:
+def test_delete_beneficiary(api: TestClient) -> None:
     row = create(api, lookup_token=resolve(api)["lookup_token"]).json()
     url = f"/api/v1/beneficiaries/{row['id']}"
-    assert api.get(f"{url}/transfers").json() == {"items": [], "next_cursor": None}
     assert api.delete(url).status_code == 204
     assert api.get("/api/v1/beneficiaries").json() == []
     # The same account can be saved again once the old one is removed.

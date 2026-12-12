@@ -1,28 +1,31 @@
 import { useState } from "react"
-import { Link, useNavigate, useParams } from "react-router"
+import { useNavigate, useParams } from "react-router"
 
 import { ResourceNotFound } from "@/components/common/ResourceNotFound"
-import { CategoryTag } from "@/components/common/CategoryTag"
 import { LockedAction } from "@/components/common/LockedAction"
 import { MoneyText } from "@/components/common/MoneyText"
 import { StatCard } from "@/components/common/StatCard"
 import { Button } from "@/components/ui/button"
 import { ProgressBar } from "@/components/ui/progress-bar"
-import { transactionPath } from "@/features/splits/format"
-import { StatementModal } from "@/features/transactions/components/StatementModal"
+import { TransactionHistoryPanel, type HistoryScope } from "@/features/transactions/components/TransactionHistoryPanel"
 import { isNotFound } from "@/lib/errors"
-import { formatMinorNaira } from "@/lib/format"
+import { formatNairaWhole } from "@/lib/format"
 import { DestinationsFrame, DetailHeader } from "./components/DestinationsFrame"
-import { HistoryTable } from "./components/HistoryTable"
 import { LinkedRuleCard } from "./components/LinkedRuleCard"
 import { MoveFundsModal } from "./components/MoveFundsModal"
 import { RemoveDestinationDialog } from "./components/RemoveDestinationDialog"
 import { WalletFormModal } from "./components/WalletFormModal"
 import { barPercent } from "./format"
-import { useDeleteWallet, useWallet, useWalletActivity } from "./hooks"
-import { categoryLabel, type WalletDetail } from "./types"
+import { useDeleteWallet, useWallet } from "./hooks"
+import type { WalletDetail } from "./types"
 
-/** One wallet: balances, target, linked split rule and activity. */
+const HISTORY_SCOPES: HistoryScope[] = [
+  { value: "all", label: "All", types: ["wallet_allocation", "wallet_to_salary"] },
+  { value: "allocated", label: "Allocated", types: ["wallet_allocation"] },
+  { value: "moved", label: "Moved", types: ["wallet_to_salary"] },
+]
+
+/** One wallet: balances, target, linked split rule and history. */
 export function WalletDetailPage() {
   const { walletId } = useParams()
   const wallet = useWallet(walletId)
@@ -66,10 +69,11 @@ function MoveButton({ wallet, onMove }: { wallet: WalletDetail; onMove: () => vo
     <button
       type="button"
       onClick={onMove}
+      aria-label="Move to salary account"
       className="flex h-[37px] items-center gap-2 rounded-[12px] bg-blue-500 px-[14px] text-sm leading-5 text-[#fff] transition-colors hover:bg-blue-600"
     >
       <img src="/images/destinations/move.svg" alt="" width={16} height={16} className="block size-4" />
-      Move to Salary Account
+      Move
     </button>
   )
   return (
@@ -84,9 +88,7 @@ function WalletDetailView({ wallet }: { wallet: WalletDetail }) {
   const [editing, setEditing] = useState(false)
   const [moving, setMoving] = useState(false)
   const [removing, setRemoving] = useState(false)
-  const [statementOpen, setStatementOpen] = useState(false)
   const remove = useDeleteWallet(wallet.id)
-  const activity = useWalletActivity(wallet.id)
   const hasTarget = wallet.target_amount_minor !== null
   const progress = wallet.progress_percent ?? 0
   const reached = hasTarget && progress >= 100
@@ -122,18 +124,18 @@ function WalletDetailView({ wallet }: { wallet: WalletDetail }) {
         }
       />
 
-      <div className="mt-3 flex flex-col gap-2 px-4">
-        <div className="flex flex-wrap items-center gap-2">
-          <CategoryTag>{categoryLabel(wallet.category)}</CategoryTag>
+      {(wallet.description || blockedReason) && (
+        <div className="mt-3 flex flex-col gap-2 px-4">
+          {wallet.description && <p className="text-sm leading-5 text-ink-700">{wallet.description}</p>}
+          {blockedReason && <p className="text-sm leading-5 text-ink-600">{blockedReason}</p>}
         </div>
-        {wallet.description && <p className="text-sm leading-5 text-ink-700">{wallet.description}</p>}
-        {blockedReason && <p className="text-sm leading-5 text-ink-600">{blockedReason}</p>}
-      </div>
+      )}
 
       <div className="mt-[18px] grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard
           title="Available Balance"
-          value={<MoneyText minor={wallet.available_balance_minor} />}
+          to={`/transactions?wallet_id=${encodeURIComponent(wallet.id)}`}
+          value={<MoneyText whole minor={wallet.available_balance_minor} />}
           footer={
             wallet.pending_minor > 0 ? (
               <span>
@@ -144,17 +146,23 @@ function WalletDetailView({ wallet }: { wallet: WalletDetail }) {
             )
           }
         />
-        <StatCard title="Total Allocated" value={<MoneyText minor={wallet.total_allocated_minor} />} footer="Cumulative salary split" />
+        <StatCard
+          title="Total Allocated"
+          to={`/transactions?wallet_id=${encodeURIComponent(wallet.id)}&type=wallet_allocation`}
+          value={<MoneyText whole minor={wallet.total_allocated_minor} />}
+          footer="Cumulative salary split"
+        />
         <StatCard
           title="Total Moved back"
-          value={<MoneyText minor={wallet.total_moved_to_salary_minor} />}
-          footer="Moved to your salary account"
+          to={`/transactions?wallet_id=${encodeURIComponent(wallet.id)}&type=wallet_to_salary`}
+          value={<MoneyText whole minor={wallet.total_moved_to_salary_minor} />}
+          footer="Transferred to main salary"
         />
         <StatCard title="Goal Progress Target">
           {hasTarget ? (
             <>
               <div className="mt-[47px] flex items-center justify-between text-xs leading-[15px]">
-                <span className="text-[#696969]">Target: {formatMinorNaira(wallet.target_amount_minor ?? 0)}</span>
+                <span className="text-[#696969]">Target: {formatNairaWhole(wallet.target_amount_minor ?? 0)}</span>
                 <span className="font-bold text-[#000]">
                   {reached ? `Target reached · ${Math.round(progress)}%` : `${Math.round(progress)}%`}
                 </span>
@@ -173,50 +181,14 @@ function WalletDetailView({ wallet }: { wallet: WalletDetail }) {
         <LinkedRuleCard destination={{ type: "wallet", id: wallet.id }} rule={wallet.linked_rule} />
       </div>
 
-      <HistoryTable
-        title="Wallet Activity"
+      <TransactionHistoryPanel
+        title="Wallet Transaction History"
         className="mt-4"
-        rows={(activity.data?.items ?? []).map((item) => ({
-          id: item.id,
-          reference: item.reference,
-          description: item.description ?? (item.direction === "in" ? "Split from salary" : "Moved to salary account"),
-          status: item.display_status ?? item.status,
-          isUncertain: item.is_uncertain,
-          createdAt: item.created_at,
-          amount: (
-            <span className={item.direction === "in" ? "text-[#3f7a4c]" : undefined}>
-              {item.direction === "in" ? "+" : "-"}
-              <MoneyText minor={item.amount_minor} />
-            </span>
-          ),
-          action: item.transaction_id ? (
-            <Link to={transactionPath(item.transaction_id)} className="text-blue-500 hover:underline">
-              Details
-            </Link>
-          ) : null,
-        }))}
-        isLoading={activity.isPending}
-        isError={activity.isError}
-        onRetry={() => void activity.refetch()}
-        emptyMessage="No activity yet. Splits into this wallet will appear here."
-        page={activity.page}
-        hasPrevious={activity.hasPrevious}
-        hasNext={activity.hasNext}
-        onPrevious={activity.previous}
-        onNext={activity.next}
-        footer={
-          <span className="flex flex-wrap items-center gap-4">
-            <Link to={`/transactions?wallet_id=${encodeURIComponent(wallet.id)}`} className="font-medium text-blue-500 hover:underline">
-              View all transactions
-            </Link>
-            <button type="button" onClick={() => setStatementOpen(true)} className="font-medium text-blue-500 hover:underline">
-              Download statement
-            </button>
-          </span>
-        }
+        filters={{ wallet_id: wallet.id }}
+        scopes={HISTORY_SCOPES}
+        emptyMessage="Splits into this wallet and moves back to salary will appear here."
       />
 
-      <StatementModal open={statementOpen} onClose={() => setStatementOpen(false)} account={`wallet:${wallet.id}`} />
       <WalletFormModal open={editing} wallet={wallet} onClose={() => setEditing(false)} />
       <MoveFundsModal open={moving} wallet={wallet} onClose={() => setMoving(false)} />
       <RemoveDestinationDialog

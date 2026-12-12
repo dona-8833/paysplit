@@ -85,7 +85,7 @@ export function serveApi(routes: Record<string, ServeReply | ServeReply[]>) {
   fetchMock.mockImplementation(async (input, init) => {
     const url = new URL(String(input instanceof Request ? input.url : input))
     const method = init?.method ?? "GET"
-    // Longest suffix first, so "/wallets/w1/activity" beats "/wallets/w1".
+    // Longest suffix first, so "/wallets/w1/move-to-salary" beats "/wallets/w1".
     const key = Object.keys(routes)
       .sort((a, b) => b.length - a.length)
       .find((route) => {

@@ -76,6 +76,8 @@ class BeneficiaryOut(BeneficiarySummaryOut):
     narration: str | None
     created_at: datetime
     archived_at: datetime | None
+    # Sum of transfers the bank confirmed ("Total Allocated" on the beneficiary page).
+    total_transferred_minor: int = 0
     details: BeneficiaryChange | None = None
 
 
@@ -99,18 +101,3 @@ class BankOut(BaseModel):
 class AccountNumberOut(BaseModel):
     account_number: str
 
-
-class TransferOut(BaseModel):
-    id: UUID
-    reference: str
-    status: str
-    display_status: str
-    is_uncertain: bool = False
-    amount_minor: int
-    created_at: datetime
-    receipt_available: bool
-
-
-class TransferPage(BaseModel):
-    items: list[TransferOut]
-    next_cursor: str | None

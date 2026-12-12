@@ -14,9 +14,11 @@ describe("destination formatting", () => {
     expect(barPercent(null)).toBeNull()
   })
 
-  it("picks tile artwork and labels by category", () => {
-    expect(walletStyle("travel").icon).toContain("wallet-vacation")
-    expect(walletStyle("education").icon).toContain("wallet-investment")
+  it("colours a wallet by its accent, or by category until one is chosen", () => {
+    expect(walletStyle({ category: "travel" }).icon).toContain("wallet-vacation")
+    expect(walletStyle({ category: "education" }).icon).toContain("wallet-investment")
+    expect(walletStyle({ category: "travel", accent_color: "orange" })).toMatchObject({ tint: "#ffede8", icon: expect.stringContaining("wallet-emergency") })
+    expect(walletStyle({ category: "rent", accent_color: null })).toEqual({ tint: "#eaf6ff", tile: "#33a7f5", icon: null })
     expect(categoryLabel("emergency")).toBe("Emergency")
     expect(categoryLabel("utilities", "beneficiary")).toBe("Utilities")
   })

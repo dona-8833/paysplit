@@ -325,24 +325,24 @@ def test_overview_explains_each_unsplit_payment(
 # --- Destination activity and unexpected errors ---
 
 
-def test_wallet_activity_and_transfers_carry_display_status(
+def test_wallet_history_carries_display_status(
     api: TestClient, db_session: Session, user: User
 ) -> None:
     wallet = new_wallet(api, "Rent")
     activate(api, new_rule(api, wallet["id"])["id"])
     pay_salary(db_session, user.id, 300_000_00)
     split_once(api)
-    [entry] = api.get(f"/api/v1/wallets/{wallet['id']}/activity").json()["items"]
+    history = api.get("/api/v1/transactions", params={"wallet_id": wallet["id"]})
+    [entry] = history.json()["items"]
     assert (entry["display_status"], entry["is_uncertain"]) == ("successful", False)
-    # "Details" opens the transaction, which the journal id is not.
     allocation = db_session.scalar(
         select(Transaction).where(
             Transaction.user_id == user.id, Transaction.type == "wallet_allocation"
         )
     )
     assert allocation is not None
-    assert entry["transaction_id"] == str(allocation.id) != entry["id"]
-    assert api.get(f"/api/v1/transactions/{entry['transaction_id']}").status_code == 200
+    assert entry["id"] == str(allocation.id)
+    assert api.get(f"/api/v1/transactions/{entry['id']}").status_code == 200
 
 
 def test_unexpected_errors_return_a_request_id_and_no_detail(

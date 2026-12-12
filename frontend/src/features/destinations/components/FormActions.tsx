@@ -1,16 +1,14 @@
 import { Button } from "@/components/ui/button"
 
 type FormActionsProps = {
-  /** "Wallet" or "Beneficiary", for the button labels. */
-  noun: string
-  /** Editing shows Cancel / Save Changes; creating shows Save and Save-and-create-rule. */
+  /** Editing shows Cancel / Save Changes; creating shows Save and Create Rule (save, then make its split rule). */
   editing: boolean
   pending: boolean
   onCancel: () => void
 }
 
 /** Footer buttons of the wallet and beneficiary forms. */
-export function FormActions({ noun, editing, pending, onCancel }: FormActionsProps) {
+export function FormActions({ editing, pending, onCancel }: FormActionsProps) {
   if (editing) {
     return (
       <>
@@ -26,10 +24,17 @@ export function FormActions({ noun, editing, pending, onCancel }: FormActionsPro
   return (
     <>
       <Button type="submit" value="save" variant="light-outline" size="xl" className="sm:flex-1" disabled={pending}>
-        Save {noun}
+        Save
       </Button>
-      <Button type="submit" value="rule" variant="brand" size="xl" className="sm:flex-1" disabled={pending}>
-        Save {noun} and Create Split Rule
+      <Button
+        type="submit"
+        value="rule"
+        variant="brand"
+        size="xl"
+        className="sm:flex-1"
+        disabled={pending}
+      >
+        Create Rule
       </Button>
     </>
   )

@@ -14,12 +14,20 @@ const optionalAmount = z.string().superRefine((value, ctx) => {
   if (!parsed.ok) ctx.addIssue({ code: "custom", message: parsed.error })
 })
 
-export const walletSchema = z.object({
-  name: z.string().trim().min(1, "Give your wallet a name").max(40, "Use 40 characters or fewer"),
-  category: z.string().refine((value) => walletCategories.includes(value), "Choose a category"),
-  target: optionalAmount,
-  description: z.string().trim().max(200, "Use 200 characters or fewer"),
-})
+export const walletSchema = z
+  .object({
+    name: z.string().trim().min(1, "Give your wallet a name").max(40, "Use 40 characters or fewer"),
+    category: z.string().refine((value) => walletCategories.includes(value), "Choose a category"),
+    target: optionalAmount,
+    /** "No Targeted Amount": the wallet has no goal. */
+    noTarget: z.boolean(),
+    accent: z.enum(["green", "orange", "purple", "blue"]),
+  })
+  .superRefine((values, ctx) => {
+    if (!values.noTarget && !values.target.trim()) {
+      ctx.addIssue({ code: "custom", path: ["target"], message: "Enter a target amount, or tick No Targeted Amount" })
+    }
+  })
 export type WalletFormValues = z.infer<typeof walletSchema>
 
 /** Letters, numbers, spaces and . , ' - / & ( ): what banks accept in a narration. */

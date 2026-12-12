@@ -10,10 +10,7 @@ import {
   type BeneficiarySummary,
   type MoveQuote,
   type MoveResult,
-  type Page,
   type ResolveResult,
-  type Transfer,
-  type WalletActivity,
   type WalletDetail,
   type WalletInput,
   type WalletSummary,
@@ -51,10 +48,6 @@ export async function updateWallet(walletId: string, body: Partial<WalletInput>)
 
 export function deleteWallet(walletId: string, deleteRule = false) {
   return api.delete<void>(`/wallets/${id(walletId)}${query({ delete_rule: deleteRule || null })}`)
-}
-
-export function getWalletActivity(walletId: string, cursor: string | null, limit: number) {
-  return api.get<Page<WalletActivity>>(`/wallets/${id(walletId)}/activity${query({ cursor, limit })}`)
 }
 
 export function getMoveQuote(walletId: string, amountMinor: number) {
@@ -103,8 +96,4 @@ export function deleteBeneficiary(beneficiaryId: string, deleteRule = false) {
 /** The full account number. Audited and rate limited server-side; never cache the result. */
 export function revealAccountNumber(beneficiaryId: string) {
   return api.get<{ account_number: string }>(`/beneficiaries/${id(beneficiaryId)}/account-number`, { cache: "no-store" })
-}
-
-export function getTransfers(beneficiaryId: string, cursor: string | null, limit: number) {
-  return api.get<Page<Transfer>>(`/beneficiaries/${id(beneficiaryId)}/transfers${query({ cursor, limit })}`)
 }

@@ -18,6 +18,7 @@ class Wallet(Base):
     category: Mapped[str] = mapped_column(String, nullable=False)
     target_amount_minor: Mapped[int | None] = mapped_column(BigInteger)
     description: Mapped[str | None] = mapped_column(Text)
+    accent_color: Mapped[str | None] = mapped_column(String(16))
     currency: Mapped[str] = mapped_column(String(3), server_default="NGN", nullable=False)
     ledger_account_id: Mapped[UUID] = mapped_column(
         ForeignKey("ledger_accounts.id"), unique=True, nullable=False

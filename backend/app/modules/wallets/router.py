@@ -1,4 +1,4 @@
-"""Wallet routes (FR-09 to FR-11): CRUD, activity and moving money back to the salary account."""
+"""Wallet routes (FR-09 to FR-11): CRUD and moving money back to the salary account."""
 
 from uuid import UUID, uuid4
 
@@ -22,7 +22,6 @@ from app.modules.users.policy import assert_allowed
 from app.modules.wallets import service
 from app.modules.wallets.models import Wallet
 from app.modules.wallets.schemas import (
-    ActivityPage,
     MoveQuoteOut,
     MoveResultOut,
     MoveTransactionOut,
@@ -89,6 +88,7 @@ def create_wallet(
         category=data.category,
         target_amount_minor=data.target_amount_minor,
         description=data.description,
+        accent_color=data.accent_color,
     )
     account = create_account(session, f"wallet:{wallet.id}", "wallet", user.id, wallet.id)
     wallet.ledger_account_id = account.id
@@ -139,6 +139,8 @@ def update_wallet(
         wallet.target_amount_minor = data.target_amount_minor
     if "description" in sent:
         wallet.description = (data.description or "").strip() or None
+    if "accent_color" in sent:
+        wallet.accent_color = data.accent_color
     record(
         session,
         "wallet.updated",
@@ -181,17 +183,6 @@ def delete_wallet(
     record(session, "wallet.archived", user.id, metadata={"wallet_id": str(wallet.id)})
     session.commit()
     return Response(status_code=204)
-
-
-@router.get("/{wallet_id}/activity", response_model=ActivityPage)
-def wallet_activity(
-    wallet_id: UUID,
-    cursor: str | None = None,
-    limit: int = Query(default=20, ge=1, le=100),
-    user: User = Depends(owner),
-    session: Session = Depends(get_db),
-) -> ActivityPage:
-    return service.activity(session, service.get_owned(session, user, wallet_id), cursor, limit)
 
 
 @router.get("/{wallet_id}/move-to-salary/quote", response_model=MoveQuoteOut)

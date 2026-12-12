@@ -1,5 +1,6 @@
 /** GET /dashboard/summary (FR-21). Money is integer kobo; dates are "YYYY-MM-DD" in Africa/Lagos. */
 
+import type { AccentColor } from "@/features/destinations/types"
 import type { SalaryAccountStatus, SalarySchedule, NextAction } from "@/features/salary-account/types"
 import type { ExecutionSummary } from "@/features/splits/types"
 import type { TransactionListItem } from "@/features/transactions/types"
@@ -52,6 +53,7 @@ export type DashboardWallet = {
   id: string
   name: string
   category: string
+  accent_color?: AccentColor | null
   balance_minor: number
   target_amount_minor: number | null
   progress_percent: number | null

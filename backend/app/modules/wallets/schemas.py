@@ -15,6 +15,9 @@ WALLET_CATEGORIES = (
     "other",
 )
 
+# Card colours a wallet can be given; null means the category's own colour.
+AccentColor = Literal["green", "orange", "purple", "blue"]
+
 
 def _category(value: object) -> object:
     if isinstance(value, str) and value not in WALLET_CATEGORIES:
@@ -31,6 +34,7 @@ class WalletCreate(BaseModel):
     category: str
     target_amount_minor: int | None = Field(default=None, gt=0)
     description: str | None = Field(default=None, max_length=200)
+    accent_color: AccentColor | None = None
 
     _trim_name = field_validator("name", mode="before")(_trim)
     _check_category = field_validator("category")(_category)
@@ -43,6 +47,7 @@ class WalletUpdate(BaseModel):
     category: str | None = None
     target_amount_minor: int | None = Field(default=None, gt=0)
     description: str | None = Field(default=None, max_length=200)
+    accent_color: AccentColor | None = None
 
     _trim_name = field_validator("name", mode="before")(_trim)
     _check_category = field_validator("category")(_category)
@@ -67,6 +72,7 @@ class WalletSummaryOut(BaseModel):
     id: UUID
     name: str
     category: str
+    accent_color: str | None = None
     target_amount_minor: int | None
     available_balance_minor: int
     progress_percent: float | None
@@ -82,27 +88,6 @@ class WalletOut(WalletSummaryOut):
     total_allocated_minor: int
     total_moved_to_salary_minor: int
     can_move_to_salary: MoveAllowanceOut
-
-
-class ActivityItem(BaseModel):
-    id: str
-    # The transaction behind this posting, for its detail page; null if there isn't one.
-    transaction_id: UUID | None = None
-    reference: str
-    type: str
-    status: str
-    # Same meaning as on transactions: what to show, and whether the outcome is still unknown.
-    display_status: str
-    is_uncertain: bool = False
-    amount_minor: int
-    direction: Literal["in", "out"]
-    description: str | None
-    created_at: datetime
-
-
-class ActivityPage(BaseModel):
-    items: list[ActivityItem]
-    next_cursor: str | None
 
 
 class MoveWalletRequest(BaseModel):

@@ -100,6 +100,7 @@ class DashboardWallet(BaseModel):
     id: UUID
     name: str
     category: str
+    accent_color: str | None = None
     balance_minor: int
     target_amount_minor: int | None
     progress_percent: float | None

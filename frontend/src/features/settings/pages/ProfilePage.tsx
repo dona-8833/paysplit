@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button"
 import { SUPPORT_EMAIL } from "@/config/constants"
 import { SectionError, SectionSkeleton } from "@/features/dashboard/components/SectionState"
 import { walletStyle } from "@/features/destinations/format"
+import { WalletTile } from "@/features/destinations/components/WalletTile"
 import { useWallets } from "@/features/destinations/hooks"
 import { useProfile } from "@/features/onboarding/hooks"
 import { SalaryAccountView } from "@/features/salary-account/components/SalaryAccountView"
@@ -118,7 +119,7 @@ function WalletsList() {
       ) : (
         <ul className="flex flex-col">
           {open.slice(0, MAX_WALLETS).map((wallet, index) => {
-            const { tint, icon } = walletStyle(wallet.category)
+            const { tint } = walletStyle(wallet)
             return (
               <li key={wallet.id} className={index > 0 ? "-mt-[13px]" : undefined}>
                 <Link
@@ -127,7 +128,7 @@ function WalletsList() {
                   className="relative flex items-center justify-between gap-3 rounded-[18px] px-4 pt-[17px] pb-[30px] transition-[filter] hover:brightness-[0.98]"
                 >
                   <span className="flex min-w-0 items-center gap-3">
-                    <img src={icon} alt="" width={40} height={40} className="block size-10 shrink-0 rounded-[8px]" />
+                    <WalletTile wallet={wallet} size={40} className="rounded-[8px]" />
                     <span className="flex min-w-0 flex-col">
                       <span className="truncate text-base leading-5 font-medium text-[#171918]">{wallet.name}</span>
                       <span className="text-sm leading-5 text-[#555653]">{categoryLabel(wallet.category)}</span>

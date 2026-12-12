@@ -1,11 +1,14 @@
-import { useEffect, useRef } from "react"
+import { useEffect, useRef, useState } from "react"
 import { cn } from "cn"
 
 import { CategoryTag } from "@/components/common/CategoryTag"
 import { TableCheckbox } from "@/components/ui/table-checkbox"
 import { formatNairaWhole } from "@/lib/format"
 
-import { categoryLabel } from "../labels"
+import { receiptPdfPath } from "../api"
+import { fetchFile, saveFile } from "../download"
+
+import { categoryLabel, RECEIPT_UNAVAILABLE } from "../labels"
 import { destinationText, rowDateTime } from "../rows"
 import type { TransactionListItem } from "../types"
 import { TestTag, TransactionStatus } from "./TransactionBits"
@@ -69,13 +72,56 @@ type TransactionTableProps = {
   /** Selects or deselects these rows. */
   onToggle: (items: TransactionListItem[], selected: boolean) => void
   onOpen: (item: TransactionListItem) => void
+  /** The button at the end of each row: a chevron that opens it, or the receipt download. */
+  rowAction?: "open" | "receipt"
+  /** Narrower columns, for a table beside a sidebar. */
+  compact?: boolean
+}
+
+/** Downloads one receipt PDF; only offered once the transaction has succeeded. */
+function ReceiptButton({ item }: { item: TransactionListItem }) {
+  const [busy, setBusy] = useState(false)
+  const [failed, setFailed] = useState(false)
+  async function run() {
+    setBusy(true)
+    setFailed(false)
+    try {
+      saveFile(await fetchFile(receiptPdfPath(item.id), `paysplit-receipt-${item.reference}.pdf`))
+    } catch {
+      setFailed(true)
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <button
+      type="button"
+      onClick={() => void run()}
+      disabled={!item.receipt_available || busy}
+      title={item.receipt_available ? (failed ? "We couldn't download the receipt. Try again." : undefined) : RECEIPT_UNAVAILABLE}
+      aria-label={`Download receipt for ${item.reference}`}
+      className="relative z-10 inline-flex rounded-[6px] p-0.5 hover:bg-[#efefef] focus-visible:ring-3 focus-visible:ring-blue-500/30 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-40"
+    >
+      <img src="/images/transactions/export-dark.png" alt="" width={16} height={16} className="block size-4" />
+    </button>
+  )
 }
 
 /**
  * Transaction & Splits History (Figma "Transactions"). From md up: a table whose rows open the
  * Transaction Details drawer; below md: a list of tappable rows doing the same.
  */
-export function TransactionTable({ items, labelledBy, timeZone = "Africa/Lagos", selected, onToggle, onOpen }: TransactionTableProps) {
+export function TransactionTable({
+  items,
+  labelledBy,
+  timeZone = "Africa/Lagos",
+  selected,
+  onToggle,
+  onOpen,
+  rowAction = "open",
+  compact = false,
+}: TransactionTableProps) {
+  const width = (wide: string, narrow = "") => (compact ? narrow : wide)
   const allRef = useRef<HTMLInputElement>(null)
   const checkedOnPage = items.filter((item) => selected.has(item.id)).length
   const allChecked = items.length > 0 && checkedOnPage === items.length
@@ -87,32 +133,32 @@ export function TransactionTable({ items, labelledBy, timeZone = "Africa/Lagos",
   return (
     <>
       <div className="relative hidden overflow-x-auto md:block">
-        <table aria-labelledby={labelledBy} className="w-full min-w-[1040px] border-collapse text-left font-inter">
+        <table aria-labelledby={labelledBy} className={cn("w-full border-collapse text-left font-inter", compact ? "min-w-[860px]" : "min-w-[1040px]")}>
           <thead>
             <tr className="h-[45px] text-xs leading-[15px] text-[#555653]">
               <th scope="col" className="w-[55px] pl-5">
                 <TableCheckbox ref={allRef} aria-label="Select all on this page" checked={allChecked} onChange={(event) => onToggle(items, event.target.checked)} />
               </th>
-              <th scope="col" className="w-[281px] font-normal">
+              <th scope="col" className={cn("font-normal", width("w-[281px]", "w-[172px]"))}>
                 Reference
               </th>
-              <th scope="col" className="w-[281px] font-normal">
+              <th scope="col" className={cn("font-normal", width("w-[281px]"))}>
                 Destination
               </th>
-              <th scope="col" className="w-[203px] font-normal">
+              <th scope="col" className={cn("font-normal", width("w-[203px]", "w-[105px]"))}>
                 Category
               </th>
-              <th scope="col" className="w-[211px] font-normal">
+              <th scope="col" className={cn("font-normal", width("w-[211px]", "w-[132px]"))}>
                 Date
               </th>
-              <th scope="col" className="w-[123px] font-normal">
+              <th scope="col" className={cn("font-normal", width("w-[123px]", "w-[88px]"))}>
                 Status
               </th>
               <th scope="col" className="font-normal">
                 Amount
               </th>
               <th scope="col" className="w-[52px]">
-                <span className="sr-only">Details</span>
+                <span className="sr-only">{rowAction === "receipt" ? "Receipt" : "Details"}</span>
               </th>
             </tr>
           </thead>
@@ -128,8 +174,22 @@ export function TransactionTable({ items, labelledBy, timeZone = "Africa/Lagos",
                       onChange={(event) => onToggle([item], event.target.checked)}
                     />
                   </td>
-                  <td className="pr-4 whitespace-nowrap">{item.reference}</td>
-                  <td className="max-w-[300px] pr-4">
+                  <td className="pr-4 whitespace-nowrap">
+                    {rowAction === "receipt" ? (
+                      // With the receipt at the row's end, the reference is what opens the details.
+                      <button
+                        type="button"
+                        onClick={() => onOpen(item)}
+                        aria-label={`View details of ${name}, ${item.reference}`}
+                        className="text-left after:absolute after:inset-0 focus-visible:underline focus-visible:outline-none"
+                      >
+                        {item.reference}
+                      </button>
+                    ) : (
+                      item.reference
+                    )}
+                  </td>
+                  <td className={cn("pr-4", compact ? "max-w-[220px]" : "max-w-[300px]")}>
                     <span className="flex items-center gap-[14px]">
                       <RowIcon item={item} />
                       <span className="truncate">{name}</span>
@@ -139,7 +199,7 @@ export function TransactionTable({ items, labelledBy, timeZone = "Africa/Lagos",
                   <td className="pr-4">
                     {item.category ? <CategoryTag>{categoryLabel(item.category)}</CategoryTag> : <span className="text-[#555653]">—</span>}
                   </td>
-                  <td className="pr-4 whitespace-nowrap">{rowDateTime(item.created_at, timeZone)}</td>
+                  <td className={cn("pr-4 whitespace-nowrap", compact && "max-w-[132px] truncate")}>{rowDateTime(item.created_at, timeZone)}</td>
                   <td className="pr-4">
                     <TransactionStatus item={item} inLink />
                   </td>
@@ -147,7 +207,10 @@ export function TransactionTable({ items, labelledBy, timeZone = "Africa/Lagos",
                     <RowAmount item={item} />
                   </td>
                   <td className="pr-4 text-right">
-                    {/* The whole row opens the details; the button sits on the chevron for keyboards. */}
+                    {rowAction === "receipt" ? (
+                      <ReceiptButton item={item} />
+                    ) : (
+                    // The whole row opens the details; the button sits on the chevron for keyboards.
                     <button
                       type="button"
                       onClick={() => onOpen(item)}
@@ -156,6 +219,7 @@ export function TransactionTable({ items, labelledBy, timeZone = "Africa/Lagos",
                     >
                       <img src="/images/dashboard/chevron-right.svg" alt="" width={20} height={20} className="block size-5" />
                     </button>
+                    )}
                   </td>
                 </tr>
               )

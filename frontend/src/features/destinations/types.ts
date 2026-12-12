@@ -33,10 +33,20 @@ export type LinkedRule = {
   status: string
 }
 
+/** Card colours a wallet can be given (FR-09); null uses the category's colour. */
+export const ACCENT_COLORS = [
+  { value: "green", label: "Green" },
+  { value: "orange", label: "Orange" },
+  { value: "purple", label: "Purple" },
+  { value: "blue", label: "Blue" },
+] as const
+export type AccentColor = (typeof ACCENT_COLORS)[number]["value"]
+
 export type WalletSummary = {
   id: string
   name: string
   category: string
+  accent_color?: AccentColor | null
   target_amount_minor: number | null
   available_balance_minor: number
   progress_percent: number | null
@@ -62,24 +72,7 @@ export type WalletInput = {
   category: string
   target_amount_minor?: number | null
   description?: string | null
-}
-
-export type Page<T> = { items: T[]; next_cursor: string | null }
-
-export type WalletActivity = {
-  /** The ledger journal's id, not a transaction id. */
-  id: string
-  /** The transaction to open for details; null when the posting has none. */
-  transaction_id?: string | null
-  reference: string
-  type: string
-  status: string
-  display_status?: string
-  is_uncertain?: boolean
-  amount_minor: number
-  direction: "in" | "out"
-  description: string | null
-  created_at: string
+  accent_color?: AccentColor | null
 }
 
 export type MoveQuote = {
@@ -121,6 +114,8 @@ export type BeneficiaryDetail = BeneficiarySummary & {
   narration: string | null
   created_at: string
   archived_at: string | null
+  /** Transfers the bank confirmed, in kobo ("Total Allocated"). */
+  total_transferred_minor?: number
   /** PATCH only: whether the change moves future split transfers to another account. */
   details?: { rule_affected?: boolean } | null
 }
@@ -135,19 +130,6 @@ export type BeneficiaryInput = {
 }
 
 export type BeneficiaryPatch = Partial<BeneficiaryInput>
-
-export type Transfer = {
-  id: string
-  reference: string
-  status: string
-  /** What to show; older servers leave it out, and status is used instead. */
-  display_status?: string
-  /** An unconfirmed transfer shows as waiting, never as failed. */
-  is_uncertain?: boolean
-  amount_minor: number
-  created_at: string
-  receipt_available: boolean
-}
 
 type Raw = Record<string, unknown>
 

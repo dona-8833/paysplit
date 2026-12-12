@@ -1,7 +1,6 @@
 import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query"
 
 import { useAccessToken } from "@/features/auth/hooks"
-import { useCursorPages } from "@/hooks/useCursorPages"
 import { invalidateOnboarding, newIdempotencyKey } from "@/features/onboarding/hooks"
 import { salaryAccountKey } from "@/features/salary-account/hooks"
 import { invalidateMoneyViews } from "@/features/transactions/keys"
@@ -13,9 +12,7 @@ import {
   deleteWallet,
   getBeneficiary,
   getMoveQuote,
-  getTransfers,
   getWallet,
-  getWalletActivity,
   listBanks,
   listBeneficiaries,
   listWallets,
@@ -27,14 +24,11 @@ import type { BeneficiaryInput, BeneficiaryPatch, WalletInput } from "./types"
 
 export const walletsKey = ["wallets"] as const
 export const walletKey = (id: string) => ["wallets", id] as const
-export const walletActivityKey = (id: string) => ["wallets", id, "activity"] as const
 export const beneficiariesKey = ["beneficiaries"] as const
 export const beneficiaryKey = (id: string) => ["beneficiaries", id] as const
-export const transfersKey = (id: string) => ["beneficiaries", id, "transfers"] as const
 export const banksKey = ["banks"] as const
 
 const ONE_DAY = 24 * 60 * 60_000
-export const HISTORY_PAGE_SIZE = 10
 
 export function useSignedIn() {
   return Boolean(useAccessToken())
@@ -62,14 +56,6 @@ export function useBeneficiary(id: string | undefined) {
 
 export function useBanks() {
   return useQuery({ queryKey: banksKey, queryFn: listBanks, staleTime: ONE_DAY, gcTime: ONE_DAY, enabled: useSignedIn() })
-}
-
-export function useWalletActivity(id: string) {
-  return useCursorPages(walletActivityKey(id), (cursor) => getWalletActivity(id, cursor, HISTORY_PAGE_SIZE), useSignedIn())
-}
-
-export function useTransfers(id: string) {
-  return useCursorPages(transfersKey(id), (cursor) => getTransfers(id, cursor, HISTORY_PAGE_SIZE), useSignedIn())
 }
 
 // Mutations
