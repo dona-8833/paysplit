@@ -91,10 +91,22 @@ def reset_rate_limiter() -> Iterator[None]:
         limiter._events.clear()
 
 
+@pytest.fixture(autouse=True)
+def notification_delivery(monkeypatch: pytest.MonkeyPatch) -> FakeEmailClient:
+    """Notifications sent after a commit go out in place, to a fake, never to the provider."""
+    fake = FakeEmailClient()
+    monkeypatch.setattr("app.modules.notifications.delivery._submit", lambda job: job())
+    monkeypatch.setattr("app.modules.notifications.dispatcher.get_email_client", lambda: fake)
+    return fake
+
+
 @pytest.fixture
-def fake_email_client(monkeypatch: pytest.MonkeyPatch) -> FakeEmailClient:
+def fake_email_client(
+    monkeypatch: pytest.MonkeyPatch, notification_delivery: FakeEmailClient
+) -> FakeEmailClient:
     fake = FakeEmailClient()
     monkeypatch.setattr("app.modules.notifications.service.get_email_client", lambda: fake)
+    monkeypatch.setattr("app.modules.notifications.dispatcher.get_email_client", lambda: fake)
     monkeypatch.setattr("app.modules.users.email_change.get_email_client", lambda: fake)
     return fake
 

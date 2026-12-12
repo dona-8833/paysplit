@@ -1,6 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react"
 import { Lock } from "lucide-react"
-import { Link } from "react-router"
 
 import { HintTooltip } from "@/components/common/HintTooltip"
 import { SegmentedControl } from "@/components/ui/segmented-control"
@@ -22,6 +21,8 @@ const SAVED_NOTICE_MS = 2500
 const TAB_LABELS: Record<string, string> = { push: "Push Notifications", sms: "SMS Alerts", email: "Email Notifications" }
 const TAB_ORDER = Object.keys(TAB_LABELS)
 const tabRank = (key: string) => (TAB_ORDER.includes(key) ? TAB_ORDER.indexOf(key) : TAB_ORDER.length)
+/** The profile page lists the money updates only (Figma); the rest stay on /settings/notifications. */
+const PROFILE_TYPES = ["salary_received", "split_summary", "transfer_receipt"]
 
 /** /settings/notifications: switches per notification and channel, then the recent log (FR-24). */
 export function NotificationSettings() {
@@ -74,7 +75,9 @@ export function NotificationChannelTabs() {
     const channels = [...preferences.data.channels].sort((a, b) => tabRank(a.key) - tabRank(b.key))
     const current =
       channels.find((channel) => channel.key === picked) ?? channels.find((channel) => channel.available) ?? channels[0]
-    const items = groups.flatMap((group) => group.items).filter((item) => item.channels[current?.key ?? ""]?.available)
+    const items = groups
+      .flatMap((group) => group.items)
+      .filter((item) => PROFILE_TYPES.includes(item.type) && item.channels[current?.key ?? ""]?.available)
     content = (
       <>
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -103,11 +106,8 @@ export function NotificationChannelTabs() {
               const labelId = `${listId}-${item.type}`
               return (
                 <li key={item.type} className="flex items-center justify-between gap-4 py-[9px]">
-                  <span className="flex min-w-0 flex-col">
-                    <span id={labelId} className="text-base leading-6 text-[#000]">
-                      {item.label}
-                    </span>
-                    <span className="text-sm leading-5 text-[#727272]">{item.description}</span>
+                  <span id={labelId} className="min-w-0 text-base leading-6 text-[#000]">
+                    {item.label}
                   </span>
                   {setting.locked ? (
                     <span className="inline-flex shrink-0 items-center gap-1.5">
@@ -136,9 +136,6 @@ export function NotificationChannelTabs() {
   return (
     <SettingsSection title="Notifications" cardClassName="flex flex-col gap-3 pt-[14px] pb-[10px] font-inter">
       {content}
-      <Link to="/settings/notifications" className="w-fit text-sm leading-5 font-medium text-blue-500 hover:underline">
-        View recent notifications
-      </Link>
     </SettingsSection>
   )
 }

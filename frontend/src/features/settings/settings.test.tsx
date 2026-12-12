@@ -99,14 +99,14 @@ afterEach(() => {
 })
 
 describe("settings navigation", () => {
-  it("opens the profile page from /settings on desktop, with links to the other settings", async () => {
+  it("opens the profile page from /settings on desktop, as the design shows it", async () => {
     serve()
     const { router } = renderRoutes(ROUTES, "/settings")
     await waitFor(() => expect(router.state.location.pathname).toBe("/settings/profile"))
     expect(screen.queryByRole("navigation", { name: "Settings" })).not.toBeInTheDocument()
-    const more = screen.getByRole("navigation", { name: "More settings" })
-    expect(within(more).getByRole("link", { name: "Close account" })).toHaveAttribute("href", "/settings/close-account")
-    expect(within(more).getByRole("link", { name: "Sign-in email and activity" })).toHaveAttribute("href", "/settings/security")
+    expect(await screen.findByRole("button", { name: "Change password" })).toBeInTheDocument()
+    expect(screen.queryByRole("link", { name: "Close account" })).not.toBeInTheDocument()
+    expect(screen.queryByRole("link", { name: "Identity verification" })).not.toBeInTheDocument()
   })
 
   it("keeps the section nav on the other settings pages", async () => {
@@ -185,7 +185,11 @@ describe("profile (FR-25)", () => {
     ])
     // The first channel the server can send on opens first.
     expect(within(tabs).getByRole("radio", { name: "Email Notifications" })).toHaveAttribute("aria-checked", "true")
-    expect(screen.getByRole("switch", { name: "Security alerts" })).toBeDisabled()
+    // Only the money updates, as the design lists them.
+    const list = screen.getByRole("list", { name: "Email Notifications" })
+    expect(within(list).getAllByRole("listitem").map((item) => item.textContent)).toEqual(["Salary received"])
+    expect(screen.queryByRole("switch", { name: "Security alerts" })).not.toBeInTheDocument()
+    expect(screen.queryByRole("link", { name: "View recent notifications" })).not.toBeInTheDocument()
     await user.click(screen.getByRole("switch", { name: "Salary received" }))
     await waitFor(() => expect(calls(fetchMock, "PUT", "/me/notification-preferences")).toHaveLength(1))
 

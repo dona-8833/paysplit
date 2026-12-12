@@ -19,6 +19,7 @@ from sqlalchemy.orm import Session
 from app.modules.admin.models import PayinRun
 from app.modules.ledger.models import LedgerAccount
 from app.modules.ledger.service import create_account, post_journal
+from app.modules.notifications import money as money_emails
 from app.modules.salary_account import service as salary_service
 from app.modules.salary_account.models import SalaryAccount, SalaryPayment
 from app.modules.splits import service as splits_service
@@ -166,6 +167,9 @@ def ingest(
         return payment, False
     user = session.get(User, account.user_id)
     if user is not None:
+        money_emails.salary_received(
+            session, user, payment.id, payment.amount_minor, payment.sender_name
+        )
         splits_service.on_salary_confirmed(
             session, user, payment, trigger="admin" if run is not None else "automatic"
         )

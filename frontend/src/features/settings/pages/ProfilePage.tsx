@@ -22,7 +22,6 @@ import { ProfileCard } from "../components/ProfileCard"
 import { ProfileForm } from "../components/ProfileForm"
 import { ChangePasswordDialog } from "../components/SecuritySection"
 import { SettingsPanel, SettingsSection } from "../components/SettingsSection"
-import { settingsPath } from "../sections"
 
 const SUPPORT_HREF = `mailto:${SUPPORT_EMAIL}`
 const MAX_WALLETS = 3
@@ -157,7 +156,7 @@ function dottedDate(value: string, timeZone: string) {
   return `${part("day")}.${part("month")}.${part("year")}`
 }
 
-/** Password, with links to the rest of the security settings. */
+/** Password: when it last changed, and changing it (Figma). */
 function SecurityRows() {
   const profile = useProfile()
   const timeZone = useTimeZone()
@@ -165,7 +164,7 @@ function SecurityRows() {
   const changedAt = profile.data?.password_updated_at
   const lastUpdated = changedAt ? dottedDate(changedAt, timeZone ?? "Africa/Lagos") : null
   return (
-    <SettingsSection title="Security" cardClassName="flex flex-col gap-4 py-[18px] font-inter">
+    <SettingsSection title="Security" cardClassName="py-[18px] font-inter">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="flex min-w-0 flex-col gap-1">
           <p className="text-base leading-6 text-[#000]">Password</p>
@@ -183,17 +182,6 @@ function SecurityRows() {
           Change password
         </Button>
       </div>
-      <nav aria-label="More settings" className="flex flex-wrap gap-x-5 gap-y-2 border-t border-[#efefef] pt-3 text-sm leading-5">
-        <Link to={settingsPath("security")} className="text-blue-500 hover:underline">
-          Sign-in email and activity
-        </Link>
-        <Link to={settingsPath("verification")} className="text-blue-500 hover:underline">
-          Identity verification
-        </Link>
-        <Link to={settingsPath("close-account")} className="text-[#d92d20] hover:underline">
-          Close account
-        </Link>
-      </nav>
       {changing && profile.data && <ChangePasswordDialog email={profile.data.email} onClose={() => setChanging(false)} />}
     </SettingsSection>
   )

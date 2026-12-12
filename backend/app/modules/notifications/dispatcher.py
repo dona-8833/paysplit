@@ -49,7 +49,9 @@ def dispatch(session: Session, notification_id) -> None:
         text = f"{text}\n\nUnsubscribe: {link}"
         footer = f'PaySplit · <a href="{html_escape(link)}">Unsubscribe</a>'
         headers = {"List-Unsubscribe": f"<{link}>"}
-    html = f"<html><body><main>{text}</main><footer>{footer}</footer></body></html>"
+    # Names in the context are the customer's own text: escape them for the HTML part.
+    main = html_escape(text).replace("\n", "<br>")
+    html = f"<html><body><main>{main}</main><footer>{footer}</footer></body></html>"
     # Checked before the unsubscribe link is added: a signed token is not PII.
     if TEN_DIGITS.search(body):
         row.status, row.last_error = "failed", "PII_GUARD"

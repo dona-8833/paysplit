@@ -26,6 +26,7 @@ from app.core.config import get_settings
 from app.core.exceptions import AppError
 from app.modules.ledger.models import LedgerAccount
 from app.modules.ledger.service import post_journal
+from app.modules.notifications import money as money_emails
 from app.modules.salary_account import service as salary_service
 from app.modules.salary_account.models import SalaryAccount, SalaryPayment
 from app.modules.split_rules import service as rules
@@ -387,4 +388,17 @@ def execute(
         payment.split_status = "split"
         payment.split_execution_id = execution.id
     session.flush()
+    moved = [row for row in rows if row.status == "successful"]
+    money_emails.split_completed(
+        session,
+        user,
+        execution.id,
+        [(row.destination_type, row.destination_name, row.actual_minor) for row in moved],
+        execution.remaining_minor,
+    )
+    for row in moved:
+        if row.destination_type == "beneficiary":
+            money_emails.transfer_receipt(
+                session, user, row.id, row.destination_name, row.actual_minor
+            )
     return execution
