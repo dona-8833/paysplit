@@ -54,6 +54,10 @@ class Settings(BaseSettings):
     didit_workflow_id_ng_nin: str = ""
     #: International ID: passport and driver's licence scan, liveness, face match. Every country.
     didit_workflow_id_international: str = ""
+    #: Send the typed BVN/NIN to Didit as the number it should find. Only for workflows with
+    #: Nigeria's database validation: a document-scan workflow compares it with the number on the
+    #: scanned document instead, and holds every mismatch for review (a BVN is on no document).
+    didit_send_id_number: bool = False
     kyc_return_url: str = "http://localhost:5173/onboarding/kyc/return"
     identity_hmac_key: str = "development-identity-hmac-key-change-me"
     kyc_max_sessions_per_day: int = 3

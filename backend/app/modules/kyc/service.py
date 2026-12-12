@@ -120,8 +120,8 @@ def apply_decision(
         session.flush()
         return verification
     verification.provider_status = decision.status_raw
-    verification.identity_status = decision.identity_status_raw
-    verification.liveness_status = decision.liveness_status_raw
+    verification.identity_status = result.identity_status
+    verification.liveness_status = result.liveness_status
     verification.name_match = decision.name_match
     verification.reason = decision.reason_raw or result.reason
     verification.next_action_code = result.next_action.value
@@ -155,9 +155,9 @@ def apply_decision(
             from_overall=old,
             to_overall=result.overall_status,
             from_identity=None,
-            to_identity=decision.identity_status_raw,
+            to_identity=result.identity_status,
             from_liveness=None,
-            to_liveness=decision.liveness_status_raw,
+            to_liveness=result.liveness_status,
             provider_status=decision.status_raw,
             source=source,
             provider_event_id=event_id,
@@ -370,7 +370,9 @@ async def create(
             "KYC_RATE_LIMITED", "You have reached the verification limit. Try again later.", 429
         )
     # The typed BVN/NIN goes only to Didit, as the number it should find; it's never stored.
-    expected = {"expected_id": (ID_NUMBER_TYPES[method], id_number)} if id_number else {}
+    # Only to a database-validation workflow: a document scan would hold the mismatch for review.
+    send = get_settings().didit_send_id_number
+    expected = {"expected_id": (ID_NUMBER_TYPES[method], id_number)} if id_number and send else {}
     created = await provider().create_session(
         user.id,
         workflow,

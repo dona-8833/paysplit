@@ -43,9 +43,27 @@ def test_review_waits_and_missing_checks_are_not_started() -> None:
     )
     assert decision.identity_status_raw == "pending_review"
     assert decision.liveness_status_raw == "not_started"
-    # Approved overall but no liveness evidence: held for review, never auto-approved.
-    assert (
-        map_provider_status("Approved", "passed", "not_started").overall_status == "pending_review"
+    # Didit's approval is final; a check its workflow doesn't run isn't required.
+    approved = map_provider_status("Approved", "passed", "not_started")
+    assert (approved.overall_status, approved.liveness_status) == ("approved", "not_required")
+
+
+def test_a_reviewer_approval_in_the_didit_console_approves() -> None:
+    # A manual approval leaves the check that was held (e.g. an ID number mismatch) "In Review".
+    decision = normalize_decision(
+        {
+            "status": "Approved",
+            "id_verifications": [item("In Review")],
+            "liveness_checks": [item("Approved")],
+        }
+    )
+    result = map_provider_status(
+        decision.status_raw, decision.identity_status_raw, decision.liveness_status_raw
+    )
+    assert (result.overall_status, result.identity_status, result.liveness_status) == (
+        "approved",
+        "passed",
+        "passed",
     )
 
 

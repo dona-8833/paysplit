@@ -97,6 +97,16 @@ def test_every_method_has_a_workflow_when_only_the_bvn_and_nin_settings_are_set(
     }
 
 
+def test_a_typed_bvn_is_not_sent_to_a_document_workflow(api: TestClient) -> None:
+    from app.modules.kyc import service
+
+    # By default the number isn't sent: a document-scan workflow would hold the mismatch.
+    api.put("/api/v1/me/profile", json={"country_code": "NG", "phone": "08034567890"})
+    started = api.post("/api/v1/kyc/sessions", json={"method": "bvn", "id_number": "22234918239"})
+    assert started.status_code == 201
+    assert service._fake.last_expected_id is None
+
+
 def test_a_typed_bvn_goes_to_didit_only(
     api: TestClient, db_session: Session, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -107,6 +117,7 @@ def test_a_typed_bvn_goes_to_didit_only(
     from app.modules.kyc.models import KycVerification
 
     api.put("/api/v1/me/profile", json={"country_code": "NG", "phone": "08034567890"})
+    monkeypatch.setenv("DIDIT_SEND_ID_NUMBER", "true")
 
     refused = api.post(
         "/api/v1/kyc/sessions", json={"method": "passport", "id_number": "22234918239"}
@@ -119,8 +130,8 @@ def test_a_typed_bvn_goes_to_didit_only(
     assert started.status_code == 201
     assert service._fake.last_expected_id == ("BVN", "22234918239")
     # PaySplit stores none of it.
-    row = db_session.query(KycVerification).one()
-    assert "22234918239" not in repr(vars(row))
+    for row in db_session.query(KycVerification).all():
+        assert "22234918239" not in repr(vars(row))
 
     # Didit receives it as the expected identification number.
     sent: dict[str, object] = {}

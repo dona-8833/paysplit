@@ -66,15 +66,16 @@ def map_provider_status(
         "Kyc Expired": ("reverification_required", NextActionCode.START_NEW_VERIFICATION),
         "Awaiting User": ("in_progress", NextActionCode.CONTINUE_VERIFICATION),
     }
-    if status == "Approved" and identity == "passed" and liveness in {"passed", "not_required"}:
-        return StateResult("approved", identity, liveness, NextActionCode.WAIT_FOR_REVIEW, None)
     if status == "Approved":
+        # Didit's session decision is final: its workflow passed, or a reviewer approved it in the
+        # console (which leaves the per-check statuses as they were, e.g. "In Review"). A check
+        # the workflow doesn't run (no liveness reported) isn't required.
         return StateResult(
-            "pending_review",
-            identity,
-            liveness,
+            "approved",
+            "passed",
+            "passed" if liveness == "passed" else "not_required",
             NextActionCode.WAIT_FOR_REVIEW,
-            "Verification is still being reviewed.",
+            None,
         )
     overall, action = mapping.get(status, ("pending_review", NextActionCode.WAIT_FOR_REVIEW))
     return StateResult(overall, identity, liveness, action, None)
