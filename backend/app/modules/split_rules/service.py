@@ -38,6 +38,7 @@ class Destination:
     masked_account: str | None
     archived: bool
     ledger_account_id: UUID | None = None
+    bank_name: str | None = None
 
 
 def resolve_destination(
@@ -74,6 +75,7 @@ def resolve_destination(
             person.category,
             f"******{person.account_last4}",
             person.archived_at is not None,
+            bank_name=person.bank_name,
         )
     return None
 

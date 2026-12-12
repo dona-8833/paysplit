@@ -1,16 +1,19 @@
 """Split rule routes (FR-14 to FR-17)."""
 
+from datetime import UTC, datetime
 from typing import Literal
 from uuid import UUID
+from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, Query, Response
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.api.deps import require_capability
 from app.core.exceptions import AppError
 from app.db.session import get_db
 from app.modules.audit.service import record
+from app.modules.salary_account import service as salary_service
 from app.modules.salary_account.models import SalaryPayment
 from app.modules.split_rules import service
 from app.modules.split_rules.models import SplitRule
@@ -53,11 +56,37 @@ def _destination(
         category=found.category if found else "other",
         masked_account=found.masked_account if found else None,
         archived=found is None or found.archived,
+        bank_name=found.bank_name if found else None,
     )
     return out, found
 
 
-def _summary(session: Session, rule: SplitRule, denial: Reason | None) -> RuleSummaryOut:
+def _month_start(user: User) -> datetime:
+    today = salary_service.today_for(user)
+    zone = ZoneInfo(salary_service.TIMEZONES.get(user.country_code or "", "UTC"))
+    return datetime(today.year, today.month, 1, tzinfo=zone).astimezone(UTC)
+
+
+def _allocated_this_month(session: Session, user: User, rule_ids: list[UUID]) -> dict[UUID, int]:
+    if not rule_ids:
+        return {}
+    rows = session.execute(
+        select(SplitAllocation.rule_id, func.coalesce(func.sum(SplitAllocation.actual_minor), 0))
+        .join(SplitExecution, SplitExecution.id == SplitAllocation.execution_id)
+        .where(
+            SplitExecution.user_id == user.id,
+            SplitExecution.executed_at >= _month_start(user),
+            SplitAllocation.rule_id.in_(rule_ids),
+            SplitAllocation.status == "successful",
+        )
+        .group_by(SplitAllocation.rule_id)
+    ).all()
+    return {rule_id: int(total) for rule_id, total in rows if rule_id is not None}
+
+
+def _summary(
+    session: Session, rule: SplitRule, denial: Reason | None, allocated: int = 0
+) -> RuleSummaryOut:
     destination, found = _destination(session, rule)
     reasons = reasons_for(rule, found, denial)
     return RuleSummaryOut(
@@ -74,6 +103,7 @@ def _summary(session: Session, rule: SplitRule, denial: Reason | None) -> RuleSu
             reasons=[Notice(code=r.code, message=r.message) for r in reasons],
         ),
         created_at=rule.created_at,
+        allocated_this_month_minor=allocated,
     )
 
 
@@ -101,6 +131,8 @@ def _overview(session: Session, user: User) -> RulesSummaryOut:
     bp_total = sum(r.percentage_bp or 0 for r in active if r.method == "percentage")
     fixed_total = sum(r.fixed_amount_minor or 0 for r in active if r.method == "fixed")
     last_salary = _last_salary(session, user)
+    # Percentages are of the monthly baseline when there is one (see splits.engine).
+    base = user.monthly_salary_minor or last_salary
     warnings: list[Notice] = []
     if bp_total > service.MAX_BP:
         warnings.append(
@@ -110,29 +142,31 @@ def _overview(session: Session, user: User) -> RulesSummaryOut:
                 "Lower-priority rules may be skipped.",
             )
         )
-    elif last_salary is not None:
+    elif base:
         wanted = fixed_total + sum(
-            service.requested_minor(r, last_salary) for r in active if r.method == "percentage"
+            service.requested_minor(r, base) for r in active if r.method == "percentage"
         )
-        if wanted > last_salary:
+        if wanted > base:
             warnings.append(
                 Notice(
                     code="RULES_EXCEED_SALARY",
                     message=f"Your active rules ask for {_naira(wanted)}, "
-                    "more than your last salary "
-                    f"of {_naira(last_salary)}. Lower-priority rules may be skipped.",
+                    f"more than your monthly salary of {_naira(base)}. "
+                    "A split only runs when your salary balance covers every rule.",
                 )
             )
     return RulesSummaryOut(
         active_percentage_bp_total=bp_total,
         active_fixed_total_minor=fixed_total,
         last_salary_minor=last_salary,
+        monthly_salary_minor=user.monthly_salary_minor,
         warnings=warnings,
     )
 
 
 def _detail(session: Session, user: User, rule: SplitRule) -> RuleDetailOut:
-    summary = _summary(session, rule, execute_denial(session, user))
+    allocated = _allocated_this_month(session, user, [rule.id]).get(rule.id, 0)
+    summary = _summary(session, rule, execute_denial(session, user), allocated)
     warnings = []
     if summary.destination.archived:
         warnings.append(
@@ -159,9 +193,9 @@ def list_rules(
     session: Session = Depends(get_db),
 ) -> list[RuleSummaryOut]:
     denial = execute_denial(session, user)
-    return [
-        _summary(session, rule, denial) for rule in service.list_rules(session, user.id, status)
-    ]
+    found = service.list_rules(session, user.id, status)
+    allocated = _allocated_this_month(session, user, [rule.id for rule in found])
+    return [_summary(session, rule, denial, allocated.get(rule.id, 0)) for rule in found]
 
 
 @router.get("/summary", response_model=RulesSummaryOut)

@@ -75,7 +75,8 @@ export function SplitRulesPage() {
   const openRuleId = editingId ?? editParam
   const creating = createParam !== null && !existingRuleId && destinationsReady && !openRuleId
 
-  const salaryMinor = summary.data?.last_salary_minor ?? null
+  // Percentages are of the monthly baseline from setup; the last salary stands in without one.
+  const salaryMinor = summary.data?.monthly_salary_minor ?? summary.data?.last_salary_minor ?? null
   const plan = useMemo(() => planAllocation(active.data ?? [], salaryMinor ?? 0), [active.data, salaryMinor])
   const filtered = useMemo(() => {
     const needle = query.trim().toLowerCase()
@@ -115,12 +116,6 @@ export function SplitRulesPage() {
         breadcrumbs={[{ label: "Dashboard", to: "/dashboard" }, { label: "Split Rules" }]}
         actions={
           <div className="flex flex-wrap items-start gap-3">
-            <Link
-              to="/splits"
-              className="flex h-[60px] items-center rounded-[12px] px-4 text-sm leading-5 text-blue-500 transition-colors hover:bg-[#eaf6ff]"
-            >
-              Split history
-            </Link>
             <RunNowButton />
             <button
               type="button"
@@ -130,6 +125,12 @@ export function SplitRulesPage() {
               <img src="/images/dashboard/plus.svg" alt="" width={16} height={16} className="block size-4" />
               Add New Rule
             </button>
+            <Link
+              to="/splits"
+              className="flex h-[60px] items-center rounded-[12px] px-4 text-sm leading-5 text-blue-500 transition-colors hover:bg-[#eaf6ff] md:order-first max-md:h-auto max-md:w-full max-md:px-0"
+            >
+              Split history
+            </Link>
           </div>
         }
       />

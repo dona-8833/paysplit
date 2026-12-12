@@ -75,7 +75,7 @@ function RunNow({ onClose }: { onClose: () => void }) {
     <Modal width={680} onClose={onClose}>
       <TextureHeader
         title={result ? "Split result" : "Run split now"}
-        description={result ? undefined : "Split the salary that hasn't been split yet, using your active rules."}
+        description={result ? undefined : "Split what's in your salary account now, using your active rules."}
         showClose
       />
       {result ? (
@@ -109,7 +109,7 @@ function RunNow({ onClose }: { onClose: () => void }) {
                 variant="brand"
                 size="xl"
                 className="sm:flex-1"
-                disabled={run.isPending || preview.isFetching}
+                disabled={run.isPending || preview.isFetching || (preview.data.shortfall_minor ?? 0) > 0}
                 onClick={confirm}
               >
                 {run.isPending ? "Splitting…" : "Confirm and split"}
@@ -142,17 +142,25 @@ function PreviewError({ error, onRetry }: { error: unknown; onRetry: () => void 
 
 function Review({ preview, refreshing }: { preview: RunNowPreview; refreshing: boolean }) {
   const unallocated = useSplitsOverview().data?.unallocated_payments ?? []
+  const shortfall = preview.shortfall_minor ?? 0
+  const required = preview.required_minor ?? preview.expected_allocated_minor
   return (
     <>
       <h3 className="font-dm-sans text-lg leading-7 font-medium text-ink-900">Review your split</h3>
       <dl className="flex flex-col rounded-[14px] border border-[#eef0f2] px-4">
-        <Row label="Salary not split yet" strong>
+        <Row label="Salary account balance" strong>
           <MoneyText minor={preview.available_minor} />
         </Row>
-        {preview.source_payments.length > 1 && (
-          <Row label="From">{preview.source_payments.length} salary payments</Row>
-        )}
+        <Row label="Your rules need">
+          <MoneyText minor={required} />
+        </Row>
       </dl>
+      {shortfall > 0 && (
+        <p role="alert" className="rounded-[12px] bg-[#fdecea] px-4 py-3 text-sm leading-5 text-[#a03d3d]">
+          Not enough in your salary account. Add <MoneyText minor={shortfall} /> or lower your rules; nothing moves until the
+          balance covers every rule.
+        </p>
+      )}
       <UnallocatedPayments payments={unallocated} className="flex flex-col gap-2 rounded-[14px] bg-[#f9f9f9] px-4 py-3" />
       <div aria-busy={refreshing}>
         <h4 className="pb-2 text-sm leading-5 font-medium text-ink-700">Your rules, in the order they run</h4>

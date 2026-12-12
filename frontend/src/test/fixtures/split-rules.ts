@@ -13,6 +13,7 @@ export function makeRule(overrides: Partial<RuleSummary> = {}): RuleSummary {
     status: "active",
     readiness: { can_execute: true, reasons: [] },
     created_at: "2026-12-01T09:00:00Z",
+    allocated_this_month_minor: 0,
     ...overrides,
   }
 }
@@ -34,6 +35,7 @@ export function makeRulesOverview(overrides: Partial<RulesOverview> = {}): Rules
     active_percentage_bp_total: 1250,
     active_fixed_total_minor: 0,
     last_salary_minor: 85_000_000,
+    monthly_salary_minor: null,
     warnings: [],
     ...overrides,
   }

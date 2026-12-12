@@ -526,7 +526,11 @@ def skipped_message(payment: SalaryPayment) -> str | None:
         ),
         "NO_ACTIVE_RULES": "The user has no active split rules, so nothing was split.",
         "NOT_ELIGIBLE": "The user's account can't split salary right now.",
-        "NO_UNALLOCATED_FUNDS": "There was no unsplit salary left to split.",
+        "INSUFFICIENT_FUNDS": (
+            "The salary balance didn't cover all of the user's active rules, so nothing was split."
+        ),
+        "NOTHING_TO_SPLIT": "None of the user's active rules could move money.",
+        "BEFORE_SALARY_DAY": "This arrived before the user's salary day, so it waits for Run Now.",
     }.get(reason, f"The automatic split didn't run ({reason}).")
 
 

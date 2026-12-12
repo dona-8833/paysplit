@@ -34,6 +34,9 @@ export type UnallocatedPayment = {
 }
 
 export type SplitsOverview = {
+  /** What's in the salary account, and what the active rules would take from it now. */
+  salary_balance_minor?: number
+  required_minor?: number
   unallocated_minor: number
   unallocated_payment_count: number
   unallocated_payments: UnallocatedPayment[]
@@ -64,6 +67,9 @@ export type RunNowPreview = {
   base_minor: number
   available_minor: number
   allocations: PreviewAllocation[]
+  /** The rules' total; when the balance is short by `shortfall_minor`, nothing moves. */
+  required_minor?: number
+  shortfall_minor?: number
   expected_allocated_minor: number
   expected_remaining_minor: number
   preview_token: string

@@ -1,6 +1,6 @@
 """Run Now, the split engine and split history (FR-18 to FR-20) over HTTP."""
 
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
 import pytest
@@ -53,7 +53,10 @@ def salary_balance(db_session: Session, user: User) -> int:
 
 
 def setup_rules(api: TestClient, db_session: Session, user: User) -> dict[str, dict]:  # type: ignore[type-arg]
-    """12.5% to Savings, ₦900,000 to Rent (too big), ₦50,000 to Mum (bank), ₦100,000 to Trip."""
+    """12.5% to Savings, ₦500,000 to Rent, ₦50,000 to Mum (bank), ₦100,000 to Trip.
+
+    From ₦850,000 the wallet rules need ₦706,250; Mum is skipped (no bank transfers yet).
+    """
     savings = new_wallet(api, "Savings")
     rent = new_wallet(api, "Rent")
     trip = new_wallet(api, "Trip")
@@ -63,7 +66,7 @@ def setup_rules(api: TestClient, db_session: Session, user: User) -> dict[str, d
             api, savings["id"], name="Savings", method="percentage", value=1250, priority=1
         ),
         "rent": new_rule(
-            api, rent["id"], name="Rent", method="fixed", value=900_000_00, priority=2
+            api, rent["id"], name="Rent", method="fixed", value=500_000_00, priority=2
         ),
         "mum": new_rule(
             api,
@@ -95,21 +98,27 @@ def test_overview_says_why_run_now_is_unavailable(
     assert overview["unallocated_minor"] == 0
     assert overview["run_now"] == {
         "allowed": False,
-        "reason_code": "NO_UNALLOCATED_FUNDS",
-        "message": "No new salary to split",
+        "reason_code": "NO_ACTIVE_RULES",
+        "message": "Activate a split rule first",
     }
     assert overview["last_execution"] is None
     assert overview["next_expected_split_date"]
 
-    pay_salary(db_session, user.id, 850_000_00)
-    assert api.get("/api/v1/splits/overview").json()["run_now"]["reason_code"] == "NO_ACTIVE_RULES"
-    # The preview still shows the salary; running it would answer NO_ACTIVE_RULES.
-    assert api.get("/api/v1/splits/run-now/preview").json()["allocations"] == []
-
+    # A rule, but an empty salary account: Run Now says how much is missing.
     activate(api, new_rule(api, new_wallet(api)["id"])["id"])
+    overview = api.get("/api/v1/splits/overview").json()
+    assert overview["run_now"] == {
+        "allowed": False,
+        "reason_code": "INSUFFICIENT_FUNDS",
+        "message": "Your salary balance is ₦0; your rules need ₦100,000",
+    }
+    assert (overview["salary_balance_minor"], overview["required_minor"]) == (0, 100_000_00)
+
+    pay_salary(db_session, user.id, 850_000_00)
     overview = api.get("/api/v1/splits/overview").json()
     assert overview["run_now"]["allowed"] is True
     assert (overview["unallocated_minor"], overview["unallocated_payment_count"]) == (850_000_00, 1)
+    assert overview["salary_balance_minor"] == 850_000_00
 
 
 def test_preview_runs_rules_in_order_and_skips_what_cant_run(
@@ -125,12 +134,13 @@ def test_preview_runs_rules_in_order_and_skips_what_cant_run(
     ]
     assert outcomes == [
         ("Savings", 106_250_00, "allocate", None),
-        ("Rent", 900_000_00, "skip", "INSUFFICIENT_FUNDS"),
+        ("Rent", 500_000_00, "allocate", None),
         ("Mum", 50_000_00, "skip", "TRANSFERS_UNAVAILABLE"),
         ("Trip", 100_000_00, "allocate", None),
     ]
-    assert preview["expected_allocated_minor"] == 206_250_00
-    assert preview["expected_remaining_minor"] == 643_750_00
+    assert (preview["required_minor"], preview["shortfall_minor"]) == (706_250_00, 0)
+    assert preview["expected_allocated_minor"] == 706_250_00
+    assert preview["expected_remaining_minor"] == 143_750_00
     assert preview["preview_token"] and preview["expires_at"]
 
 
@@ -149,17 +159,17 @@ def test_run_now_moves_money_once_per_key(api: TestClient, db_session: Session, 
     assert execution["status"] == "successful"
     assert execution["trigger"] == "manual"
     assert (execution["allocated_wallets_minor"], execution["remaining_minor"]) == (
-        206_250_00,
-        643_750_00,
+        706_250_00,
+        143_750_00,
     )
     assert [a["status"] for a in execution["allocations"]] == [
         "successful",
-        "skipped",
+        "successful",
         "skipped",
         "successful",
     ]
     assert execution["allocations"][0]["transaction"]["status"] == "successful"
-    assert execution["allocations"][1]["transaction"] is None
+    assert execution["allocations"][2]["transaction"] is None
     assert [p["id"] for p in execution["source_payments"]] == [str(payment.id)]
 
     wallets = setup["wallets"]
@@ -171,7 +181,7 @@ def test_run_now_moves_money_once_per_key(api: TestClient, db_session: Session, 
         api.get(f"/api/v1/wallets/{wallets['trip']['id']}").json()["available_balance_minor"]
         == 100_000_00
     )
-    assert salary_balance(db_session, user) == 643_750_00
+    assert salary_balance(db_session, user) == 143_750_00
     history = api.get("/api/v1/transactions", params={"wallet_id": wallets["savings"]["id"]})
     [allocation] = history.json()["items"]
     assert (allocation["type"], allocation["amount_minor"]) == ("wallet_allocation", 106_250_00)
@@ -179,10 +189,16 @@ def test_run_now_moves_money_once_per_key(api: TestClient, db_session: Session, 
     # The same key again returns the same split and moves nothing.
     replay = run(api, token)
     assert replay.json()["id"] == execution["id"]
-    assert salary_balance(db_session, user) == 643_750_00
+    assert salary_balance(db_session, user) == 143_750_00
     # A new key can't split the same salary twice.
     assert error(run(api, token, "key-2"))["code"] == "FUNDS_ALREADY_ALLOCATED"
-    assert error(api.get("/api/v1/splits/run-now/preview"))["code"] == "NO_UNALLOCATED_FUNDS"
+    # What's left (₦143,750) doesn't cover the rules (₦706,250): nothing moves.
+    again = api.get("/api/v1/splits/run-now/preview").json()
+    assert (again["shortfall_minor"], again["expected_allocated_minor"]) == (562_500_00, 0)
+    short = run(api, again["preview_token"], "key-3")
+    assert error(short)["code"] == "INSUFFICIENT_FUNDS"
+    assert error(short)["details"]["shortfall_minor"] == 562_500_00
+    assert salary_balance(db_session, user) == 143_750_00
     db_session.expire_all()
     assert db_session.get(SalaryPayment, payment.id).split_status == "split"  # type: ignore[union-attr]
 
@@ -238,11 +254,14 @@ def test_history_detail_and_rule_history(api: TestClient, db_session: Session, u
     assert api.get("/api/v1/splits/executions?status=failed").json()["items"] == []
     assert api.get("/api/v1/splits/overview").json()["last_execution"]["id"] == second["id"]
 
-    history = api.get(f"/api/v1/split-rules/{setup['rent']['id']}/executions").json()["items"]
+    history = api.get(f"/api/v1/split-rules/{setup['mum']['id']}/executions").json()["items"]
     assert [(h["execution_id"], h["status"], h["reason_code"]) for h in history] == [
-        (second["id"], "skipped", "INSUFFICIENT_FUNDS"),
-        (first["id"], "skipped", "INSUFFICIENT_FUNDS"),
+        (second["id"], "skipped", "TRANSFERS_UNAVAILABLE"),
+        (first["id"], "skipped", "TRANSFERS_UNAVAILABLE"),
     ]
+    rent = api.get("/api/v1/split-rules", params={"status": "active"}).json()
+    allocated = {r["name"]: r["allocated_this_month_minor"] for r in rent}
+    assert allocated == {"Savings": 212_500_00, "Rent": 1_000_000_00, "Mum": 0, "Trip": 200_000_00}
 
     api.delete(f"/api/v1/split-rules/{setup['trip']['id']}")
     detail = api.get(f"/api/v1/splits/executions/{first['id']}").json()
@@ -252,16 +271,92 @@ def test_history_detail_and_rule_history(api: TestClient, db_session: Session, u
     assert api.get(f"/api/v1/splits/executions/{UUID(int=1)}").status_code == 404
 
 
-def test_a_confirmed_salary_splits_automatically(
+def credit(db_session: Session, user: User, amount_minor: int, day: int) -> SalaryPayment:
+    """A salary credit that landed at noon (Lagos) on `day` of December 2026."""
+    payment = pay_salary(db_session, user.id, amount_minor)
+    payment.confirmed_at = datetime(2026, 12, day, 11, tzinfo=UTC)
+    db_session.commit()
+    return payment
+
+
+def auto_split(db_session: Session, user: User, payment: SalaryPayment):  # type: ignore[no-untyped-def]
+    db_session.expire_all()
+    found = db_session.get(User, user.id)
+    payment = db_session.get(SalaryPayment, payment.id)  # type: ignore[assignment]
+    assert found is not None and payment is not None
+    execution = service.on_salary_confirmed(db_session, found, payment)
+    db_session.commit()
+    return execution, payment.auto_split_skipped_reason
+
+
+def test_salary_on_or_after_salary_day_splits_automatically_once_a_month(
     db_session: Session, user: User, api: TestClient
 ) -> None:
     activate(api, new_rule(api, new_wallet(api)["id"], value=100_000_00)["id"])
-    pay_salary(db_session, user.id, 500_000_00)
-    db_session.expire_all()
-    execution = service.on_salary_confirmed(db_session, db_session.get(User, user.id))  # type: ignore[arg-type]
-    db_session.commit()
-    assert execution is not None and execution.trigger == "automatic"
+    # Salary day is the 25th: money that lands earlier waits for Run Now.
+    early = credit(db_session, user, 150_000_00, day=10)
+    assert auto_split(db_session, user, early) == (None, "BEFORE_SALARY_DAY")
+    waiting = api.get("/api/v1/splits/overview").json()["unallocated_payments"]
+    assert [w["reason_code"] for w in waiting] == ["BEFORE_SALARY_DAY"]
+
+    salary = credit(db_session, user, 500_000_00, day=25)
+    execution, reason = auto_split(db_session, user, salary)
+    assert execution is not None and execution.trigger == "automatic" and reason is None
     assert execution.allocated_wallets_minor == 100_000_00
-    assert salary_balance(db_session, user) == 400_000_00
-    # Nothing left to split: the next call does nothing.
-    assert service.on_salary_confirmed(db_session, db_session.get(User, user.id)) is None  # type: ignore[arg-type]
+    assert salary_balance(db_session, user) == 550_000_00
+
+    # A second credit in the same month waits for Run Now.
+    bonus = credit(db_session, user, 80_000_00, day=27)
+    assert auto_split(db_session, user, bonus) == (None, "CYCLE_ALREADY_SPLIT")
+    assert salary_balance(db_session, user) == 630_000_00
+
+
+def test_a_run_now_split_does_not_stop_the_salary_splitting(
+    db_session: Session, user: User, api: TestClient
+) -> None:
+    activate(api, new_rule(api, new_wallet(api)["id"], value=100_000_00)["id"])
+    early = credit(db_session, user, 150_000_00, day=5)
+    preview = api.get("/api/v1/splits/run-now/preview").json()
+    assert run(api, preview["preview_token"]).status_code == 200
+    assert salary_balance(db_session, user) == 50_000_00
+    db_session.expire_all()
+    assert db_session.get(SalaryPayment, early.id).split_status == "split"  # type: ignore[union-attr]
+
+    execution, _ = auto_split(db_session, user, credit(db_session, user, 500_000_00, day=25))
+    assert execution is not None and execution.trigger == "automatic"
+    assert salary_balance(db_session, user) == 450_000_00
+
+
+def test_run_now_splits_the_balance_without_new_salary(
+    db_session: Session, user: User, api: TestClient
+) -> None:
+    """Percentages are of the monthly salary baseline, even when no new salary arrived."""
+    found = db_session.get(User, user.id)
+    assert found is not None
+    found.monthly_salary_minor = 1_000_000_00
+    db_session.commit()
+    wallet = new_wallet(api)
+    activate(api, new_rule(api, wallet["id"], method="percentage", value=1000)["id"])
+    payment = pay_salary(db_session, user.id, 300_000_00)
+    db_session.expire_all()
+    db_session.get(SalaryPayment, payment.id).split_status = "split"  # type: ignore[union-attr]
+    db_session.commit()
+
+    preview = api.get("/api/v1/splits/run-now/preview").json()
+    assert preview["source_payments"] == []
+    assert (preview["base_minor"], preview["required_minor"]) == (1_000_000_00, 100_000_00)
+    ran = run(api, preview["preview_token"])
+    assert ran.status_code == 200, ran.text
+    assert ran.json()["allocated_wallets_minor"] == 100_000_00
+    assert salary_balance(db_session, user) == 200_000_00
+    summary = api.get("/api/v1/split-rules/summary").json()
+    assert summary["monthly_salary_minor"] == 1_000_000_00
+
+
+def test_a_salary_that_cannot_cover_the_rules_is_not_split(
+    db_session: Session, user: User, api: TestClient
+) -> None:
+    activate(api, new_rule(api, new_wallet(api)["id"], value=600_000_00)["id"])
+    salary = credit(db_session, user, 500_000_00, day=25)
+    assert auto_split(db_session, user, salary) == (None, "INSUFFICIENT_FUNDS")
+    assert salary_balance(db_session, user) == 500_000_00

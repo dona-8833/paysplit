@@ -1,12 +1,12 @@
 """The split engine (FR-18, FR-19): plans and runs the active rules over unsplit salary.
 
 Rules:
-- The base is every confirmed, unsplit salary payment. What can move is the base, capped by the
-  salary account's ledger balance.
-- Rules run in priority order, then creation order. A percentage is of the whole base, not of
-  what earlier rules left.
-- A rule that asks for more than is left is skipped whole (never part-paid); later, smaller
-  rules may still run. What no rule takes stays in the salary account.
+- A percentage is of the monthly salary baseline the customer gave us (falling back to the salary
+  being split, then the last salary), never of what earlier rules left.
+- What can move is the salary account's ledger balance, whether or not new salary arrived.
+- The split is all or nothing: if the balance is less than the rules ask for in total, nothing
+  moves (INSUFFICIENT_FUNDS). What no rule takes stays in the salary account.
+- Rules run in priority order, then creation order.
 - Each allocation to a wallet is one balanced ledger journal from the salary account. Bank
   transfers to beneficiaries need a payment gateway, so those rules are skipped with a reason.
 """
@@ -63,8 +63,18 @@ class Plan:
     allocations: list[PlannedAllocation] = field(default_factory=list)
 
     @property
-    def allocated_minor(self) -> int:
+    def required_minor(self) -> int:
+        """What the rules that can run ask for in total."""
         return sum(a.requested_minor for a in self.allocations if a.outcome != "skip")
+
+    @property
+    def shortfall_minor(self) -> int:
+        """How much more the salary account needs before this split may run; 0 when it can."""
+        return max(0, self.required_minor - self.available_minor)
+
+    @property
+    def allocated_minor(self) -> int:
+        return 0 if self.shortfall_minor else self.required_minor
 
     @property
     def remaining_minor(self) -> int:
@@ -109,6 +119,25 @@ def unsplit_payments(session: Session, user_id: UUID, lock: bool = False) -> lis
     return list(session.scalars(query.with_for_update() if lock else query).all())
 
 
+def last_salary_minor(session: Session, user_id: UUID) -> int | None:
+    return session.scalar(
+        select(SalaryPayment.amount_minor)
+        .where(SalaryPayment.user_id == user_id, SalaryPayment.status == "confirmed")
+        .order_by(SalaryPayment.confirmed_at.desc(), SalaryPayment.id.desc())
+        .limit(1)
+    )
+
+
+def percentage_base(session: Session, user: User, payments: list[SalaryPayment]) -> int:
+    """What percentage rules are a share of: the monthly salary baseline when the customer gave
+    one, else the salary being split, else the last salary received."""
+    if user.monthly_salary_minor:
+        return int(user.monthly_salary_minor)
+    if payments:
+        return sum(p.amount_minor for p in payments)
+    return last_salary_minor(session, user.id) or 0
+
+
 def make_plan(
     session: Session,
     user: User,
@@ -116,29 +145,45 @@ def make_plan(
     active: list[SplitRule],
     balance_minor: int,
 ) -> Plan:
-    base = sum(p.amount_minor for p in payments)
-    plan = Plan(payments, base, max(0, min(base, balance_minor)))
+    base = percentage_base(session, user, payments)
+    plan = Plan(payments, base, max(0, balance_minor))
     left = plan.available_minor
     for position, rule in enumerate(active, start=1):
         destination = rules.resolve_destination(
             session, user.id, rule.destination_type, rule.destination_id
         ) or Destination(rule.destination_type, rule.destination_id, "Removed", "other", None, True)
         requested = rules.requested_minor(rule, base)
-        entry = PlannedAllocation(position, rule, destination, requested, left, "skip")
+        entry = PlannedAllocation(position, rule, destination, requested, max(0, left), "skip")
         blocked = destination_reason(destination)
         if blocked is not None:
             entry.reason_code, entry.reason_message = blocked.code, blocked.message
         elif requested <= 0:
             entry.reason_code = "AMOUNT_TOO_SMALL"
             entry.reason_message = "This share of the salary rounds down to nothing."
-        elif requested > left:
-            entry.reason_code = "INSUFFICIENT_FUNDS"
-            entry.reason_message = "Not enough salary was left for this rule."
         else:
             entry.outcome = "allocate" if destination.type == "wallet" else "transfer"
             left -= requested
         plan.allocations.append(entry)
     return plan
+
+
+def insufficient_funds(plan: Plan) -> AppError:
+    return AppError(
+        "INSUFFICIENT_FUNDS",
+        f"Your salary balance is {naira(plan.available_minor)}, but your rules need "
+        f"{naira(plan.required_minor)}. Nothing was moved.",
+        409,
+        details={
+            "salary_balance_minor": plan.available_minor,
+            "required_minor": plan.required_minor,
+            "shortfall_minor": plan.shortfall_minor,
+        },
+    )
+
+
+def naira(minor: int) -> str:
+    whole, kobo = divmod(minor, 100)
+    return f"₦{whole:,}" + (f".{kobo:02d}" if kobo else "")
 
 
 # Run Now preview tokens: signed, short-lived, and bound to the user and the plan's fingerprint.
@@ -222,16 +267,20 @@ def execute(
     payments = unsplit_payments(session, user.id, lock=True)
     if preview is not None:
         current = {str(p.id) for p in payments}
-        if not payments or not set(preview.payment_ids) <= current:
+        if not set(preview.payment_ids) <= current:
             raise AppError("FUNDS_ALREADY_ALLOCATED", "This salary has already been split.", 409)
-    if not payments:
-        raise AppError("NO_UNALLOCATED_FUNDS", "There's no new salary to split.", 409)
     active = rules.active_rules(session, user.id)
     if not active:
         raise AppError("NO_ACTIVE_RULES", "Activate a split rule first.", 409)
     plan = make_plan(session, user, payments, active, salary.balance_minor)
     if preview is not None and plan.fingerprint() != preview.fingerprint:
         raise AppError("PREVIEW_STALE", "Something changed. Please review again.", 409)
+    if plan.shortfall_minor:
+        raise insufficient_funds(plan)
+    if plan.required_minor == 0 and not payments:
+        raise AppError(
+            "NOTHING_TO_SPLIT", "None of your active rules can move money right now.", 409
+        )
 
     execution_id = uuid4()
     executed_at = now()

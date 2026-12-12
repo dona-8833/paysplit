@@ -30,6 +30,8 @@ class DestinationOut(BaseModel):
     category: str
     masked_account: str | None
     archived: bool
+    # Beneficiaries only: "Mrs. Funke Adebayo (GTBank)".
+    bank_name: str | None = None
 
 
 class Readiness(BaseModel):
@@ -48,6 +50,8 @@ class RuleSummaryOut(BaseModel):
     status: RuleStatus
     readiness: Readiness
     created_at: datetime
+    # Moved by this rule's successful allocations since the 1st of this month (customer's time).
+    allocated_this_month_minor: int = 0
 
 
 class RuleDetailOut(RuleSummaryOut):
@@ -62,6 +66,8 @@ class RulesSummaryOut(BaseModel):
     active_percentage_bp_total: int
     active_fixed_total_minor: int
     last_salary_minor: int | None
+    # The monthly salary the customer gave us: what percentage rules are a share of.
+    monthly_salary_minor: int | None = None
     warnings: list[Notice]
 
 

@@ -45,6 +45,9 @@ class UnallocatedPaymentOut(BaseModel):
 
 
 class OverviewOut(BaseModel):
+    # What's in the salary account, and what the active rules would take from it now.
+    salary_balance_minor: int = 0
+    required_minor: int = 0
     unallocated_minor: int
     unallocated_payment_count: int
     unallocated_payments: list[UnallocatedPaymentOut] = []
@@ -78,6 +81,9 @@ class PreviewOut(BaseModel):
     base_minor: int
     available_minor: int
     allocations: list[PreviewAllocationOut]
+    # The rules' total; when the salary balance is short by shortfall_minor, nothing moves.
+    required_minor: int = 0
+    shortfall_minor: int = 0
     expected_allocated_minor: int
     expected_remaining_minor: int
     preview_token: str

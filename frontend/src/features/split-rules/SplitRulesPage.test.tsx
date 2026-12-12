@@ -18,9 +18,10 @@ const RULES = [
   makeRule({
     id: "r2",
     name: "Upkeep",
-    destination: { type: "beneficiary", id: "b1", name: "Mum", category: "family", masked_account: "******4857", archived: false },
+    destination: { type: "beneficiary", id: "b1", name: "Mum", category: "family", masked_account: "******4857", archived: false, bank_name: "GTBank" },
     method: "fixed",
     fixed_amount_minor: 5_000_000,
+    allocated_this_month_minor: 5_000_000,
     percentage_bp: null,
     priority: 2,
     readiness: { can_execute: false, reasons: [{ code: "KYC", message: "identity not verified" }] },
@@ -58,31 +59,48 @@ afterEach(() => {
 })
 
 describe("split rules page (FR-17)", () => {
-  it("lists rules in execution order with their values, status and readiness", async () => {
+  it("lists rules in execution order with value, date created and this month's total", async () => {
     api()
     renderRoute("/split-rules", <SplitRulesPage />)
     const trip = (await screen.findByRole("link", { name: "Trip savings" })).closest("[role=row]") as HTMLElement
+    const headers = screen.getAllByRole("columnheader").map((cell) => cell.textContent)
+    expect(headers.slice(1)).toEqual(["Rule Name", "Destination", "Method", "Date Created", "Allocated This Month", "Action"])
     expect(within(trip).getByText("12.5%")).toBeInTheDocument()
-    expect(within(trip).getByText("Active")).toBeInTheDocument()
+    expect(within(trip).getByText("Dec Trip Fund (wallet)")).toBeInTheDocument()
+    expect(within(trip).getByText("Dec 1, 2026 | 10:00AM")).toBeInTheDocument()
+    expect(within(trip).getByText("₦0")).toBeInTheDocument()
+    expect(within(trip).queryByText("Active")).not.toBeInTheDocument()
 
     const upkeep = screen.getByRole("link", { name: "Upkeep" }).closest("[role=row]") as HTMLElement
-    expect(within(upkeep).getByText("₦50,000.00")).toBeInTheDocument()
-    expect(within(upkeep).getByText("Mum · ******4857")).toBeInTheDocument()
+    expect(within(upkeep).getAllByText("₦50,000")).toHaveLength(2)
+    expect(within(upkeep).getByText("Mum (GTBank)")).toBeInTheDocument()
     expect(within(upkeep).getByText("Not running yet: identity not verified")).toBeInTheDocument()
-    expect(within(upkeep).queryByText("Active")).not.toBeInTheDocument()
+
+    const paused = screen.getByRole("link", { name: "Old plan" }).closest("[role=row]") as HTMLElement
+    expect(within(paused).getByText("Paused")).toBeInTheDocument()
 
     const rows = screen.getAllByRole("row").slice(1)
-    expect(rows.map((row) => within(row).getAllByRole("cell")[1].textContent)).toEqual(["1", "2", "3"])
+    expect(rows.map((row) => within(row).getByRole("link").textContent)).toEqual(["Trip savings", "Upkeep", "Old plan"])
     expect(screen.getByText("Your active rules add up to 115% of your salary.")).toBeInTheDocument()
     expect(await screen.findByText(/Next expected split:/)).toHaveTextContent(/\(estimate; splits start when your salary is confirmed\)/)
   })
 
-  it("plans the allocation from the last salary with integer maths", async () => {
+  it("plans the allocation from the monthly salary baseline with integer maths", async () => {
+    api({ "GET /split-rules/summary": ok(makeRulesOverview({ monthly_salary_minor: 100_000_000 })) })
+    renderRoute("/split-rules", <SplitRulesPage />)
+    expect(await screen.findByText("Monthly Salary Baseline")).toBeInTheDocument()
+    expect(await screen.findByText("₦1,000,000")).toBeInTheDocument()
+    // Active rules: 12.5% of ₦1,000,000 and ₦50,000.
+    expect(screen.getByText("₦175,000")).toBeInTheDocument()
+    expect(screen.getByText("₦825,000 unallocated")).toBeInTheDocument()
+  })
+
+  it("falls back to the last salary without a baseline", async () => {
     api()
     renderRoute("/split-rules", <SplitRulesPage />)
     // Active rules: 12.5% of ₦850,000 and ₦50,000.
-    expect(await screen.findByText("₦156,250.00")).toBeInTheDocument()
-    expect(screen.getByText("₦693,750.00 unallocated")).toBeInTheDocument()
+    expect(await screen.findByText("₦156,250")).toBeInTheDocument()
+    expect(screen.getByText("₦693,750 unallocated")).toBeInTheDocument()
   })
 
   it("filters by status on the server", async () => {
@@ -130,10 +148,10 @@ describe("split rules page (FR-17)", () => {
 
   it("explains why Run Now is unavailable", async () => {
     api({
-      "GET /splits/overview": ok(makeSplitsOverview({ run_now: { allowed: false, reason_code: "NO_UNALLOCATED_FUNDS", message: null } })),
+      "GET /splits/overview": ok(makeSplitsOverview({ run_now: { allowed: false, reason_code: "INSUFFICIENT_FUNDS", message: null } })),
     })
     renderRoute("/split-rules", <SplitRulesPage />)
-    expect(await screen.findByText("No new salary to split")).toBeInTheDocument()
+    expect(await screen.findByText("Your salary balance doesn't cover your rules")).toBeInTheDocument()
     expect(screen.getByRole("button", { name: "Run Now" })).toHaveAttribute("aria-disabled", "true")
   })
 })

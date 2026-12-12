@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 from app.core.exceptions import AppError
 from app.modules.salary_account import service as salary_service
 from app.modules.salary_account.models import SalaryPayment
+from app.modules.salary_account.schedule import expected_date_for_month
 from app.modules.split_rules import service as rules
 from app.modules.split_rules.models import SplitRule
 from app.modules.split_rules.schemas import DestinationOut
@@ -50,6 +51,7 @@ def destination_out(destination: Destination) -> DestinationOut:
         category=destination.category,
         masked_account=destination.masked_account,
         archived=destination.archived,
+        bank_name=destination.bank_name,
     )
 
 
@@ -128,18 +130,47 @@ def detail_out(session: Session, user: User, execution: SplitExecution) -> Execu
     )
 
 
-def run_now_allowance(session: Session, user: User) -> RunNowAllowance:
+def current_plan(session: Session, user: User) -> engine.Plan | None:
+    """What Run Now would do right now, or None without an active salary account."""
+    account = engine.active_salary_account(session, user)
+    if account is None:
+        return None
+    balance = engine.salary_ledger(session, account).balance_minor
+    payments = engine.unsplit_payments(session, user.id)
+    return engine.make_plan(session, user, payments, rules.active_rules(session, user.id), balance)
+
+
+def run_now_allowance(
+    session: Session, user: User, plan: engine.Plan | None = None
+) -> RunNowAllowance:
+    """Run Now splits what's in the salary account, new salary or not, when it covers the rules."""
     decision = check_financial_action(session, user, Action.run_split_now)
     if not decision.allowed:
         reason = (decision.details or {}).get("reason_code") or decision.code
         return RunNowAllowance(allowed=False, reason_code=str(reason), message=decision.message)
-    if not engine.unsplit_payments(session, user.id):
-        return RunNowAllowance(
-            allowed=False, reason_code="NO_UNALLOCATED_FUNDS", message="No new salary to split"
-        )
     if not rules.active_rules(session, user.id):
         return RunNowAllowance(
             allowed=False, reason_code="NO_ACTIVE_RULES", message="Activate a split rule first"
+        )
+    plan = plan or current_plan(session, user)
+    if plan is None:
+        return RunNowAllowance(
+            allowed=False,
+            reason_code="ACTION_RESTRICTED",
+            message="Your salary account isn't active",
+        )
+    if plan.required_minor == 0:
+        return RunNowAllowance(
+            allowed=False,
+            reason_code="NOTHING_TO_SPLIT",
+            message="None of your active rules can move money right now",
+        )
+    if plan.shortfall_minor:
+        return RunNowAllowance(
+            allowed=False,
+            reason_code="INSUFFICIENT_FUNDS",
+            message=f"Your salary balance is {engine.naira(plan.available_minor)}; your rules "
+            f"need {engine.naira(plan.required_minor)}",
         )
     return RunNowAllowance(allowed=True)
 
@@ -183,9 +214,16 @@ def unallocated_out(
         cycle = pay_cycle(payment)
         if not allowance.allowed and allowance.reason_code == "NO_ACTIVE_RULES":
             code, message = "NO_ACTIVE_RULES", "Activate a split rule to split this payment."
-        elif not allowance.allowed and allowance.reason_code != "NO_UNALLOCATED_FUNDS":
+        elif not allowance.allowed and allowance.reason_code == "INSUFFICIENT_FUNDS":
+            code = "INSUFFICIENT_FUNDS"
+            message = f"{allowance.message}, so nothing can be split yet."
+        elif not allowance.allowed and allowance.reason_code != "NOTHING_TO_SPLIT":
             code = "NOT_ELIGIBLE"
             message = allowance.message or "Your account can't split salary right now."
+        elif payment.auto_split_skipped_reason == "BEFORE_SALARY_DAY":
+            code = "BEFORE_SALARY_DAY"
+            message = "This arrived before your salary day, so it wasn't split automatically. "
+            message += "Use Run Now to split it."
         elif cycle in split_cycles:
             code = "CYCLE_ALREADY_SPLIT"
             message = (
@@ -209,8 +247,11 @@ def unallocated_out(
 def overview(session: Session, user: User) -> OverviewOut:
     payments = engine.unsplit_payments(session, user.id)
     last = last_execution(session, user.id)
-    allowance = run_now_allowance(session, user)
+    plan = current_plan(session, user)
+    allowance = run_now_allowance(session, user, plan)
     return OverviewOut(
+        salary_balance_minor=plan.available_minor if plan else 0,
+        required_minor=plan.required_minor if plan else 0,
         unallocated_minor=sum(p.amount_minor for p in payments),
         unallocated_payment_count=len(payments),
         unallocated_payments=unallocated_out(session, user, payments, allowance),
@@ -225,8 +266,6 @@ def preview(session: Session, user: User) -> PreviewOut:
     if account is None:
         raise AppError("ACTION_RESTRICTED", "Your salary account isn't active.", 403)
     payments = engine.unsplit_payments(session, user.id)
-    if not payments:
-        raise AppError("NO_UNALLOCATED_FUNDS", "There's no new salary to split.", 409)
     balance = engine.salary_ledger(session, account).balance_minor
     plan = engine.make_plan(session, user, payments, rules.active_rules(session, user.id), balance)
     token, expires = engine.issue_token(user, plan)
@@ -250,6 +289,8 @@ def preview(session: Session, user: User) -> PreviewOut:
             )
             for a in plan.allocations
         ],
+        required_minor=plan.required_minor,
+        shortfall_minor=plan.shortfall_minor,
         expected_allocated_minor=plan.allocated_minor,
         expected_remaining_minor=plan.remaining_minor,
         preview_token=token,
@@ -300,14 +341,28 @@ def get_owned(session: Session, user: User, execution_id: UUID) -> SplitExecutio
 
 
 def cycle_already_split(session: Session, user_id: UUID, cycle: str) -> bool:
+    """Whether this month's salary already split automatically. Run Now splits don't count, so
+    splitting other money early never stops the salary splitting when it lands."""
     return (
         session.scalar(
             select(SplitExecution.id)
-            .where(SplitExecution.user_id == user_id, SplitExecution.pay_cycle == cycle)
+            .where(
+                SplitExecution.user_id == user_id,
+                SplitExecution.pay_cycle == cycle,
+                SplitExecution.trigger.in_(("automatic", "admin")),
+            )
             .limit(1)
         )
         is not None
     )
+
+
+def before_salary_day(user: User, payment: SalaryPayment) -> bool:
+    """Whether the payment landed before the customer's salary day in its month (their time)."""
+    if user.expected_salary_day is None:
+        return False
+    landed = salary_service.local_date(user, payment.confirmed_at or payment.received_at)
+    return landed < expected_date_for_month(landed.year, landed.month, user.expected_salary_day)
 
 
 def on_salary_confirmed(
@@ -316,18 +371,21 @@ def on_salary_confirmed(
     payment: SalaryPayment | None = None,
     trigger: str = "automatic",
 ) -> SplitExecution | None:
-    """Splits a newly confirmed salary automatically, when the user may and has active rules.
+    """Splits the salary automatically when it lands on or after the salary day.
 
-    A pay cycle is split automatically once: a second salary in a month that was already split
-    waits for Run Now (CYCLE_ALREADY_SPLIT). When `payment` is given, the reason a split didn't
-    run is kept on it. Never raises: a salary that can't be split now stays unsplit for Run Now
-    or the next salary. The caller commits.
+    Once a month: the first credit on or after the customer's salary day splits; credits before
+    it (BEFORE_SALARY_DAY) and after the month's split (CYCLE_ALREADY_SPLIT) wait for Run Now.
+    Admin test pay-ins split whatever the date. When `payment` is given, the reason a split
+    didn't run is kept on it. Never raises: what can't be split now stays in the salary account
+    for Run Now. The caller commits.
     """
     reason: str | None = None
     if not can_execute_for(session, user).allowed:
         reason = "NOT_ELIGIBLE"
     elif not rules.active_rules(session, user.id):
         reason = "NO_ACTIVE_RULES"
+    elif payment is not None and trigger != "admin" and before_salary_day(user, payment):
+        reason = "BEFORE_SALARY_DAY"
     elif payment is not None and cycle_already_split(session, user.id, pay_cycle(payment)):
         reason = "CYCLE_ALREADY_SPLIT"
     if reason is not None:

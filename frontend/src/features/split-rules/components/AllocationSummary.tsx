@@ -1,4 +1,4 @@
-import { formatMinorNaira } from "@/lib/format"
+import { formatNairaWhole } from "@/lib/format"
 import { stripes } from "@/lib/stripes"
 import type { AllocationPlan } from "../format"
 
@@ -13,7 +13,7 @@ const SEGMENT_STYLES = [
 ]
 
 type AllocationSummaryProps = {
-  /** The last salary received, in kobo; null before the first one. */
+  /** The monthly salary baseline (from setup, else the last salary), in kobo; null if neither. */
   salaryMinor: number | null
   plan: AllocationPlan
 }
@@ -38,15 +38,15 @@ export function AllocationSummary({ salaryMinor, plan }: AllocationSummaryProps)
     >
       <dl className="flex flex-wrap items-start justify-between gap-x-10 gap-y-4">
         <Figure
-          label="Last Salary Received"
-          value={salaryMinor === null ? "No salary yet" : formatMinorNaira(salaryMinor)}
+          label="Monthly Salary Baseline"
+          value={salaryMinor === null ? "Not set" : formatNairaWhole(salaryMinor)}
           className="text-[36px] leading-[44px] text-[#171918]"
         />
         <div className="flex gap-10 sm:pt-1">
-          <Figure label="Total Allocated" value={formatMinorNaira(allocated)} />
+          <Figure label="Total Allocated" value={formatNairaWhole(allocated)} />
           <Figure
             label="Spend Account Remainder"
-            value={formatMinorNaira(remainder)}
+            value={formatNairaWhole(remainder)}
             className="text-[22px] leading-[27px] text-[#0f9523]"
           />
         </div>
@@ -56,7 +56,7 @@ export function AllocationSummary({ salaryMinor, plan }: AllocationSummaryProps)
         <p className="text-[#555653]">
           Allocation Progress:<span className="font-medium text-[#171918]">{percent}% of Salary</span>
         </p>
-        <p className="text-[#727272]">{formatMinorNaira(remainder)} unallocated</p>
+        <p className="text-[#727272]">{formatNairaWhole(remainder)} unallocated</p>
       </div>
 
       <div
@@ -67,7 +67,7 @@ export function AllocationSummary({ salaryMinor, plan }: AllocationSummaryProps)
         {segments.map(({ rule, amount }, index) => (
           <span
             key={rule.id}
-            title={`${rule.destination.name}: ${formatMinorNaira(amount)}`}
+            title={`${rule.destination.name}: ${formatNairaWhole(amount)}`}
             className="h-full shrink-0"
             style={{ width: `${salary ? (amount / salary) * 100 : 0}%`, background: SEGMENT_STYLES[index % SEGMENT_STYLES.length].fill }}
           />
@@ -83,13 +83,13 @@ export function AllocationSummary({ salaryMinor, plan }: AllocationSummaryProps)
               style={{ backgroundColor: SEGMENT_STYLES[index % SEGMENT_STYLES.length].dot }}
             />
             {rule.destination.name}
-            <span className="sr-only">: {formatMinorNaira(amount)}</span>
+            <span className="sr-only">: {formatNairaWhole(amount)}</span>
           </li>
         ))}
         <li className="flex items-center gap-2">
           <span aria-hidden="true" className="size-[10px] shrink-0 rounded-full bg-[#d7d7d7]" />
           Spend Balance
-          <span className="sr-only">: {formatMinorNaira(remainder)}</span>
+          <span className="sr-only">: {formatNairaWhole(remainder)}</span>
         </li>
       </ul>
     </section>

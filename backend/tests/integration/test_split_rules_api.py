@@ -58,6 +58,7 @@ def test_a_new_rule_is_a_draft_linked_to_its_wallet(api: TestClient) -> None:
         "category": "rent",
         "masked_account": None,
         "archived": False,
+        "bank_name": None,
     }
     assert rule["readiness"]["can_execute"] is False
     assert [r["code"] for r in rule["readiness"]["reasons"]] == ["RULE_DRAFT"]

@@ -78,6 +78,20 @@ describe("Run Now (FR-18)", () => {
     expect(callsTo(fetchMock, "POST", "/splits/run-now")).toHaveLength(1)
   })
 
+  it("shows the balance against what the rules need, and blocks a split the balance can't cover", async () => {
+    serveApi({
+      "GET /me/onboarding": ok(makeOnboarding()),
+      "GET /splits/run-now/preview": ok(
+        makePreview({ available_minor: 5_000_000, required_minor: 15_625_000, shortfall_minor: 10_625_000, expected_allocated_minor: 0 }),
+      ),
+    })
+    renderRoute("/", <RunNowModal open onClose={vi.fn()} />)
+    expect(await screen.findByText("Salary account balance")).toBeInTheDocument()
+    expect(screen.getByText("₦156,250.00")).toBeInTheDocument()
+    expect(screen.getByRole("alert")).toHaveTextContent("Not enough in your salary account. Add ₦106,250.00")
+    expect(screen.getByRole("button", { name: "Confirm and split" })).toBeDisabled()
+  })
+
   it("says when there's nothing to split", async () => {
     serveApi({ "GET /me/onboarding": ok(makeOnboarding()), "GET /splits/run-now/preview": fail(409, "NO_UNALLOCATED_FUNDS") })
     renderRoute("/", <RunNowModal open onClose={vi.fn()} />)

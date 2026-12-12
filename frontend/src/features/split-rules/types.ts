@@ -19,6 +19,8 @@ export type RuleDestination = {
   /** Beneficiaries only, already masked by the server. */
   masked_account: string | null
   archived: boolean
+  /** Beneficiaries only. */
+  bank_name?: string | null
 }
 
 export type Readiness = { can_execute: boolean; reasons: Notice[] }
@@ -35,6 +37,8 @@ export type RuleSummary = {
   status: RuleStatus
   readiness: Readiness
   created_at: string
+  /** Moved by this rule since the 1st of this month. */
+  allocated_this_month_minor: number
 }
 
 export type RuleDetail = RuleSummary & {
@@ -49,6 +53,8 @@ export type RulesOverview = {
   active_percentage_bp_total: number
   active_fixed_total_minor: number
   last_salary_minor: number | null
+  /** The monthly salary from setup: what percentage rules are a share of. */
+  monthly_salary_minor: number | null
   warnings: Notice[]
 }
 
@@ -80,7 +86,6 @@ export const RULE_FILTERS: { value: RuleFilter; label: string }[] = [
   { value: "all", label: "All" },
   { value: "active", label: "Active" },
   { value: "paused", label: "Paused" },
-  { value: "draft", label: "Draft" },
 ]
 
 export const PRIORITIES = Array.from({ length: 10 }, (_, index) => String(index + 1))
@@ -97,6 +102,7 @@ export function toRule<T extends RuleSummary>(raw: Raw): T {
     fixed_amount_minor: typeof raw.fixed_amount_minor === "number" ? raw.fixed_amount_minor : null,
     percentage_bp: typeof raw.percentage_bp === "number" ? raw.percentage_bp : null,
     readiness: { can_execute: readiness.can_execute === true, reasons: list<Notice>(readiness.reasons) },
+    allocated_this_month_minor: typeof raw.allocated_this_month_minor === "number" ? raw.allocated_this_month_minor : 0,
     ...("warnings" in raw || "version" in raw ? { warnings: list<Notice>(raw.warnings) } : {}),
   }
 }
@@ -106,6 +112,7 @@ export function toRulesOverview(raw: Raw): RulesOverview {
     active_percentage_bp_total: typeof raw.active_percentage_bp_total === "number" ? raw.active_percentage_bp_total : 0,
     active_fixed_total_minor: typeof raw.active_fixed_total_minor === "number" ? raw.active_fixed_total_minor : 0,
     last_salary_minor: typeof raw.last_salary_minor === "number" ? raw.last_salary_minor : null,
+    monthly_salary_minor: typeof raw.monthly_salary_minor === "number" ? raw.monthly_salary_minor : null,
     warnings: list<Notice>(raw.warnings),
   }
 }

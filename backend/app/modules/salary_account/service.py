@@ -346,6 +346,13 @@ def today_for(user: User) -> date:
     return datetime.now(zone).date()
 
 
+def local_date(user: User, moment: datetime) -> date:
+    """The calendar day `moment` falls on where the customer is."""
+    zone = ZoneInfo(TIMEZONES.get(user.country_code or "", "UTC"))
+    aware = moment if moment.tzinfo is not None else moment.replace(tzinfo=UTC)
+    return aware.astimezone(zone).date()
+
+
 # Shown before and after a salary-day change: the day is only a forecast.
 SCHEDULE_IMPACT_NOTE = (
     "This only changes when we expect your salary. Your split runs when the salary actually "

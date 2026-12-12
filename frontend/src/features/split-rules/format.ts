@@ -1,15 +1,15 @@
 import type { BadgeTone } from "@/components/common/StatusBadge"
 import { categoryLabel } from "@/features/destinations/types"
-import { formatMinorNaira } from "@/lib/format"
+import { formatMinorNaira, formatNairaWhole } from "@/lib/format"
 import { formatBp, shareOfMinor } from "@/lib/percent"
 
 import type { RuleDestination, RuleMethod, RuleStatus, RuleSummary } from "./types"
 
 type RuleAmount = { method: RuleMethod; fixed_amount_minor: number | null; percentage_bp: number | null }
 
-/** "₦50,000.00" or "12.5%". */
+/** "₦50,000" or "12.5%" (kobo only when there are some). */
 export function ruleValueText(rule: RuleAmount) {
-  return rule.method === "percentage" ? formatBp(rule.percentage_bp ?? 0) : formatMinorNaira(rule.fixed_amount_minor ?? 0)
+  return rule.method === "percentage" ? formatBp(rule.percentage_bp ?? 0) : formatNairaWhole(rule.fixed_amount_minor ?? 0)
 }
 
 /** "₦50,000.00" or "12.5%" from a preview or execution allocation's single `value`. */
@@ -24,9 +24,10 @@ export function requestedMinor(rule: RuleAmount, salaryMinor: number) {
   return rule.method === "percentage" ? shareOfMinor(salaryMinor, rule.percentage_bp ?? 0) : (rule.fixed_amount_minor ?? 0)
 }
 
-/** "Emergency Buffer (wallet)" or "Mum · ******4857". */
+/** "Emergency Buffer (wallet)", "Mrs. Funke Adebayo (GTBank)", or "Mum · ******4857" without a bank. */
 export function destinationText(destination: RuleDestination) {
   if (destination.type === "wallet") return `${destination.name} (wallet)`
+  if (destination.bank_name) return `${destination.name} (${destination.bank_name})`
   return destination.masked_account ? `${destination.name} · ${destination.masked_account}` : destination.name
 }
 

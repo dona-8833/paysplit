@@ -37,6 +37,8 @@ export function skippedText(
 const RUN_NOW_REASONS: Record<string, string> = {
   NO_UNALLOCATED_FUNDS: "No new salary to split",
   NO_ACTIVE_RULES: "Activate a split rule first",
+  INSUFFICIENT_FUNDS: "Your salary balance doesn't cover your rules",
+  NOTHING_TO_SPLIT: "None of your active rules can move money right now",
   SPLIT_IN_PROGRESS: "A split is already running",
 }
 
