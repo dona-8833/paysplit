@@ -52,7 +52,7 @@ function BottomNav() {
                 to={item.to}
                 className={({ isActive }) =>
                   cn(
-                    "relative flex flex-1 flex-col items-center justify-center gap-1 text-[11px] leading-[14px] text-[#727a90] transition-colors hover:text-blue-500",
+                    "relative flex min-w-0 flex-1 flex-col items-center justify-center gap-1 px-0.5 text-center text-[11px] leading-[14px] whitespace-nowrap text-[#727a90] max-[359px]:text-[10px] max-[359px]:tracking-[-0.2px] transition-colors hover:text-blue-500",
                     (isActive || sectionActive(item)) &&
                       "font-semibold text-blue-500 before:absolute before:top-0 before:h-[3px] before:w-10 before:rounded-b-full before:bg-blue-500",
                   )

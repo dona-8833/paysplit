@@ -74,12 +74,20 @@ export function filtersToParams(filters: TransactionFilters) {
   return params
 }
 
-export async function listTransactions(filters: TransactionFilters, cursor: string | null, limit: number): Promise<TransactionPage> {
+/** GET /transactions: continues from `cursor`, or opens numbered page `page` (never both). */
+export async function listTransactions(
+  filters: TransactionFilters,
+  cursor: string | null,
+  limit: number,
+  page?: number,
+): Promise<TransactionPage> {
   const params = filtersToParams(filters)
-  if (cursor) params.set("cursor", cursor)
+  if (page) params.set("page", String(page))
+  else if (cursor) params.set("cursor", cursor)
   params.set("limit", String(limit))
-  const page = await api.get<{ items: Raw[]; next_cursor: string | null }>(`/transactions?${params}`)
-  return { items: page.items.map(toListItem), next_cursor: page.next_cursor ?? null }
+  const result = await api.get<{ items: Raw[]; next_cursor: string | null; total?: number }>(`/transactions?${params}`)
+  const items = result.items.map(toListItem)
+  return { items, next_cursor: result.next_cursor ?? null, total: typeof result.total === "number" ? result.total : items.length }
 }
 
 export async function getTransaction(transactionId: string): Promise<TransactionDetail> {

@@ -14,7 +14,7 @@ import { formatDayRange } from "@/lib/format"
 import { statementPath } from "../api"
 import { downloadFile } from "../download"
 import { STATEMENT_PRESETS, statementRange, statementSchema, type StatementValues } from "../schemas"
-import type { StatementAccount } from "../types"
+import type { StatementAccount, StatementFormat } from "../types"
 
 /** The message for a failed statement download, in the user's terms. */
 function statementError(error: unknown) {
@@ -40,21 +40,23 @@ type StatementModalProps = {
   onClose: () => void
   /** Preselected account, e.g. the wallet whose page opened the modal. */
   account?: StatementAccount
+  /** Preselected file type. */
+  format?: StatementFormat
 }
 
 /** Download a statement of the salary account or one wallet, as CSV or PDF (FR-23). */
-export function StatementModal({ open, onClose, account = "salary" }: StatementModalProps) {
+export function StatementModal({ open, onClose, account = "salary", format = "pdf" }: StatementModalProps) {
   if (!open) return null
-  return <StatementForm account={account} onClose={onClose} />
+  return <StatementForm account={account} format={format} onClose={onClose} />
 }
 
-function StatementForm({ account, onClose }: { account: StatementAccount; onClose: () => void }) {
+function StatementForm({ account, format, onClose }: { account: StatementAccount; format: StatementFormat; onClose: () => void }) {
   const today = todayIn()
   const wallets = useWallets().data ?? []
   const initial = presetRange("this_month", today)
   const form = useForm<StatementValues>({
     resolver: zodResolver(statementSchema) as never,
-    defaultValues: { account, preset: "this_month", from: initial.from, to: initial.to, format: "pdf" },
+    defaultValues: { account, preset: "this_month", from: initial.from, to: initial.to, format },
   })
   const [status, setStatus] = useState<"idle" | "downloading" | "done">("idle")
   const [error, setError] = useState<string | null>(null)

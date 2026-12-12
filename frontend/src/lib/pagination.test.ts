@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 
-import { pageItems, paginate } from "./pagination"
+import { compactPageItems, pageItems, paginate } from "./pagination"
 
 describe("pageItems", () => {
   it("lists every page when there are few", () => {
@@ -28,5 +28,14 @@ describe("paginate", () => {
     expect(paginate(items, 9, 10).page).toBe(3)
     expect(paginate(items, 0, 10).page).toBe(1)
     expect(paginate([], 4, 10)).toEqual({ page: 1, pageCount: 1, rows: [] })
+  })
+
+  it("keeps narrow screens to first, current and last", () => {
+    expect(compactPageItems(1, 4)).toEqual([1, 2, 3, 4])
+    expect(compactPageItems(1, 205)).toEqual([1, "ellipsis-end", 205])
+    expect(compactPageItems(2, 205)).toEqual([1, 2, "ellipsis-end", 205])
+    expect(compactPageItems(50, 205)).toEqual([1, "ellipsis-start", 50, "ellipsis-end", 205])
+    expect(compactPageItems(204, 205)).toEqual([1, "ellipsis-start", 204, 205])
+    expect(compactPageItems(205, 205)).toEqual([1, "ellipsis-start", 205])
   })
 })

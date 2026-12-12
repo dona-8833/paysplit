@@ -36,6 +36,8 @@ class TransactionListItem(BaseModel):
 class TransactionPage(BaseModel):
     items: list[TransactionListItem]
     next_cursor: str | None
+    #: How many transactions match the filters, across all pages.
+    total: int
 
 
 class TransactionDetail(TransactionListItem):

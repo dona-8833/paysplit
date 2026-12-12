@@ -38,7 +38,8 @@ export function statusPresentation(
   }
   switch (displayStatus) {
     case "successful":
-      return { tone: "success", label: "Successful", waitingOnBank: false }
+      // Transactions say "Success", as in the design's status pills.
+      return { tone: "success", label: subject === "transaction" ? "Success" : "Successful", waitingOnBank: false }
     case "pending":
     case "processing":
       if (subject === "allocation") return WAITING

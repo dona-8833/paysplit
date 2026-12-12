@@ -37,10 +37,18 @@ def history(
     to: date | None = None,
     q: str | None = Query(default=None, min_length=2, max_length=64),
     cursor: str | None = None,
+    page: int | None = Query(default=None, ge=1, le=100_000),
     limit: int = Query(default=20, ge=1),
     user: User = Depends(require_email_verified),
     session: Session = Depends(get_db),
 ) -> TransactionPage:
+    if page is not None and cursor:
+        raise AppError(
+            "VALIDATION_ERROR",
+            "Use either a page number or a cursor.",
+            422,
+            fields={"page": "Not with cursor"},
+        )
     if limit > get_settings().history_page_max:
         raise AppError(
             "VALIDATION_ERROR", "The page size is too large.", 422, fields={"limit": "Too large"}
@@ -70,7 +78,7 @@ def history(
         is None
     ):
         raise AppError("NOT_FOUND", "Beneficiary not found.", 404)
-    rows, next_cursor = list_transactions(
+    rows, next_cursor, total = list_transactions(
         session,
         user.id,
         types=type or [],
@@ -82,8 +90,9 @@ def history(
         query=q.strip() if q else None,
         cursor=cursor,
         limit=limit,
+        page=page,
     )
-    return TransactionPage(items=rows, next_cursor=next_cursor)
+    return TransactionPage(items=rows, next_cursor=next_cursor, total=total)
 
 
 STATEMENTS_PER_HOUR = 20

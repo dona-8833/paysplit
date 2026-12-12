@@ -13,8 +13,9 @@ dist-ssr
 *.local
 PaySplit
 Admin.pdf
-kyc.pdf
+KYC.pdf
 Dashboard.pdf
+Transactions.pdf
 
 # Editor directories and files
 .vscode/*

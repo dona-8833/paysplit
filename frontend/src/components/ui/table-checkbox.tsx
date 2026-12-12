@@ -1,7 +1,7 @@
-import type { InputHTMLAttributes } from "react"
+import type { ComponentProps } from "react"
 import { cn } from "cn"
 
-type TableCheckboxProps = Omit<InputHTMLAttributes<HTMLInputElement>, "type">
+type TableCheckboxProps = Omit<ComponentProps<"input">, "type">
 
 /** 13px row-selection checkbox: light outline, brand fill when checked (Figma table "Checkbox"). */
 export function TableCheckbox({ className, ...props }: TableCheckboxProps) {

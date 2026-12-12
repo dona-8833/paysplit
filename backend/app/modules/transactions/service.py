@@ -6,7 +6,7 @@ from datetime import date, datetime, time, timedelta
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import or_, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
@@ -144,7 +144,12 @@ def list_transactions(
     query: str | None,
     cursor: str | None,
     limit: int,
-) -> tuple[list[TransactionListItem], str | None]:
+    page: int | None = None,
+) -> tuple[list[TransactionListItem], str | None, int]:
+    """
+    Newest first. Continue with `cursor` ("Load more"), or jump to a numbered `page`. Also
+    returns how many transactions match the filters, for "Showing 10 of 2,045".
+    """
     q = select(Transaction).where(Transaction.user_id == user_id)
     if types:
         q = q.where(Transaction.type.in_(types))
@@ -180,6 +185,7 @@ def list_transactions(
         [types, statuses, str(wallet_id), str(beneficiary_id), str(start), str(end), query],
         separators=(",", ":"),
     )
+    total = int(session.scalar(select(func.count()).select_from(q.subquery())) or 0)
     if cursor:
         at, row_id = decode_cursor(cursor, filt)
         q = q.where(
@@ -188,10 +194,11 @@ def list_transactions(
                 (Transaction.created_at == at) & (Transaction.id < row_id),
             )
         )
-    rows = session.scalars(
-        q.order_by(Transaction.created_at.desc(), Transaction.id.desc()).limit(limit + 1)
-    ).all()
+    ordered = q.order_by(Transaction.created_at.desc(), Transaction.id.desc())
+    if page is not None:
+        ordered = ordered.offset((page - 1) * limit)
+    rows = session.scalars(ordered.limit(limit + 1)).all()
     more = len(rows) > limit
     rows = rows[:limit]
     next_cursor = encode_cursor(rows[-1].created_at, rows[-1].id, filt) if more and rows else None
-    return [item(row) for row in rows], next_cursor
+    return [item(row) for row in rows], next_cursor, total

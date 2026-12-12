@@ -13,7 +13,7 @@ import {
 
 export const SEARCH_MIN_LENGTH = 2
 
-const uuidish = /^[\w-]{1,64}$/
+export const uuidish = /^[\w-]{1,64}$/
 
 /** Reads history filters from the URL; anything unknown or malformed is ignored rather than sent. */
 export function filtersFromParams(params: URLSearchParams): TransactionFilters {

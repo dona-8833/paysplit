@@ -1,6 +1,7 @@
 import { cn } from "cn"
 
-import { pageItems } from "@/lib/pagination"
+import { useMediaQuery } from "@/hooks/useMediaQuery"
+import { compactPageItems, pageItems } from "@/lib/pagination"
 
 type PaginationProps = {
   page: number
@@ -11,10 +12,12 @@ type PaginationProps = {
 
 /** Numbered page buttons with previous / next arrows (Figma table footer). */
 export function Pagination({ page, pageCount, onPageChange, className }: PaginationProps) {
+  // Seven page buttons and two arrows don't fit phones under 380px; there it shows first, current and last.
+  const narrow = useMediaQuery("(max-width: 379px)", false)
   if (pageCount <= 1) return null
 
   return (
-    <nav aria-label="Pagination" className={cn("flex items-center gap-3", className)}>
+    <nav aria-label="Pagination" className={cn("flex items-center gap-1 min-[380px]:gap-3", className)}>
       <button
         type="button"
         aria-label="Previous page"
@@ -25,7 +28,7 @@ export function Pagination({ page, pageCount, onPageChange, className }: Paginat
         <img src="/images/transactions/page-prev.svg" alt="" width={16} height={16} className="block size-4" />
       </button>
       <ol className="flex items-center gap-0">
-        {pageItems(page, pageCount).map((item) =>
+        {(narrow ? compactPageItems : pageItems)(page, pageCount).map((item) =>
           typeof item === "number" ? (
             <li key={item}>
               <button

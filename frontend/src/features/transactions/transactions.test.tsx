@@ -11,6 +11,7 @@ import { apiErrorBody, jsonResponse, renderRoute, renderRoutes, serveApi } from 
 
 import { StatementModal } from "./components/StatementModal"
 import { fetchFile, filenameFromDisposition, saveFile } from "./download"
+import { selectedTransactionsCsv } from "./selection-csv"
 import { ReceiptPage } from "./pages/ReceiptPage"
 import { TransactionDetailPage } from "./pages/TransactionDetailPage"
 import { TransactionsPage } from "./pages/TransactionsPage"
@@ -26,8 +27,8 @@ afterEach(() => {
 const ONBOARDING = jsonResponse(200, makeOnboarding({ is_complete: true, next_step: null }))
 const EMPTY_LIST = jsonResponse(200, [])
 
-function page(items = [makeTransaction()], nextCursor: string | null = null) {
-  return jsonResponse(200, { items, next_cursor: nextCursor })
+function page(items = [makeTransaction()], total = items.length) {
+  return jsonResponse(200, { items, next_cursor: null, total })
 }
 
 function urls(fetchMock: ReturnType<typeof serveApi>, part: string) {
@@ -35,19 +36,20 @@ function urls(fetchMock: ReturnType<typeof serveApi>, part: string) {
 }
 
 describe("history page (FR-22)", () => {
-  function renderHistory(entry = "/transactions", list: Response | Response[] = page()) {
+  function renderHistory(entry = "/transactions", list: Response | Response[] = page(), extra: Record<string, Response | Response[]> = {}) {
     const fetchMock = serveApi({
       "GET /me/onboarding": ONBOARDING,
       "GET /wallets": jsonResponse(200, [{ id: "w1", name: "Rent", category: "rent", archived_at: null, linked_rule: null }]),
       "GET /beneficiaries": EMPTY_LIST,
       "GET /transactions": list,
+      ...extra,
     })
     return { fetchMock, ...renderRoute("/transactions", <TransactionsPage />, entry) }
   }
 
-  it("sends URL filters to the API, repeating type and status", async () => {
-    const { fetchMock } = renderHistory("/transactions?type=fee&type=refund&status=failed&wallet_id=w1&from=2026-12-01&to=2026-12-10&q=rent")
-    await screen.findAllByText("Salary from Acme Ltd")
+  it("sends URL filters and the page to the API, and names filters the tabs don't show", async () => {
+    const { fetchMock } = renderHistory("/transactions?type=fee&type=refund&status=failed&wallet_id=w1&from=2026-12-01&to=2026-12-10&q=rent&page=2", page([makeTransaction()], 11))
+    await screen.findAllByText("Transfer from Acme Ltd")
     const params = urls(fetchMock, "/transactions")[0].searchParams
     expect(params.getAll("type")).toEqual(["fee", "refund"])
     expect(params.getAll("status")).toEqual(["failed"])
@@ -55,82 +57,96 @@ describe("history page (FR-22)", () => {
     expect(params.get("from")).toBe("2026-12-01")
     expect(params.get("to")).toBe("2026-12-10")
     expect(params.get("q")).toBe("rent")
+    expect(params.get("page")).toBe("2")
+    expect(params.get("limit")).toBe("10")
+    expect(params.has("cursor")).toBe(false)
+    expect(await screen.findByText(/Filtered by Type: Fee, Refund · Status: Failed · Wallet: Rent/)).toBeInTheDocument()
     expect(screen.getByRole("button", { name: "Clear filters" })).toBeInTheDocument()
   })
 
-  it("styles amounts by direction; failed, pending and internal never look like income", async () => {
+  it("shows the design's columns, destinations and amount colours; failed and pending never look like income", async () => {
     renderHistory(
       "/transactions",
       page([
-        makeTransaction({ id: "a", description: "Salary in" }),
-        makeTransaction({ id: "b", description: "Rent out", direction: "out", type: "beneficiary_transfer" }),
-        makeTransaction({ id: "c", description: "Move internal", direction: "internal", type: "wallet_allocation" }),
-        makeTransaction({ id: "d", description: "Failed in", display_status: "failed", status: "failed" }),
-        makeTransaction({ id: "e", description: "Waiting out", direction: "out", display_status: "retrying", is_uncertain: true }),
-        makeTransaction({ id: "f", description: "Test pay", is_test: true }),
+        makeTransaction({ id: "a", reference: "R-IN" }),
+        makeTransaction({ id: "b", reference: "R-OUT", direction: "out", type: "beneficiary_transfer", destination_label: "Funke Adebayo", category: "food" }),
+        makeTransaction({ id: "c", reference: "R-WAL", direction: "internal", type: "wallet_allocation", destination_label: "Dec Trip Fund" }),
+        makeTransaction({ id: "d", reference: "R-FAIL", display_status: "failed", status: "failed" }),
+        makeTransaction({ id: "e", reference: "R-WAIT", direction: "out", type: "beneficiary_transfer", display_status: "retrying", is_uncertain: true }),
+        makeTransaction({ id: "f", reference: "R-TEST", is_test: true }),
       ]),
     )
-    const table = await screen.findByRole("table", { name: "Transaction history" })
-    const row = (text: string) => within(table).getByRole("link", { name: text }).closest("tr")!
+    const table = await screen.findByRole("table", { name: "Transaction & Splits History" })
+    const row = (reference: string) => within(table).getByText(reference).closest("tr")!
+    const amount = (reference: string) => row(reference).querySelector(".tabular-nums")!
 
-    const income = row("Salary in").querySelector(".tabular-nums")!
-    expect(income).toHaveTextContent("+₦850,000.00")
-    expect(income).toHaveClass("text-[#0f7a2a]")
+    expect(row("R-IN")).toHaveTextContent("Transfer from Acme Ltd")
+    expect(amount("R-IN").textContent).toBe("₦850,000")
+    expect(amount("R-IN")).toHaveClass("text-[#0f9d3a]")
 
-    expect(row("Rent out").querySelector(".tabular-nums")).toHaveTextContent("−₦850,000.00")
+    expect(row("R-OUT")).toHaveTextContent("Transfer to Funke Adebayo")
+    expect(amount("R-OUT").textContent).toBe("-₦850,000")
+    expect(amount("R-OUT")).toHaveClass("text-[#e5484d]")
 
-    const internal = row("Move internal").querySelector(".tabular-nums")!
-    expect(internal.textContent).toBe("₦850,000.00")
-    expect(internal).not.toHaveClass("text-[#0f7a2a]")
+    expect(row("R-WAL")).toHaveTextContent("Dec Trip Fund Wallet")
+    expect(amount("R-WAL").textContent).toBe("-₦850,000")
+    expect(amount("R-WAL")).toHaveClass("text-blue-500")
 
-    const failed = row("Failed in").querySelector(".tabular-nums")!
-    expect(failed).toHaveClass("line-through")
-    expect(failed).not.toHaveClass("text-[#0f7a2a]")
+    expect(amount("R-FAIL")).toHaveClass("line-through")
+    expect(amount("R-FAIL")).not.toHaveClass("text-[#0f9d3a]")
 
-    const waiting = row("Waiting out")
-    expect(waiting).toHaveTextContent("Retrying")
-    expect(waiting).toHaveTextContent("Waiting for the bank. We won't pay twice.")
-    expect(waiting).not.toHaveTextContent("Failed")
+    expect(row("R-WAIT")).toHaveTextContent("Retrying")
+    expect(row("R-WAIT")).toHaveTextContent("Waiting for the bank. We won't pay twice.")
+    expect(row("R-WAIT")).not.toHaveTextContent("Failed")
 
-    expect(within(row("Test pay")).getByText("Test")).toBeInTheDocument()
+    expect(within(row("R-TEST")).getByText("Test")).toBeInTheDocument()
     expect(within(table).getAllByRole("columnheader").map((cell) => cell.textContent)).toEqual([
-      "Date and time (WAT)",
+      "",
       "Reference",
-      "Description",
-      "Type",
-      "Category or destination",
-      "From",
-      "To",
-      "Amount",
+      "Destination",
+      "Category",
+      "Date",
       "Status",
+      "Amount",
+      "Details",
     ])
+    expect(row("R-IN")).toHaveTextContent("Dec 1, 2026 | 10:00AM")
   })
 
-  it("loads more with the cursor", async () => {
-    const { fetchMock } = renderHistory("/transactions", [page([makeTransaction()], "CUR1"), page([makeTransaction({ id: "t2", description: "Second page" })])])
-    await userEvent.click(await screen.findByRole("button", { name: "Load more" }))
-    expect((await screen.findAllByText("Second page")).length).toBeGreaterThan(0)
-    expect(urls(fetchMock, "/transactions")[1].searchParams.get("cursor")).toBe("CUR1")
-    expect(screen.queryByRole("button", { name: "Load more" })).not.toBeInTheDocument()
+  it("pages with numbered buttons and shows the total", async () => {
+    const items = Array.from({ length: 10 }, (_, index) => makeTransaction({ id: `t${index}`, reference: `R-${index}` }))
+    const { fetchMock } = renderHistory("/transactions", [page(items, 2045), page([makeTransaction({ id: "p2", reference: "R-P2" })], 2045)])
+    expect(await screen.findByText("Showing 10 of 2,045 activity entries")).toBeInTheDocument()
+    await userEvent.click(screen.getByRole("button", { name: "Page 2" }))
+    expect((await screen.findAllByText("R-P2")).length).toBeGreaterThan(0)
+    expect(urls(fetchMock, "/transactions").at(-1)!.searchParams.get("page")).toBe("2")
   })
 
-  it("names the active filters when nothing matches", async () => {
-    renderHistory("/transactions?type=fee&status=pending&q=xyz", page([]))
-    expect(await screen.findByText("No transactions match your filters")).toBeInTheDocument()
-    expect(screen.getByText("Type: Fee · Status: Pending · Search: “xyz”")).toBeInTheDocument()
+  it("filters by Wallet and Beneficiary tabs", async () => {
+    const { fetchMock } = renderHistory()
+    await screen.findAllByText("Transfer from Acme Ltd")
+    expect(screen.getByRole("button", { name: "All" })).toHaveAttribute("aria-pressed", "true")
+    await userEvent.click(screen.getByRole("button", { name: "Wallet" }))
+    await waitFor(() => expect(urls(fetchMock, "/transactions").at(-1)!.searchParams.getAll("type")).toEqual(["wallet_allocation", "wallet_to_salary"]))
+    await userEvent.click(screen.getByRole("button", { name: "Beneficiary" }))
+    await waitFor(() => expect(urls(fetchMock, "/transactions").at(-1)!.searchParams.getAll("type")).toEqual(["beneficiary_transfer", "transfer_reversal"]))
+  })
+
+  it("says when nothing matches and clears filters", async () => {
+    renderHistory("/transactions?status=pending&q=xyz", page([]))
+    expect(await screen.findByText("No matching transactions")).toBeInTheDocument()
+    expect(screen.getAllByRole("button", { name: "Clear filters" }).length).toBeGreaterThan(0)
   })
 
   it("debounces search by 300 ms and ignores one character", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
     const { fetchMock } = renderHistory()
-    await screen.findAllByText("Salary from Acme Ltd")
-    const search = screen.getByLabelText("Search")
-    expect(search).toHaveAttribute("placeholder", "Search description or reference")
+    await screen.findAllByText("Transfer from Acme Ltd")
+    const search = screen.getByLabelText("Search transactions")
 
     await user.type(search, "r")
     await vi.advanceTimersByTimeAsync(400)
-    expect(screen.getByText("Type at least 2 characters")).toBeInTheDocument()
     expect(urls(fetchMock, "/transactions").some((url) => url.searchParams.has("q"))).toBe(false)
 
     await user.type(search, "e")
@@ -138,6 +154,53 @@ describe("history page (FR-22)", () => {
     expect(urls(fetchMock, "/transactions").some((url) => url.searchParams.has("q"))).toBe(false)
     await vi.advanceTimersByTimeAsync(10)
     await waitFor(() => expect(urls(fetchMock, "/transactions").at(-1)!.searchParams.get("q")).toBe("re"))
+  })
+
+  it("opens Transaction Details on a row click and exports the receipt", async () => {
+    const saved = vi.fn()
+    vi.stubGlobal("URL", Object.assign(URL, { createObjectURL: vi.fn(() => "blob:x"), revokeObjectURL: vi.fn() }))
+    HTMLAnchorElement.prototype.click = saved
+    const detail = makeTransactionDetail({
+      id: "w9",
+      reference: "PAY-20261025-9901",
+      type: "wallet_allocation",
+      direction: "internal",
+      total_minor: 150_000_00,
+      amount_minor: 150_000_00,
+      destination: { kind: "wallet", id: "w1", label: "Emergency Buffer", masked_account: null, category: null, bank_name: null, archived: false },
+    })
+    const { fetchMock } = renderHistory(
+      "/transactions",
+      page([makeTransaction({ id: "w9", reference: "PAY-20261025-9901", type: "wallet_allocation", direction: "internal", destination_label: "Emergency Buffer" })]),
+      {
+        "GET /transactions/w9": jsonResponse(200, detail),
+        "GET /transactions/w9/receipt.pdf": new Response(new Blob(["%PDF"]), { status: 200, headers: { "Content-Disposition": 'attachment; filename="r.pdf"' } }),
+      },
+    )
+    await userEvent.click(await screen.findByRole("button", { name: /View details of Emergency Buffer Wallet/ }))
+    const drawer = await screen.findByRole("dialog", { name: "Transaction Details" })
+    expect(await within(drawer).findByText("₦150,000")).toBeInTheDocument()
+    expect(within(drawer).getByText("Total Disbursed Amount")).toBeInTheDocument()
+    expect(within(drawer).getByText("Emergency Buffer")).toBeInTheDocument()
+    expect(within(drawer).getByText("Wallet")).toBeInTheDocument()
+    expect(within(drawer).getByText("Ref: PAY-20261025-9901")).toBeInTheDocument()
+    expect(within(drawer).getByText("Dec 1, 2026 at 10:00 AM")).toBeInTheDocument()
+
+    await userEvent.click(within(drawer).getByRole("button", { name: "Export" }))
+    await waitFor(() => expect(saved).toHaveBeenCalled())
+    expect(urls(fetchMock, "/receipt.pdf")).toHaveLength(1)
+
+    await userEvent.click(within(drawer).getByRole("button", { name: "Close" }))
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument())
+  })
+
+  it("keeps Export off until the transaction has succeeded", async () => {
+    renderHistory("/transactions?transaction=t1", page([makeTransaction({ display_status: "pending", status: "pending", receipt_available: false })]), {
+      "GET /transactions/t1": jsonResponse(200, makeTransactionDetail({ display_status: "pending", status: "pending", receipt_available: false })),
+    })
+    const drawer = await screen.findByRole("dialog", { name: "Transaction Details" })
+    expect(await within(drawer).findByRole("button", { name: "Export" })).toBeDisabled()
+    expect(within(drawer).getByText("Total Received Amount")).toBeInTheDocument()
   })
 })
 
@@ -358,5 +421,75 @@ describe("date helpers", () => {
     expect(addMonths("2026-01-31", 1)).toBe("2026-02-28")
     expect(formatDayRange("2026-12-01", "2026-12-31")).toBe("1–31 Dec 2026")
     expect(formatDayRange("2025-12-01", "2026-01-11")).toBe("1 Dec 2025 – 11 Jan 2026")
+  })
+})
+
+describe("export selected (FR-22)", () => {
+  it("builds CSV newest first, with plain amounts, WAT times and formula-safe text", () => {
+    const csv = selectedTransactionsCsv([
+      makeTransaction({ id: "a", reference: "R-OLD", created_at: "2026-11-30T23:30:00Z", amount_minor: 1234_56 }),
+      makeTransaction({
+        id: "b",
+        reference: "R-NEW",
+        created_at: "2026-12-01T09:00:00Z",
+        direction: "out",
+        type: "beneficiary_transfer",
+        destination_label: '=HYPERLINK("x"), Ltd',
+        fee_minor: 10_75,
+        category: "family_support",
+      }),
+    ])
+    expect(csv.startsWith("﻿")).toBe(true)
+    const lines = csv.slice(1).trimEnd().split("\r\n")
+    expect(lines[0]).toBe("Date (WAT),Reference,Destination,Type,Category,Direction,Status,Amount (NGN),Fee (NGN),Test mode")
+    expect(lines[1]).toBe('2026-12-01 10:00,R-NEW,"Transfer to =HYPERLINK(""x""), Ltd",Beneficiary transfer,Family support,Money out,Success,850000.00,10.75,No')
+    expect(lines[2]).toBe("2026-12-01 00:30,R-OLD,Transfer from Acme Ltd,Salary received,,Money in,Success,1234.56,0.00,No")
+    expect(selectedTransactionsCsv([makeTransaction({ source_label: null, description: "@SUM(A1)" })])).toContain(",'@SUM(A1),")
+  })
+
+  it("keeps the selection across pages and exports only the selected rows", async () => {
+    let blob: Blob | undefined
+    vi.stubGlobal(
+      "URL",
+      Object.assign(URL, {
+        createObjectURL: vi.fn((value: Blob) => {
+          blob = value
+          return "blob:x"
+        }),
+        revokeObjectURL: vi.fn(),
+      }),
+    )
+    HTMLAnchorElement.prototype.click = vi.fn()
+    const first = Array.from({ length: 10 }, (_, index) => makeTransaction({ id: `t${index}`, reference: `R-${index}` }))
+    serveApi({
+      "GET /me/onboarding": ONBOARDING,
+      "GET /wallets": EMPTY_LIST,
+      "GET /beneficiaries": EMPTY_LIST,
+      "GET /transactions": [page(first, 11), page([makeTransaction({ id: "p2", reference: "R-P2" })], 11)],
+    })
+    renderRoute("/transactions", <TransactionsPage />)
+    const table = await screen.findByRole("table", { name: "Transaction & Splits History" })
+    expect(screen.getByRole("button", { name: "Export Statement CSV" })).toBeInTheDocument()
+
+    await userEvent.click(within(table).getByRole("checkbox", { name: "Select R-1" }))
+    await userEvent.click(within(table).getByRole("checkbox", { name: "Select R-3" }))
+    expect(within(table).getByRole("checkbox", { name: "Select all on this page" })).toHaveProperty("indeterminate", true)
+    await userEvent.click(screen.getByRole("button", { name: "Page 2" }))
+    await userEvent.click(await within(table).findByRole("checkbox", { name: "Select R-P2" }))
+
+    await userEvent.click(screen.getByRole("button", { name: "Export 3 Selected CSV" }))
+    const text = await new Promise<string>((resolve) => {
+      const reader = new FileReader()
+      reader.onload = () => resolve(String(reader.result))
+      reader.readAsText(blob!)
+    })
+    expect(text).toContain(",R-1,")
+    expect(text).toContain(",R-3,")
+    expect(text).toContain(",R-P2,")
+    expect(text).not.toContain(",R-2,")
+    expect(text.trimEnd().split("\r\n")).toHaveLength(4)
+
+    await userEvent.click(screen.getByRole("button", { name: "Clear selection" }))
+    expect(screen.getByRole("button", { name: "Export Statement CSV" })).toBeInTheDocument()
   })
 })

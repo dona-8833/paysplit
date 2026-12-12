@@ -1,10 +1,10 @@
-import { useInfiniteQuery, useQuery } from "@tanstack/react-query"
+import { keepPreviousData, useInfiniteQuery, useQuery } from "@tanstack/react-query"
 
 import { useSignedIn } from "@/features/destinations/hooks"
 import { isApiError } from "@/lib/api-client"
 
 import { getReceipt, getTransaction, getTransactionTrace, listTransactions } from "./api"
-import { receiptKey, traceKey, transactionKey, transactionListKey } from "./keys"
+import { receiptKey, traceKey, transactionKey, transactionListKey, transactionPageKey } from "./keys"
 import type { TransactionDetail, TransactionFilters, TransactionTrace } from "./types"
 
 export const HISTORY_PAGE_SIZE = 20
@@ -18,6 +18,19 @@ export function useTransactions(filters: TransactionFilters) {
     queryFn: ({ pageParam }) => listTransactions(filters, pageParam, HISTORY_PAGE_SIZE),
     initialPageParam: null as string | null,
     getNextPageParam: (page) => page.next_cursor,
+    enabled: useSignedIn(),
+  })
+}
+
+/** Rows per numbered page of the history table. */
+export const HISTORY_TABLE_PAGE_SIZE = 10
+
+/** GET /transactions?page=N: one numbered page, keeping the last page on screen while the next loads. */
+export function useTransactionPage(filters: TransactionFilters, page: number) {
+  return useQuery({
+    queryKey: transactionPageKey(filters, page),
+    queryFn: () => listTransactions(filters, null, HISTORY_TABLE_PAGE_SIZE, page),
+    placeholderData: keepPreviousData,
     enabled: useSignedIn(),
   })
 }

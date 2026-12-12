@@ -14,6 +14,17 @@ export function pageItems(current: number, total: number): PageItem[] {
   return [1, "ellipsis-start", current - 1, current, current + 1, "ellipsis-end", total]
 }
 
+/** At most five buttons for narrow screens: first, current and last, with "…" between. */
+export function compactPageItems(current: number, total: number): PageItem[] {
+  if (total <= 5) return Array.from({ length: total }, (_, index) => index + 1)
+  const items: PageItem[] = [1]
+  if (current > 2) items.push("ellipsis-start")
+  if (current !== 1 && current !== total) items.push(current)
+  if (current < total - 1) items.push("ellipsis-end")
+  items.push(total)
+  return items
+}
+
 /** Clamps the requested page into range and returns that page's slice. */
 export function paginate<T>(items: readonly T[], requestedPage: number, pageSize: number) {
   const pageCount = Math.max(1, Math.ceil(items.length / pageSize))

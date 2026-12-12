@@ -40,7 +40,8 @@ export type TransactionListItem = {
   is_test: boolean
 }
 
-export type TransactionPage = { items: TransactionListItem[]; next_cursor: string | null }
+/** One page of history; `total` counts every transaction matching the filters. */
+export type TransactionPage = { items: TransactionListItem[]; next_cursor: string | null; total: number }
 
 export type PartyKind = "salary_account" | "wallet" | "beneficiary" | "external" | (string & {})
 
