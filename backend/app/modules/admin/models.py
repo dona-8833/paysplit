@@ -102,7 +102,9 @@ class PayinRun(Base):
     )
     id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), primary_key=True, default=uuid4)
     reference: Mapped[str] = mapped_column(String, unique=True, nullable=False)
-    user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id"), nullable=False)
+    user_id: Mapped[UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
     admin_id: Mapped[UUID] = mapped_column(ForeignKey("admins.id"), nullable=False)
     method: Mapped[str] = mapped_column(String, nullable=False)
     amount_submitted_minor: Mapped[int] = mapped_column(BigInteger, nullable=False)

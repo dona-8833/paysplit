@@ -247,6 +247,31 @@ def test_waiting_payin_can_be_cancelled(
     assert row is not None and row.closed_at is not None
 
 
+def test_deleting_a_user_deletes_their_payin_runs(
+    client: TestClient, db_session: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from sqlalchemy import delete
+
+    from app.modules.admin import payins
+    from app.modules.users.models import User
+
+    monkeypatch.setattr(payins, "method", lambda: "demo_bank")
+    body = sign_in_new(client)
+    user = make_user(db_session)
+    run = client.post(
+        "/api/v1/admin/payins",
+        json={"user_id": str(user.id), "amount_minor": 50_000_00},
+        headers={**bearer(body), "Idempotency-Key": "doomed"},
+    ).json()
+    user_id = user.id
+    db_session.expunge_all()
+
+    db_session.execute(delete(User).where(User.id == user_id))
+    db_session.commit()
+
+    assert db_session.get(PayinRun, UUID(run["id"])) is None
+
+
 def test_paystack_webhook_needs_a_signature(
     client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
