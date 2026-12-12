@@ -4,7 +4,6 @@ import { Link, Navigate, Outlet, useLocation } from "react-router"
 import { cn } from "cn"
 
 import { PageHeader } from "@/components/layout/AppShell"
-import { DESKTOP_QUERY, useMediaQuery } from "@/hooks/useMediaQuery"
 
 import { ProfileCard } from "../components/ProfileCard"
 import { SettingsNav } from "../components/SettingsNav"
@@ -48,7 +47,7 @@ export function SettingsLayout() {
             <SettingsNav />
           </aside>}
           <div className="flex min-w-0 flex-col gap-2">
-            {section && (
+            {section && !profilePage && (
               <Link
                 to="/settings"
                 className="flex w-fit items-center gap-1 rounded-[8px] px-2 py-1 font-inter text-sm leading-5 font-medium text-blue-500 hover:underline lg:hidden"
@@ -65,17 +64,10 @@ export function SettingsLayout() {
   )
 }
 
-/** /settings: the profile section on desktop; on phones, the list of sections to open. */
+/** /settings: the profile page, on phones as on desktop (Figma "Profile & Setting"). */
 export function SettingsIndexPage() {
-  const desktop = useMediaQuery(DESKTOP_QUERY)
   const { hash } = useLocation()
   // Old links like /settings#salary-schedule still land on the right section.
   if (hash === "#salary-schedule") return <Navigate to={`${settingsPath("salary-account")}#salary-schedule`} replace />
-  if (desktop) return <Navigate to={settingsPath("profile")} replace />
-  return (
-    <div className="flex flex-col gap-[9px]">
-      <ProfileCard />
-      <SettingsNav variant="list" />
-    </div>
-  )
+  return <Navigate to={settingsPath("profile")} replace />
 }

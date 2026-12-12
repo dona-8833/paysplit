@@ -99,7 +99,7 @@ afterEach(() => {
 })
 
 describe("settings navigation", () => {
-  it("opens the profile page from /settings on desktop, as the design shows it", async () => {
+  it("opens the profile page from /settings on phones and desktop, as the design shows it", async () => {
     serve()
     const { router } = renderRoutes(ROUTES, "/settings")
     await waitFor(() => expect(router.state.location.pathname).toBe("/settings/profile"))
@@ -107,6 +107,7 @@ describe("settings navigation", () => {
     expect(await screen.findByRole("button", { name: "Change password" })).toBeInTheDocument()
     expect(screen.queryByRole("link", { name: "Close account" })).not.toBeInTheDocument()
     expect(screen.queryByRole("link", { name: "Identity verification" })).not.toBeInTheDocument()
+    expect(screen.queryByRole("link", { name: "All settings" })).not.toBeInTheDocument()
   })
 
   it("keeps the section nav on the other settings pages", async () => {
