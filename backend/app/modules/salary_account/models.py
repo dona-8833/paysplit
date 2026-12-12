@@ -47,9 +47,11 @@ class SalaryAccount(Base):
 class SalaryPayment(Base):
     __tablename__ = "salary_payments"
     id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), primary_key=True, default=uuid4)
-    user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id"), nullable=False)
+    user_id: Mapped[UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
     salary_account_id: Mapped[UUID] = mapped_column(
-        ForeignKey("salary_accounts.id"), nullable=False
+        ForeignKey("salary_accounts.id", ondelete="CASCADE"), nullable=False
     )
     provider: Mapped[str] = mapped_column(String, nullable=False)
     provider_reference: Mapped[str] = mapped_column(String, nullable=False, unique=True)

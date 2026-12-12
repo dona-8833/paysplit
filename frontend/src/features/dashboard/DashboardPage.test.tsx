@@ -147,6 +147,9 @@ describe("dashboard onboarding card", () => {
     expect(
       await within(dialog).findByText("Add your phone number to finish creating your account."),
     ).toBeInTheDocument()
+    // Approved: the verification card and its tag are gone.
+    expect(within(dialog).queryByText("Identity verification")).not.toBeInTheDocument()
+    expect(screen.queryByText(/Identity verification:/)).not.toBeInTheDocument()
     expect(within(dialog).getByRole("link", { name: "Complete profile" })).toHaveAttribute("href", "/kyc/profile")
   })
 

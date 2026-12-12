@@ -239,7 +239,8 @@ function OnboardingStepsDialog({ open, onClose, onboarding }: OnboardingStepsDia
             <GroupRow key={group.id} group={group} onboarding={onboarding} onNavigate={onClose} />
           ))}
         </ol>
-        {onboarding.kyc_status !== "not_started" && (
+        {/* Shown while verification is under way or needs a retry; gone once approved. */}
+        {onboarding.kyc_status !== "not_started" && onboarding.kyc_status !== "approved" && (
           <div className="px-[19px] pb-[19px]">
             <KycStatusCard compact />
           </div>
@@ -325,7 +326,7 @@ export function OnboardingCard() {
           <p className="text-sm leading-5 text-[#171918]">
             Verify your account to unlock splitting and get a dedicated account number
           </p>
-          {data.kyc_status !== "not_started" && (
+          {data.kyc_status !== "not_started" && data.kyc_status !== "approved" && (
             <p className="flex flex-wrap items-center gap-2 text-xs leading-5 text-[#555653]">
               Identity verification: <KycStatusBadge status={data.kyc_status} />
             </p>

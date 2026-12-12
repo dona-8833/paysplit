@@ -88,4 +88,24 @@ describe("KYC wizard resumes from server progress", () => {
     expect(stepper).toHaveTextContent("Identity Verification (Not started)")
     expect(stepper).toHaveTextContent("Biometrics Liveness (Locked)")
   })
+
+  it("closes every KYC page once the identity is approved", async () => {
+    const approved = makeKycStatus({ overall_status: "approved", method: "bvn", next_action: null })
+    for (const path of ["/kyc", "/kyc/profile", "/kyc/identity", "/kyc/liveness?method=bvn"]) {
+      const { router, unmount } = renderKyc(makeOnboarding({ kyc_status: "approved" }), path, approved)
+      expect(await screen.findByTestId("location")).toHaveAttribute("data-pathname", "/dashboard")
+      expect(router.state.location.pathname).toBe("/dashboard")
+      unmount()
+    }
+  })
+
+  it("lets a rejected verification be taken again", async () => {
+    const onboarding = makeOnboarding({ kyc_status: "rejected" })
+    const rejected = makeKycStatus({
+      overall_status: "rejected",
+      next_action: { code: "START_NEW_VERIFICATION", message: null, step: "identity" },
+    })
+    renderKyc(onboarding, "/kyc/identity", rejected)
+    expect(await screen.findByText("Identity form")).toBeInTheDocument()
+  })
 })

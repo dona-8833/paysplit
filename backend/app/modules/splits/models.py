@@ -54,7 +54,9 @@ class SplitAllocation(Base):
     )
     position: Mapped[int] = mapped_column(Integer, nullable=False)
     priority: Mapped[int] = mapped_column(Integer, nullable=False)
-    rule_id: Mapped[UUID | None] = mapped_column(ForeignKey("split_rules.id"))
+    rule_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("split_rules.id", ondelete="SET NULL")
+    )
     rule_name: Mapped[str] = mapped_column(String, nullable=False)
     destination_type: Mapped[str] = mapped_column(String, nullable=False)
     destination_id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), nullable=False)

@@ -345,12 +345,23 @@ describe("return from Didit (FR-05)", () => {
       "POST /kyc/sessions/v-9/sync": ok(approved),
       "GET /kyc/status": ok(approved),
     })
-    renderAt("/onboarding/kyc/return", <KycReturnPage />)
+    const rendered = renderAt("/onboarding/kyc/return", <KycReturnPage />)
     const dialog = await screen.findByRole("dialog", { name: "Identity Approved" })
     expect(dialog).toHaveTextContent("Your BVN and liveness check have been authenticated by the provider.")
     expect(screen.getByRole("link", { name: "Continue to Setup Checklist" })).toHaveAttribute("href", "/setup")
 
+    // No status card or "Approved" tag behind it; closing leaves KYC for the dashboard.
+    expect(screen.queryByText("Identity verification")).not.toBeInTheDocument()
+    const { router } = rendered
     await userEvent.setup().keyboard("{Escape}")
-    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument())
+    await waitFor(() => expect(router.state.location.pathname).toBe("/dashboard"))
+  })
+
+  it("doesn't reopen on a later visit once approved", async () => {
+    const approved = makeKycStatus({ overall_status: "approved", method: "bvn", next_action: null })
+    serve({ ...baseRoutes, "GET /kyc/status": ok(approved) })
+    const { router } = renderAt("/onboarding/kyc/return", <KycReturnPage />)
+    await waitFor(() => expect(router.state.location.pathname).toBe("/dashboard"))
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
   })
 })

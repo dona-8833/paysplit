@@ -50,7 +50,9 @@ class Transaction(Base):
     split_execution_id: Mapped[UUID | None] = mapped_column(PGUUID(as_uuid=True))
     split_allocation_id: Mapped[UUID | None] = mapped_column(PGUUID(as_uuid=True))
     split_rule_id: Mapped[UUID | None] = mapped_column(PGUUID(as_uuid=True))
-    related_transaction_id: Mapped[UUID | None] = mapped_column(ForeignKey("transactions.id"))
+    related_transaction_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("transactions.id", ondelete="SET NULL")
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=text("now()"), nullable=False
     )

@@ -169,13 +169,14 @@ const VERIFICATION_STEPS: readonly string[] = ["identity", "liveness"]
 
 /**
  * "Complete KYC" page: server-driven stepper on the left, the routed step on the right. Also hosts
- * the return route from Didit. While a verification is in progress or in review, the status is
+ * the return route from Didit. Once the identity is approved the KYC pages can't be reopened: they
+ * redirect to the dashboard (a rejected or expired verification can still be retried here). While a verification is in progress or in review, the status is
  * polled on every KYC page.
  */
 export function KycLayout() {
   const { pathname } = useLocation()
   const onboarding = useOnboarding()
-  useKycStatus({ poll: true })
+  const kycStatus = useKycStatus({ poll: true })
   const isReturn = isReturnPath(pathname)
   const routePath = isReturn ? "liveness" : pathname.replace(/^\/kyc\/?/, "")
   const index = Math.max(0, KYC_STEPS.findIndex((step) => step.path === routePath))
@@ -187,6 +188,10 @@ export function KycLayout() {
   // screen opens and closes with the identity step (the server's liveness step lags behind it).
   const serverStep = findStep(onboarding.data, step.key === "liveness" ? "identity" : step.key)
   const isIndex = routePath === ""
+
+  // Verified: KYC is closed. Only the return page stays, to show "Identity Approved" once.
+  const approved = kycStatus.data?.overall_status === "approved" || onboarding.data?.kyc_status === "approved"
+  if (approved && !isReturn) return <Navigate to="/dashboard" replace />
 
   let body
   if (onboarding.isPending) {

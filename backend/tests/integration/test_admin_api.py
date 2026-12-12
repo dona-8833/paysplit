@@ -247,29 +247,44 @@ def test_waiting_payin_can_be_cancelled(
     assert row is not None and row.closed_at is not None
 
 
-def test_deleting_a_user_deletes_their_payin_runs(
-    client: TestClient, db_session: Session, monkeypatch: pytest.MonkeyPatch
+def test_deleting_a_user_deletes_everything_of_theirs_and_keeps_the_ledger(
+    client: TestClient, db_session: Session
 ) -> None:
-    from sqlalchemy import delete
+    from sqlalchemy import delete, func
 
-    from app.modules.admin import payins
+    from app.modules.ledger.models import LedgerJournal
+    from app.modules.transactions.models import Transaction
     from app.modules.users.models import User
 
-    monkeypatch.setattr(payins, "method", lambda: "demo_bank")
     body = sign_in_new(client)
     user = make_user(db_session)
+    customer, _ = create_access_token(user.id, user.token_version)
+    client.headers["Authorization"] = f"Bearer {customer}"
+    activate(client, new_rule(client, new_wallet(client, "Rent")["id"], value=100_000_00)["id"])
+    del client.headers["Authorization"]
     run = client.post(
         "/api/v1/admin/payins",
-        json={"user_id": str(user.id), "amount_minor": 50_000_00},
+        json={"user_id": str(user.id), "amount_minor": 500_000_00},
         headers={**bearer(body), "Idempotency-Key": "doomed"},
     ).json()
     user_id = user.id
+    assert db_session.scalar(select(func.count()).select_from(SalaryPayment)) == 1
+    assert db_session.scalar(select(func.count()).select_from(SplitExecution)) == 1
+    journals = db_session.scalar(select(func.count()).select_from(LedgerJournal))
+    assert journals
     db_session.expunge_all()
 
     db_session.execute(delete(User).where(User.id == user_id))
     db_session.commit()
 
     assert db_session.get(PayinRun, UUID(run["id"])) is None
+    assert db_session.scalar(select(func.count()).select_from(SalaryPayment)) == 0
+    assert db_session.scalar(select(func.count()).select_from(SplitExecution)) == 0
+    assert db_session.scalar(select(func.count()).select_from(Transaction)) == 0
+    # The books stay whole: journals remain, only unlinked from the deleted transactions.
+    assert db_session.scalar(select(func.count()).select_from(LedgerJournal)) == journals
+    linked = select(func.count()).where(LedgerJournal.transaction_id.is_not(None))
+    assert db_session.scalar(linked) == 0
 
 
 def test_paystack_webhook_needs_a_signature(
