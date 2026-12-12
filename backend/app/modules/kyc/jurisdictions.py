@@ -55,8 +55,18 @@ COUNTRIES: tuple[tuple[str, str, str], ...] = (
 )
 
 
+def _any_nigeria_workflow(settings: Settings) -> str:
+    """The fallback for a method without its own workflow: whichever Nigeria setting is set, as
+    before the region choice existed (DIDIT_WORKFLOW_ID_NG, else the BVN, else the NIN one)."""
+    return (
+        settings.didit_workflow_id_ng
+        or settings.didit_workflow_id_ng_bvn
+        or settings.didit_workflow_id_ng_nin
+    )
+
+
 def _nigeria_methods(settings: Settings) -> tuple[VerificationMethod, ...]:
-    fallback = settings.didit_workflow_id_ng
+    fallback = _any_nigeria_workflow(settings)
     return (
         VerificationMethod(
             "bvn",
@@ -76,7 +86,7 @@ def _nigeria_methods(settings: Settings) -> tuple[VerificationMethod, ...]:
 
 
 def _international_methods(settings: Settings) -> tuple[VerificationMethod, ...]:
-    workflow = settings.didit_workflow_id_international or settings.didit_workflow_id_ng
+    workflow = settings.didit_workflow_id_international or _any_nigeria_workflow(settings)
     return (
         VerificationMethod(
             "passport",

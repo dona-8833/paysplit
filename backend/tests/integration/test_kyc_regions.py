@@ -72,3 +72,26 @@ def test_a_number_from_another_country_is_refused(api: TestClient) -> None:
     refused = api.put("/api/v1/me/profile", json={"country_code": "GH", "phone": "08034567890"})
 
     assert refused.status_code == 422
+
+
+def test_every_method_has_a_workflow_when_only_the_bvn_and_nin_settings_are_set(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from app.modules.kyc.jurisdictions import enabled_jurisdiction, validate_workflows
+
+    monkeypatch.setenv("KYC_PROVIDER", "didit")
+    monkeypatch.setenv("DIDIT_WORKFLOW_ID_NG", "")
+    monkeypatch.setenv("DIDIT_WORKFLOW_ID_NG_BVN", "wf-bvn")
+    monkeypatch.setenv("DIDIT_WORKFLOW_ID_NG_NIN", "wf-nin")
+    monkeypatch.setenv("DIDIT_WORKFLOW_ID_INTERNATIONAL", "")
+
+    validate_workflows()  # the app starts
+    nigeria = enabled_jurisdiction("NG")
+    assert nigeria is not None
+    workflows = {m.key: m.workflow_setting for m in nigeria.methods}
+    assert workflows == {
+        "bvn": "wf-bvn",
+        "nin": "wf-nin",
+        "passport": "wf-bvn",
+        "drivers_license": "wf-bvn",
+    }
