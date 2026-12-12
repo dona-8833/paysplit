@@ -39,6 +39,14 @@ def overview(
 
     confirmed_total, confirmed_count = salary_totals()
     test_total, test_count = salary_totals(SalaryPayment.origin == "admin_test_payin")
+    paid_users = int(
+        session.scalar(
+            select(func.count(func.distinct(SalaryPayment.user_id))).where(
+                SalaryPayment.status == "confirmed"
+            )
+        )
+        or 0
+    )
     last_confirmed = session.scalar(
         select(func.max(SalaryPayment.confirmed_at)).where(SalaryPayment.status == "confirmed")
     )
@@ -75,6 +83,7 @@ def overview(
         "salary": {
             "confirmed_total_minor": confirmed_total,
             "confirmed_count": confirmed_count,
+            "confirmed_users": paid_users,
             "admin_test_payins_total_minor": test_total,
             "admin_test_payins_count": test_count,
             "last_confirmed_at": aware(last_confirmed).isoformat() if last_confirmed else None,

@@ -5,7 +5,7 @@ import type { AdminExecutionSummary } from "../users/schemas"
 export type SalaryPaymentRow = {
   id: string
   reference: string | null
-  user: { id: string; full_name: string }
+  user: { id: string; full_name: string; email?: string | null }
   amount_minor: number
   currency: string
   status: "received" | "confirmed" | "reversed"

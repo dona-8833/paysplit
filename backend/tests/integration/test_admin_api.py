@@ -210,14 +210,17 @@ def test_a_test_payin_is_booked_split_and_labelled(client: TestClient, db_sessio
     assert {item["id"] for item in listed["items"]} == {run["id"], second["id"]}
     payments = client.get("/api/v1/admin/salary-payments", headers=admin_headers).json()
     assert {item["origin"] for item in payments["items"]} == {"admin_test_payin"}
+    # The dashboard's recent payments show who was paid and "Showing n of total".
+    assert payments["total_estimate"] == 2
+    assert {item["user"]["email"] for item in payments["items"]} == {user.email}
+    recent = client.get("/api/v1/admin/salary-payments?limit=1", headers=admin_headers).json()
+    assert len(recent["items"]) == 1 and recent["total_estimate"] == 2
     detail = client.get(f"/api/v1/admin/users/{user.id}", headers=admin_headers)
     assert detail.status_code == 200 and detail.json()["counts"]["salary_payments"] == 2
-    assert (
-        client.get("/api/v1/admin/overview", headers=admin_headers).json()["salary"][
-            "admin_test_payins_count"
-        ]
-        == 2
-    )
+    salary = client.get("/api/v1/admin/overview", headers=admin_headers).json()["salary"]
+    assert salary["admin_test_payins_count"] == 2
+    # Two payments to the same customer: disbursed to one employee.
+    assert salary["confirmed_users"] == 1
 
 
 def test_waiting_payin_can_be_cancelled(

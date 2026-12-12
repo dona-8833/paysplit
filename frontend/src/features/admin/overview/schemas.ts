@@ -16,6 +16,8 @@ export type AdminOverview = {
   salary: {
     confirmed_total_minor: number
     confirmed_count: number
+    /** How many customers have had at least one confirmed salary payment. */
+    confirmed_users?: number
     admin_test_payins_total_minor: number
     admin_test_payins_count: number
     last_confirmed_at: string | null

@@ -605,7 +605,11 @@ def payment_row(session: Session, payment: SalaryPayment) -> dict[str, object]:
     return {
         "id": str(payment.id),
         "reference": transaction.reference if transaction else None,
-        "user": {"id": str(payment.user_id), "full_name": full_name(user)},
+        "user": {
+            "id": str(payment.user_id),
+            "full_name": full_name(user),
+            "email": user.email if user else None,
+        },
         "amount_minor": payment.amount_minor,
         "currency": payment.currency,
         "status": payment.status,
@@ -669,6 +673,7 @@ def payments_page(
     return {
         "items": [payment_row(session, p) for p in chosen],
         "next_cursor": str(offset + limit) if len(payments) > offset + limit else None,
+        "total_estimate": len(payments),
     }
 
 
