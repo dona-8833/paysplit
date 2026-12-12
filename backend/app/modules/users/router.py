@@ -1,9 +1,10 @@
 """User profile, country, phone, settings, and onboarding routes."""
 
+from datetime import datetime
 from uuid import UUID
 
 from fastapi import APIRouter, BackgroundTasks, Depends, Request, Response
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -11,6 +12,7 @@ from app.api.deps import current_session_family, request_ip, require_email_verif
 from app.core.exceptions import AppError
 from app.core.rate_limit import limiter
 from app.db.session import get_db
+from app.modules.audit.models import AuditLog
 from app.modules.audit.service import record
 from app.modules.auth import step_up
 from app.modules.auth.service import queue_security_alert
@@ -50,6 +52,20 @@ def _verification_started(session: Session, user: User) -> bool:
     return has_record is not None or user.kyc_status != "not_started"
 
 
+PASSWORD_EVENTS = ("auth.password_changed", "auth.password_reset")
+
+
+def password_updated_at(session: Session, user: User) -> datetime:
+    changed = session.scalar(
+        select(func.max(AuditLog.created_at)).where(
+            AuditLog.target_type == "user",
+            AuditLog.target_id == user.id,
+            AuditLog.action.in_(PASSWORD_EVENTS),
+        )
+    )
+    return changed or user.created_at
+
+
 def profile_out(session: Session, user: User) -> ProfileOut:
     masked = (
         f"{'*' * max(0, len(user.phone_e164) - 4)}{user.phone_e164[-4:]}"
@@ -80,6 +96,7 @@ def profile_out(session: Session, user: User) -> ProfileOut:
         )
         if change
         else None,
+        password_updated_at=password_updated_at(session, user),
     )
 
 

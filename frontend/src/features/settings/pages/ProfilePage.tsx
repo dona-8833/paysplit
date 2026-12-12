@@ -9,7 +9,7 @@ import { SectionError, SectionSkeleton } from "@/features/dashboard/components/S
 import { walletStyle } from "@/features/destinations/format"
 import { WalletTile } from "@/features/destinations/components/WalletTile"
 import { useWallets } from "@/features/destinations/hooks"
-import { useProfile } from "@/features/onboarding/hooks"
+import { useProfile, useTimeZone } from "@/features/onboarding/hooks"
 import { SalaryAccountView } from "@/features/salary-account/components/SalaryAccountView"
 import { TestAccountBadge } from "@/features/salary-account/components/TestMode"
 import { useSalaryAccount } from "@/features/salary-account/hooks"
@@ -134,7 +134,7 @@ function WalletsList() {
                       <span className="text-sm leading-5 text-[#555653]">{categoryLabel(wallet.category)}</span>
                     </span>
                   </span>
-                  <span className="flex shrink-0 items-center gap-2 text-xl leading-6 text-[#171918]">
+                  <span className="flex shrink-0 items-center gap-1 text-base leading-6 text-[#171918] sm:gap-2 sm:text-xl">
                     {formatNairaWhole(wallet.available_balance_minor)}
                     <ChevronRight aria-hidden="true" className="size-5" />
                   </span>
@@ -148,16 +148,30 @@ function WalletsList() {
   )
 }
 
+/** "24.04.2024": the day as the design writes it, in the user's time zone. */
+function dottedDate(value: string, timeZone: string) {
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return null
+  const parts = new Intl.DateTimeFormat("en-GB", { day: "2-digit", month: "2-digit", year: "numeric", timeZone }).formatToParts(date)
+  const part = (type: string) => parts.find((entry) => entry.type === type)?.value ?? ""
+  return `${part("day")}.${part("month")}.${part("year")}`
+}
+
 /** Password, with links to the rest of the security settings. */
 function SecurityRows() {
   const profile = useProfile()
+  const timeZone = useTimeZone()
   const [changing, setChanging] = useState(false)
+  const changedAt = profile.data?.password_updated_at
+  const lastUpdated = changedAt ? dottedDate(changedAt, timeZone ?? "Africa/Lagos") : null
   return (
     <SettingsSection title="Security" cardClassName="flex flex-col gap-4 py-[18px] font-inter">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="flex min-w-0 flex-col gap-1">
           <p className="text-base leading-6 text-[#000]">Password</p>
-          <p className="text-sm leading-5 text-[#727272]">Changing it signs you out on your other devices.</p>
+          <p className="text-sm leading-5 text-[#727272]">
+            {lastUpdated ? `Last updated ${lastUpdated}` : "Changing it signs you out on your other devices."}
+          </p>
         </div>
         <Button
           type="button"

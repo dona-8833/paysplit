@@ -345,3 +345,16 @@ def test_env_login_is_checked_on_every_sign_in(
     assert error(old)["code"] == "INVALID_CREDENTIALS"
     new = client.post(f"{AUTH}/sign-in", json={"email": EMAIL, "password": "abc"})
     assert new.status_code == 200 and new.json()["access_token"]
+
+
+def test_users_can_be_found_by_the_account_id_on_their_profile(
+    client: TestClient, db_session: Session
+) -> None:
+    headers = bearer(sign_in_new(client))
+    user = make_user(db_session)
+    make_user(db_session)
+    account_id = f"USER{user.id.hex[:8].upper()}"
+    found = client.get("/api/v1/admin/users", params={"q": account_id}, headers=headers).json()
+    assert [item["id"] for item in found["items"]] == [str(user.id)]
+    lower = client.get("/api/v1/admin/users", params={"q": account_id.lower()}, headers=headers)
+    assert [item["id"] for item in lower.json()["items"]] == [str(user.id)]

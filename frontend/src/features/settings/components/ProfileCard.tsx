@@ -4,7 +4,7 @@ import { CopyButton } from "@/components/common/CopyButton"
 import { useMe } from "@/features/auth/hooks"
 import { useProfile as useServerProfile } from "@/features/onboarding/hooks"
 import { updateProfile, useProfile } from "@/lib/profile"
-import { formatMemberSince } from "../profile-form"
+import { accountId, formatMemberSince } from "../profile-form"
 
 const MAX_PHOTO_BYTES = 5 * 1024 * 1024
 
@@ -60,10 +60,8 @@ export function ProfileCard() {
           <div className="flex items-center justify-between gap-3">
             <dt className="shrink-0 text-sm text-[#888]">Account ID:</dt>
             <dd className="flex min-w-0 items-center gap-2 text-[#000]">
-              <span className="truncate" title={me.id}>
-                {me.id}
-              </span>
-              <CopyButton value={me.id} label="account ID" icon="/images/destinations/copy.svg" />
+              <span className="truncate">{accountId(me.id)}</span>
+              <CopyButton value={accountId(me.id)} label="account ID" icon="/images/destinations/copy.svg" />
             </dd>
           </div>
         )}

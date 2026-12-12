@@ -15,6 +15,8 @@ type TextFieldProps = Omit<ComponentProps<"input">, "id"> & {
   leadingSelect?: { label: string; value: string; options: readonly string[]; onChange: (value: string) => void }
   /** A unit after the input, e.g. "%". Decorative: put the unit in the label too. */
   trailing?: ReactNode
+  /** An interactive control inside the box after the input, e.g. a "Change" button. */
+  endAction?: ReactNode
 }
 
 /** Labelled input from the design system ("Input field" / "Input with label"). */
@@ -29,6 +31,7 @@ export function TextField({
   containerClassName,
   leadingSelect,
   trailing,
+  endAction,
   "aria-describedby": describedBy,
   ...props
 }: TextFieldProps) {
@@ -92,6 +95,7 @@ export function TextField({
             {trailing}
           </span>
         )}
+        {endAction && <span className="-mr-[6px] shrink-0">{endAction}</span>}
         {revealable && (
           <button
             type="button"

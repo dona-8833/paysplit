@@ -194,6 +194,23 @@ describe("profile (FR-25)", () => {
     expect(screen.queryByRole("switch", { name: "Salary received" })).not.toBeInTheDocument()
   })
 
+  it("says when the password was last updated, in the user's time zone", async () => {
+    serve({ "GET /me/profile": ok({ ...ngProfile, password_updated_at: "2024-04-23T23:30:00Z" }) })
+    renderRoutes(ROUTES, "/settings/profile")
+    // 23:30 UTC is already the 24th in Lagos.
+    expect(await screen.findByText("Last updated 24.04.2024")).toBeInTheDocument()
+  })
+
+  it("opens the email change from inside the email field", async () => {
+    const user = userEvent.setup()
+    serve()
+    renderRoutes(ROUTES, "/settings/profile")
+    const email = await screen.findByLabelText("Email address")
+    expect(email).toHaveAccessibleDescription(/Changing it needs your password and a code sent to the new address\./)
+    await user.click(screen.getByRole("button", { name: "Change email address" }))
+    expect(await screen.findByRole("dialog")).toBeInTheDocument()
+  })
+
   it("changes the password in a dialog from the security row", async () => {
     const user = userEvent.setup()
     const fetchMock = serve({

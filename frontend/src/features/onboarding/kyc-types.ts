@@ -35,6 +35,8 @@ export type ProfileOut = {
   name_locked_reason?: string | null
   country_editable?: boolean
   pending_email_change?: PendingEmailChange | null
+  /** When the password was last changed or reset (the signup time if never). */
+  password_updated_at?: string | null
 }
 
 /** PUT /me/profile body. `phone` may be national or E.164; the server normalises it. */

@@ -1,6 +1,7 @@
 import { useEffect, useId, useMemo, useState, type ReactNode } from "react"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { useForm, useWatch } from "react-hook-form"
+import { Lock } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
 import { TextField } from "@/components/ui/text-field"
@@ -127,6 +128,8 @@ function PersonalDetailsForm({ profile }: { profile: ProfileOut }) {
                 label="First name"
                 autoComplete="given-name"
                 readOnly={!nameEditable}
+                trailing={nameNote ? <Lock aria-hidden="true" className="size-4 text-[#8d8d8d]" /> : undefined}
+                title={nameNote ?? undefined}
                 aria-describedby={nameNote ? nameNoteId : undefined}
                 error={errors.first_name?.message}
                 {...form.register("first_name")}
@@ -135,13 +138,16 @@ function PersonalDetailsForm({ profile }: { profile: ProfileOut }) {
                 label="Last name"
                 autoComplete="family-name"
                 readOnly={!nameEditable}
+                trailing={nameNote ? <Lock aria-hidden="true" className="size-4 text-[#8d8d8d]" /> : undefined}
+                title={nameNote ?? undefined}
                 aria-describedby={nameNote ? nameNoteId : undefined}
                 error={errors.last_name?.message}
                 {...form.register("last_name")}
               />
             </Row>
+            {/* The design shows no note here: the lock icon marks the fields, and screen readers get the reason. */}
             {nameNote && (
-              <p id={nameNoteId} className="font-inter text-sm leading-5 text-ink-600">
+              <p id={nameNoteId} className="sr-only">
                 {nameNote}
               </p>
             )}
@@ -149,25 +155,23 @@ function PersonalDetailsForm({ profile }: { profile: ProfileOut }) {
 
           <div className="flex flex-col gap-1.5">
             <Row>
-              <div className="flex w-full min-w-0 items-end gap-2">
-                <TextField
-                  label="Email address"
-                  type="email"
-                  readOnly
-                  value={profile.email}
-                  containerClassName="min-w-0 flex-1"
-                  aria-describedby={emailNoteId}
-                />
-                <Button
-                  type="button"
-                  variant="light-outline"
-                  className="h-[60px] shrink-0 rounded-[12px] px-4"
-                  aria-label="Change email address"
-                  onClick={() => setEmailDialog("new")}
-                >
-                  Change
-                </Button>
-              </div>
+              <TextField
+                label="Email address"
+                type="email"
+                readOnly
+                value={profile.email}
+                aria-describedby={emailNoteId}
+                endAction={
+                  <button
+                    type="button"
+                    aria-label="Change email address"
+                    onClick={() => setEmailDialog("new")}
+                    className="rounded-[8px] px-2 py-1 text-sm leading-5 font-medium text-blue-500 transition-colors hover:bg-[#eaf6ff] focus-visible:ring-3 focus-visible:ring-blue-500/30 focus-visible:outline-none"
+                  >
+                    Change
+                  </button>
+                }
+              />
               <PhoneField
                 label="Phone number"
                 dialCode={country?.dial_code ?? ""}
@@ -178,7 +182,7 @@ function PersonalDetailsForm({ profile }: { profile: ProfileOut }) {
                 {...form.register("phone")}
               />
             </Row>
-            <p id={emailNoteId} className="font-inter text-sm leading-5 text-ink-600">
+            <p id={emailNoteId} className="sr-only">
               You sign in with your email. Changing it needs your password and a code sent to the new address.
             </p>
             {profile.pending_email_change && (

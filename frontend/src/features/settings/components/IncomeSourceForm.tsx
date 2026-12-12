@@ -125,7 +125,8 @@ function IncomeFields({ schedule }: { schedule: SalarySchedule }) {
           error={errors.day}
         />
       </div>
-      <p id="income-payday-help" className="-mt-2 text-sm leading-5 text-ink-600">
+      {/* Only days some months don't have need the note; it stays available to screen readers. */}
+      <p id="income-payday-help" className={Number(values.day) >= 29 ? "-mt-2 text-sm leading-5 text-ink-600" : "sr-only"}>
         {SHORT_MONTH_HELP}
       </p>
       {errors.form && (

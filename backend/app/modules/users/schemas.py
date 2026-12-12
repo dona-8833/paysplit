@@ -74,6 +74,8 @@ class ProfileOut(BaseModel):
     name_locked_reason: str | None
     country_editable: bool
     pending_email_change: PendingEmailChangeOut | None
+    # When the password was last changed or reset; the signup time if it never was.
+    password_updated_at: datetime | None = None
 
 
 def _strip(value: object) -> object:

@@ -4,13 +4,14 @@ Nothing here changes customer data. Account numbers are always masked; beneficia
 never decrypted. Opening a user's record is audited.
 """
 
+import re
 from datetime import date, datetime, time, timedelta
 from typing import Any
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, Query, Request
-from sqlalchemy import func, or_, select
+from sqlalchemy import String, cast, func, or_, select
 from sqlalchemy.orm import Session
 
 from app.api.deps import request_ip
@@ -40,6 +41,8 @@ from app.modules.users.models import AccountClosureRequest, User
 from app.modules.wallets import service as wallet_service
 from app.modules.wallets.models import Wallet
 
+# A customer's Account ID as the profile shows it: "USER0842196A".
+ACCOUNT_ID = re.compile(r"USER([0-9A-Fa-f]{8})", re.IGNORECASE)
 router = APIRouter()
 
 LAGOS = ZoneInfo("Africa/Lagos")
@@ -164,7 +167,11 @@ def list_users(
     limit: int = Query(default=20, ge=1, le=100),
 ) -> dict[str, object]:
     query = select(User)
-    if q:
+    account_id = ACCOUNT_ID.fullmatch(q.strip()) if q else None
+    if account_id:
+        # The customer's "Account ID" (USER + the first 8 hex digits of their id).
+        query = query.where(cast(User.id, String).ilike(f"{account_id.group(1)}%"))
+    elif q:
         term = f"%{q.strip()}%"
         query = query.where(
             or_(
