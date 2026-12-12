@@ -1,14 +1,12 @@
 import { Link } from "react-router"
 
-import { CategoryTag } from "@/components/common/CategoryTag"
-import { MoneyText } from "@/components/common/MoneyText"
-import { ProgressBar } from "@/components/ui/progress-bar"
-import { barPercent } from "@/features/destinations/format"
+import { walletStyle } from "@/features/destinations/format"
 import { categoryLabel } from "@/features/transactions/labels"
+import { formatNairaWhole } from "@/lib/format"
 
 import type { DashboardWallet } from "../types"
 
-/** The user's wallets with balance and goal progress, each linking to its page. */
+/** The user's wallets as tinted, stacked rows (Figma), each linking to its page. */
 export function WalletsPanel({ wallets }: { wallets: DashboardWallet[] }) {
   return (
     <section aria-labelledby="wallets-title" className="flex min-h-[255px] flex-col overflow-hidden rounded-[24px] border border-[#e4e4e4] bg-[#f9f9f9] font-inter">
@@ -22,25 +20,24 @@ export function WalletsPanel({ wallets }: { wallets: DashboardWallet[] }) {
       </div>
 
       {wallets.length > 0 ? (
-        <ul className="flex flex-col gap-2 px-[7px] pb-[7px]">
-          {wallets.map((wallet) => {
-            const percent = barPercent(wallet.progress_percent)
+        <ul className="flex flex-col px-2">
+          {wallets.map((wallet, index) => {
+            const { tint, icon } = walletStyle(wallet.category)
             return (
-              <li key={wallet.id}>
-                <Link to={`/wallet/${encodeURIComponent(wallet.id)}`} className="flex flex-col gap-2 rounded-[18px] border border-[#e4e4e4] bg-[#fff] p-4 hover:border-blue-500">
-                  <span className="flex items-center justify-between gap-2">
-                    <span className="truncate text-sm font-medium text-[#171918]">{wallet.name}</span>
-                    <CategoryTag>{categoryLabel(wallet.category)}</CategoryTag>
+              <li key={wallet.id} className={index > 0 ? "-mt-[13px]" : undefined}>
+                <Link
+                  to={`/wallet/${encodeURIComponent(wallet.id)}`}
+                  style={{ backgroundImage: `linear-gradient(180deg, ${tint} 0%, #fff 100%)` }}
+                  className="relative flex items-center justify-between gap-3 rounded-[18px] px-4 pt-[17px] pb-[30px] transition-[filter] hover:brightness-[0.98]"
+                >
+                  <span className="flex min-w-0 items-center gap-3">
+                    <img src={icon} alt="" width={40} height={40} className="block size-10 shrink-0 rounded-[8px]" />
+                    <span className="flex min-w-0 flex-col">
+                      <span className="truncate text-base leading-5 font-medium text-[#171918]">{wallet.name}</span>
+                      <span className="text-sm leading-5 text-[#555653]">{categoryLabel(wallet.category)}</span>
+                    </span>
                   </span>
-                  <MoneyText minor={wallet.balance_minor} className="text-lg font-semibold text-[#171918]" />
-                  {wallet.target_amount_minor !== null && percent !== null && (
-                    <>
-                      <ProgressBar value={percent} label={`${wallet.name}: ${percent}% of target`} className="h-3" />
-                      <span className="text-xs text-[#555653]">
-                        {percent}% of <MoneyText minor={wallet.target_amount_minor} />
-                      </span>
-                    </>
-                  )}
+                  <span className="shrink-0 text-xl leading-6 text-[#171918]">{formatNairaWhole(wallet.balance_minor)}</span>
                 </Link>
               </li>
             )

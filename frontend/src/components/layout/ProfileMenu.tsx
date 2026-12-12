@@ -31,7 +31,7 @@ export function ProfileMenu({ open, onClose }: ProfileMenuProps) {
 
   if (confirmingSignOut) {
     return (
-      <CornerDialog open={open} onClose={close} width={400} className="font-dm-sans">
+      <CornerDialog open={open} onClose={close} width={400} blur className="font-dm-sans">
         <div className="flex flex-col gap-1 px-6 pt-[26px] pb-5">
           <CornerDialogTitle className="text-xl leading-[30px] font-medium text-[#101828]">Sign out of Paysplit?</CornerDialogTitle>
           <p className="text-sm leading-5 text-[#475467]">
@@ -63,7 +63,7 @@ export function ProfileMenu({ open, onClose }: ProfileMenuProps) {
   }
 
   return (
-    <CornerDialog open={open} onClose={close} width={400} className="font-dm-sans">
+    <CornerDialog open={open} onClose={close} width={400} blur className="font-dm-sans">
       <div className="flex items-center gap-4 px-6 pt-6 pb-[21px]">
         <img
           src={profile.avatarUrl}

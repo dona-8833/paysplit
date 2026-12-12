@@ -4,22 +4,25 @@ import { useSearchParams } from "react-router"
 import { useFirstName } from "@/features/auth/hooks"
 import { KYC_STATUS_TEXT, unlockPhrase } from "@/features/onboarding/copy"
 import { useOnboarding, useTimeZone } from "@/features/onboarding/hooks"
+import { stepPath } from "@/features/onboarding/step-routes"
+import { SALARY_SCHEDULE_PATH } from "@/features/settings/sections"
+import { useSplitRules } from "@/features/split-rules/hooks"
+import { routeFor } from "@/features/transactions/links"
 import type { Onboarding } from "@/features/onboarding/types"
 import type { SalaryAccountStatus, SalarySchedule } from "@/features/salary-account/types"
 import { StatementModal } from "@/features/transactions/components/StatementModal"
 import { formatDate, previousMonthName } from "@/lib/format"
 
-import { AttentionList } from "./components/AttentionList"
 import { CashFlowChart } from "./components/CashFlowChart"
-import { DashboardHero, SalaryAccountHero } from "./components/DashboardHero"
+import { DashboardHero, SalaryBalance, type HeroNotification } from "./components/DashboardHero"
 import { OnboardingCard } from "./components/Onboarding"
 import { OverviewCards } from "./components/OverviewCards"
 import { PeriodSelector } from "./components/PeriodSelector"
 import { RecentActivity } from "./components/RecentActivity"
 import { SalaryPartition } from "./components/SalaryPartition"
 import { SectionError, SectionSkeleton } from "./components/SectionState"
-import { SplitStatus } from "./components/SplitStatus"
 import { WalletsPanel } from "./components/WalletsPanel"
+import { periodRange } from "./format"
 import { isPeriodReady, periodFromParams, useDashboardSummary } from "./hooks"
 import type { DashboardPeriodQuery, DashboardSummary } from "./types"
 
@@ -38,22 +41,31 @@ function scheduleText(schedule: SalarySchedule | undefined) {
   return `Next expected salary: ${formatDate(date)} (estimate).`
 }
 
-/** Hero notification slides, from the user's real onboarding, account and schedule state. */
-function notificationMessages(
-  onboarding: Onboarding | undefined,
-  accountStatus: SalaryAccountStatus | undefined,
-  schedule: SalarySchedule | undefined,
-): string[] {
-  if (!onboarding) return ["Loading your updates…"]
-  const messages = []
-  const accountText = accountStatus && ACCOUNT_TEXT[accountStatus]
-  if (accountText) messages.push(accountText)
-  const salaryText = scheduleText(schedule)
-  if (salaryText) messages.push(salaryText)
-  if (onboarding.is_complete) return messages.length ? messages : ["You're all set. Split updates will appear here."]
-  if (onboarding.next_step) messages.unshift(`Next step: ${unlockPhrase(onboarding.next_step).toLowerCase()}.`)
-  messages.push(KYC_STATUS_TEXT[onboarding.kyc_status])
-  return messages
+/**
+ * Hero notification slides, from the user's real onboarding, account, schedule and what needs
+ * attention; each links to where it's dealt with.
+ */
+function notificationMessages(onboarding: Onboarding | undefined, summary: DashboardSummary | undefined): HeroNotification[] {
+  if (!onboarding) return [{ text: "Loading your updates…", to: "/dashboard" }]
+  const messages: HeroNotification[] = []
+  if (!onboarding.is_complete && onboarding.next_step) {
+    messages.push({
+      text: `Welcome to Paysplit. Your next step: ${unlockPhrase(onboarding.next_step).toLowerCase()}.`,
+      to: stepPath(onboarding.next_step),
+    })
+  }
+  const accountText = summary && ACCOUNT_TEXT[summary.salary_account.status]
+  if (accountText) messages.push({ text: accountText, to: "/salary-account" })
+  for (const item of summary?.attention ?? []) {
+    if (item.code === "SALARY_ACCOUNT_NOT_READY") continue
+    messages.push({ text: item.message, to: routeFor(item.link?.kind, item.link?.id) ?? "/transactions" })
+  }
+  const salaryText = scheduleText(summary?.schedule)
+  if (salaryText) messages.push({ text: salaryText, to: SALARY_SCHEDULE_PATH })
+  if (!onboarding.is_complete && onboarding.kyc_status !== "approved") {
+    messages.push({ text: KYC_STATUS_TEXT[onboarding.kyc_status], to: "/kyc" })
+  }
+  return messages.length ? messages : [{ text: "You're all set. Split updates will appear here.", to: "/transactions" }]
 }
 
 type SummarySectionProps = {
@@ -108,52 +120,46 @@ export function DashboardPage() {
   )
 
   const summary = query.data
+  const activeRules = useSplitRules("active").data?.length
+  const periodControl = (
+    <PeriodSelector
+      value={period}
+      onChange={setPeriod}
+      rangeLabel={summary ? periodRange(summary.period.from, summary.period.to) : undefined}
+    />
+  )
 
   return (
     <div className="flex w-full flex-col items-center">
       <DashboardHero
         firstName={firstName}
-        notifications={notificationMessages(onboarding.data, summary?.salary_account.status, summary?.schedule)}
+        notifications={notificationMessages(onboarding.data, summary)}
         onDownloadStatement={() => setStatementOpen(true)}
       />
 
-      <div className="flex w-full max-w-[1440px] flex-col gap-5 px-4 md:px-9">
+      <div className="flex w-full max-w-[1440px] flex-col gap-5 px-4 pb-10 md:px-9">
         <OnboardingCard />
 
-        <div className="flex flex-wrap items-end justify-between gap-4 pt-5">
-          <h2 className="font-arimo text-2xl leading-8 text-[#000]">Overview</h2>
-          <PeriodSelector value={period} onChange={setPeriod} />
-        </div>
-        {!ready && summary === undefined && (
-          <p className="text-sm text-[#555653]">Choose a start and end date to see your totals.</p>
-        )}
-
-        <div className="grid gap-5 xl:grid-cols-[minmax(0,420px)_minmax(0,1fr)] xl:items-start">
-          <SummarySection query={query} what="your salary account" lines={4}>
-            {(data) => <SalaryAccountHero account={data.salary_account} balances={data.balances} />}
+        <div className="grid gap-5 pt-5 xl:grid-cols-[minmax(0,1fr)_minmax(0,920px)] xl:items-end">
+          <SummarySection query={query} what="your salary account" lines={3}>
+            {(data) => <SalaryBalance account={data.salary_account} balances={data.balances} />}
           </SummarySection>
           <SummarySection query={query} what="your totals" lines={4}>
-            {(data) => <OverviewCards summary={data} />}
+            {(data) => <OverviewCards summary={data} activeRules={activeRules} />}
           </SummarySection>
         </div>
-
-        <SummarySection query={query} what="what needs your attention" lines={2}>
-          {(data) => <AttentionList items={data.attention} />}
-        </SummarySection>
-
-        <SummarySection query={query} what="your salary schedule" lines={2}>
-          {(data) => <SplitStatus summary={data} />}
-        </SummarySection>
+        {/* Without figures yet the chart, and the period control in it, isn't shown: offer the dates here. */}
+        {!ready && summary === undefined && periodControl}
 
         <div className="grid gap-x-[17px] gap-y-4 rounded-[32px] border border-[#e4e4e4] bg-[#fff] p-4 md:-mx-[17px] xl:grid-cols-[minmax(0,1fr)_420px] xl:pl-[17px]">
           <SummarySection query={query} what="your cash flow" lines={6}>
-            {(data) => <CashFlowChart flow={data.monthly_flow} />}
+            {(data) => <CashFlowChart flow={data.monthly_flow} salaryMinor={data.period_totals.salary_received_minor} period={periodControl} />}
           </SummarySection>
-          <SummarySection query={query} what="your last split" lines={4}>
-            {(data) => <SalaryPartition execution={data.last_execution} timeZone={timeZone} />}
+          <SummarySection query={query} what="your salary partition" lines={4}>
+            {(data) => <SalaryPartition totals={data.period_totals} />}
           </SummarySection>
           <SummarySection query={query} what="your recent activity" lines={5}>
-            {(data) => <RecentActivity splits={data.recent_splits} transactions={data.recent_transactions} timeZone={timeZone} />}
+            {(data) => <RecentActivity transactions={data.recent_transactions} timeZone={timeZone} />}
           </SummarySection>
           <SummarySection query={query} what="your wallets" lines={4}>
             {(data) => <WalletsPanel wallets={data.wallets} />}

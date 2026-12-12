@@ -2,112 +2,114 @@ import type { ReactNode } from "react"
 import { cn } from "cn"
 import { Link } from "react-router"
 
-import { MoneyText } from "@/components/common/MoneyText"
+import { SALARY_SCHEDULE_PATH } from "@/features/settings/sections"
+import { formatNairaWhole } from "@/lib/format"
 
-import { PERIOD_NAMES } from "../hooks"
 import type { DashboardSummary } from "../types"
 
 type CardProps = {
   title: string
-  /** When the figure is from: the period ("This month · 1–31 Dec 2026") or "Right now". */
-  when: string
-  to?: string
+  to: string
   value: ReactNode
-  children?: ReactNode
+  /** The two notes under the figure: left and right. */
+  notes: [ReactNode, ReactNode]
 }
 
-/** Light-blue overview card (Figma "Overview"): title, when the figure is from, the figure, notes. */
-function OverviewCard({ title, when, to, value, children }: CardProps) {
-  const body = (
-    <>
-      <div className="flex items-center justify-between gap-2">
+/** Light-blue overview card (Figma): title with a chevron, the figure, two notes below. */
+function OverviewCard({ title, to, value, notes }: CardProps) {
+  return (
+    <Link
+      to={to}
+      className="group flex min-h-[160px] min-w-0 flex-col rounded-[20px] bg-[linear-gradient(180deg,#eaf6ff_0%,rgb(234_246_255/0%)_100%)] px-5 pt-5 pb-4 font-inter transition-shadow hover:shadow-[0_4px_16px_rgb(51_167_245/12%)]"
+    >
+      <span className="flex items-center justify-between gap-2">
         <h3 className="truncate text-base leading-5 text-[#171918]">{title}</h3>
-        {to && <img src="/images/dashboard/chevron-right.svg" alt="" width={20} height={20} className="block size-5 transition-transform group-hover:translate-x-0.5" />}
-      </div>
-      <p className="mt-1 text-xs leading-4 text-[#555653]">{when}</p>
-      <p className="mt-5 truncate text-[28px] leading-[34px] font-semibold text-[#171918]">{value}</p>
-      {children && <div className="mt-2 flex flex-col gap-1 text-sm leading-[18px] text-[#555653]">{children}</div>}
-    </>
-  )
-  const className =
-    "group flex min-h-[168px] min-w-0 flex-col rounded-[20px] bg-[linear-gradient(180deg,#eaf6ff_0%,rgb(234_246_255/0%)_100%)] px-5 pt-5 pb-4 font-inter"
-  return to ? (
-    <Link to={to} className={cn(className, "transition-shadow hover:shadow-[0_4px_16px_rgb(51_167_245/12%)]")}>
-      {body}
+        <img
+          src="/images/dashboard/chevron-right.svg"
+          alt=""
+          width={20}
+          height={20}
+          className="block size-5 transition-transform group-hover:translate-x-0.5"
+        />
+      </span>
+      <span className="mt-[42px] truncate text-[32px] leading-[39px] font-semibold text-[#171918]">{value}</span>
+      <span className="mt-[11px] flex items-center justify-between gap-2 text-sm leading-5 text-[#555653]">
+        {notes[0]}
+        {notes[1]}
+      </span>
     </Link>
-  ) : (
-    <div className={className}>{body}</div>
   )
 }
 
-type OverviewCardsProps = { summary: DashboardSummary }
+/** "Fund Status": whether salary is in the account waiting to be split. */
+function FundStatus({ available }: { available: boolean }) {
+  return (
+    <span
+      className={cn(
+        "rounded-full px-2 py-0.5 text-xs leading-4",
+        available ? "bg-[#e8f7ec] text-[#0f7a2a]" : "bg-[#ffe9e9] text-[#c4322f]",
+      )}
+    >
+      {available ? "Available" : "Unavailable"}
+    </span>
+  )
+}
 
-/**
- * Period totals and current balances. Each period figure names its period; success-only figures
- * never include pending or in-confirmation money, which get their own muted lines.
- */
-export function OverviewCards({ summary }: OverviewCardsProps) {
-  const { period, period_totals: totals, balances, salary_in_confirmation: confirming } = summary
-  const when = `${PERIOD_NAMES[period.key] ?? "Period"} · ${period.label}`
+/** "Nov 25, 2026" from "2026-11-25". */
+function shortDate(value: string) {
+  const date = new Date(`${value}T12:00:00Z`)
+  if (Number.isNaN(date.getTime())) return value
+  return new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" }).format(date)
+}
+
+type OverviewCardsProps = {
+  summary: DashboardSummary
+  /** Active split rules, once loaded. */
+  activeRules: number | undefined
+}
+
+/** Split Allocation, Total in Wallets and Expected Next Split Run (Figma). */
+export function OverviewCards({ summary, activeRules }: OverviewCardsProps) {
+  const { period_totals: totals, balances, schedule, wallets } = summary
+  const salary = totals.salary_received_minor
+  // Whole percent of the salary that was split; none when no salary arrived.
+  const share = salary > 0 ? Math.round((totals.total_allocated_minor / salary) * 100) : null
+  const targets = wallets.filter((wallet) => wallet.target_amount_minor !== null).length
+  const nextSplit = schedule.next_expected_split_date
 
   return (
-    <section aria-label="Account overview" className="grid gap-5 sm:grid-cols-2 2xl:grid-cols-4">
+    <section aria-label="Account overview" className="grid min-w-0 gap-5 sm:grid-cols-3">
       <OverviewCard
-        title="Salary received"
-        when={when}
-        to="/transactions?type=salary_credit"
-        value={<MoneyText minor={totals.salary_received_minor} />}
-      >
-        <span>
-          {totals.salary_received_count} {totals.salary_received_count === 1 ? "payment" : "payments"}
-        </span>
-        {confirming.count > 0 && (
-          <span>
-            <MoneyText minor={confirming.amount_minor} /> being confirmed
-          </span>
-        )}
-        {totals.moved_back_from_wallets_minor > 0 && (
-          <span>
-            Moved back from wallets: <MoneyText minor={totals.moved_back_from_wallets_minor} />
-          </span>
-        )}
-        {totals.returned_to_salary_minor > 0 && (
-          <span>
-            Returned transfers: <MoneyText minor={totals.returned_to_salary_minor} />
-          </span>
-        )}
-      </OverviewCard>
-
-      <OverviewCard title="Total allocated" when={`${when} · successful only`} to="/splits" value={<MoneyText minor={totals.total_allocated_minor} />}>
-        <span>
-          Wallets <MoneyText minor={totals.allocated_to_wallets_minor} /> · Beneficiaries{" "}
-          <MoneyText minor={totals.transferred_to_beneficiaries_minor} />
-        </span>
-        {totals.fees_charged_minor > 0 && (
-          <span>
-            Fees: <MoneyText minor={totals.fees_charged_minor} />
-          </span>
-        )}
-      </OverviewCard>
-
-      <OverviewCard title="Total in Wallets" when="Right now" to="/wallet" value={<MoneyText minor={balances.wallets_total_minor} />}>
-        <span>
-          {summary.wallets.length} {summary.wallets.length === 1 ? "wallet" : "wallets"}
-        </span>
-      </OverviewCard>
-
+        title="Split Allocation"
+        to="/splits"
+        value={formatNairaWhole(totals.total_allocated_minor)}
+        notes={[
+          <span key="rules">
+            {activeRules === undefined ? "" : activeRules === 0 ? "No set rule" : `${activeRules} Split running`}
+          </span>,
+          <span key="share" className="flex items-center gap-1 text-[#0f9d2d]">
+            <img src="/images/dashboard/arrow-up-green.svg" alt="" width={16} height={16} className="block size-4" />
+            {share === null ? "-" : `${share}% of Salary`}
+          </span>,
+        ]}
+      />
       <OverviewCard
-        title="Remaining in salary account"
-        when="Right now"
-        value={balances.salary_account_minor === null ? "—" : <MoneyText minor={balances.salary_account_minor} />}
-      >
-        {balances.salary_account_minor === null && <span>Available once your salary account is active</span>}
-        {balances.pending_outgoing_minor > 0 && (
-          <span className="text-ink-500">
-            <MoneyText minor={balances.pending_outgoing_minor} /> on its way to beneficiaries
-          </span>
-        )}
-      </OverviewCard>
+        title="Total in Wallets"
+        to="/wallet"
+        value={formatNairaWhole(balances.wallets_total_minor)}
+        notes={[
+          <span key="active">Active wallets</span>,
+          <span key="targets" className="text-[#171918]">
+            {wallets.length === 0 ? "No wallet created" : `${targets} Target ${targets === 1 ? "wallet" : "wallets"}`}
+          </span>,
+        ]}
+      />
+      <OverviewCard
+        title="Expected Next Split Run"
+        to={SALARY_SCHEDULE_PATH}
+        value={nextSplit ? shortDate(nextSplit) : "-"}
+        notes={[<span key="label">Fund Status:</span>, <FundStatus key="status" available={balances.unallocated_salary_minor > 0} />]}
+      />
     </section>
   )
 }

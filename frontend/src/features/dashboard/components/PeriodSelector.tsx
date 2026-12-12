@@ -11,18 +11,23 @@ const controlClass =
 type PeriodSelectorProps = {
   value: DashboardPeriodQuery
   onChange: (next: DashboardPeriodQuery) => void
+  /** The loaded period's dates, e.g. "Dec 01 - Dec 09"; shown on the control. */
+  rangeLabel?: string
 }
 
 /** The period the dashboard's totals cover; kept in the URL as ?period= (and from/to for Custom). */
-export function PeriodSelector({ value, onChange }: PeriodSelectorProps) {
+export function PeriodSelector({ value, onChange, rangeLabel }: PeriodSelectorProps) {
   const ids = { period: useId(), from: useId(), to: useId() }
   const today = todayIn()
   const invalid = value.key === "custom" && value.from && value.to && value.from > value.to
 
   return (
     <div className="flex flex-wrap items-end gap-3 font-inter">
-      <div className="flex flex-col gap-1">
-        <label htmlFor={ids.period} className="text-xs leading-4 text-[#555653]">
+      {/* Figma's date pill: it shows the dates; the native select over it picks the period. */}
+      <div className="relative flex h-10 items-center gap-2 rounded-[12px] border border-[#e4e4e4] bg-[#f9f9f9] pr-3 pl-4 text-sm leading-5 text-[#171918] focus-within:border-blue-500 focus-within:ring-3 focus-within:ring-blue-500/20">
+        <span aria-hidden="true">{rangeLabel ?? PERIOD_NAMES[value.key]}</span>
+        <img src="/images/dashboard/chevron-down.svg" alt="" width={16} height={16} className="block size-4" />
+        <label htmlFor={ids.period} className="sr-only">
           Period
         </label>
         <select
@@ -32,7 +37,7 @@ export function PeriodSelector({ value, onChange }: PeriodSelectorProps) {
             const key = event.target.value as PeriodKey
             onChange(key === "custom" ? { key, from: value.from, to: value.to } : { key })
           }}
-          className={`${controlClass} cursor-pointer`}
+          className="absolute inset-0 cursor-pointer opacity-0"
         >
           {PERIOD_KEYS.map((key) => (
             <option key={key} value={key}>

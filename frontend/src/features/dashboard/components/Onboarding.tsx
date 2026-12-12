@@ -1,20 +1,16 @@
 import { useState, type ReactNode } from "react"
 import { cn } from "cn"
-import { Loader2, Lock } from "lucide-react"
+import { Lock } from "lucide-react"
 import { Link } from "react-router"
 
 import { Button } from "@/components/ui/button"
 import { CornerDialog, CornerDialogTitle } from "@/components/ui/corner-dialog"
-import { KycStatusBadge, KycStatusCard } from "@/features/onboarding/components/KycStatusCard"
-import { blockingReasonText, unlockPhrase } from "@/features/onboarding/copy"
+import { unlockPhrase } from "@/features/onboarding/copy"
 import { groupProgress, onboardingGroups, type OnboardingGroup } from "@/features/onboarding/groups"
 import { useOnboarding } from "@/features/onboarding/hooks"
-import { stepPath } from "@/features/onboarding/step-routes"
-import { findStep, unlockingStep } from "@/features/onboarding/steps"
-import type { Onboarding, OnboardingStep, StepKey } from "@/features/onboarding/types"
-import { FailedNextAction } from "@/features/salary-account/components/SalaryAccountView"
-import { useSalaryAccount, useSalarySetupPolling } from "@/features/salary-account/hooks"
-import { failedMessage } from "@/features/salary-account/types"
+import { findStep } from "@/features/onboarding/steps"
+import type { Onboarding } from "@/features/onboarding/types"
+import { useSalarySetupPolling } from "@/features/salary-account/hooks"
 
 const RING_RADIUS = 48
 const RING_STROKE = 21
@@ -57,127 +53,6 @@ function Chip({ status }: { status: "complete" | "locked" | "pending_review" }) 
       {status === "complete" ? "Done" : status === "locked" ? "Locked" : "In review"}
     </span>
   )
-}
-
-/** Fallback titles; the server's step title wins ("Add salary source", "Set your first rule"). */
-const SETUP_ITEM_TITLES: Partial<Record<StepKey, string>> = {
-  salary_account: "Add salary source",
-  salary_date: "Set your salary date",
-  first_rule: "Set your first rule",
-}
-
-/** "Add salary source" while it's failed: the server's message and its next action. */
-function SalarySourceFailed({ step, onboarding }: { step: OnboardingStep; onboarding: Onboarding }) {
-  const account = useSalaryAccount()
-  const data = account.data?.status === "failed" ? account.data : null
-  return (
-    <div className="flex flex-col items-start gap-1">
-      <p className="text-sm leading-6 text-destructive">
-        {data
-          ? failedMessage(data)
-          : (blockingReasonText(onboarding, step.blocking_reason) ?? "We couldn't create your salary account.")}
-      </p>
-      {data && <FailedNextAction account={data} />}
-    </div>
-  )
-}
-
-/** One server step of the Setup Checklist, shown exactly as GET /me/onboarding reports it. */
-function SetupItem({
-  step,
-  onboarding,
-  onNavigate,
-}: {
-  step: OnboardingStep
-  onboarding: Onboarding
-  onNavigate: () => void
-}) {
-  const title = step.title || SETUP_ITEM_TITLES[step.key] || step.key
-  const creating = step.key === "salary_account" && step.status === "in_progress"
-  const unlockedBy = step.status === "locked" ? unlockingStep(onboarding, step.key) : undefined
-
-  let detail: ReactNode = null
-  let side: ReactNode
-  if (step.status === "complete" || step.status === "locked" || step.status === "pending_review") {
-    side = <Chip status={step.status} />
-    if (unlockedBy) detail = `${unlockPhrase(unlockedBy.key)} to unlock this.`
-  } else if (creating) {
-    side = (
-      <Loader2 aria-hidden="true" className="size-5 shrink-0 animate-spin text-blue-500 motion-reduce:animate-none" />
-    )
-    detail = "Creating your salary account…"
-  } else if (step.key === "salary_account" && step.status === "failed") {
-    detail = <SalarySourceFailed step={step} onboarding={onboarding} />
-  } else {
-    side = (
-      <Link
-        to={stepPath(step.key)}
-        onClick={onNavigate}
-        className="flex h-[29px] shrink-0 items-center rounded-[8px] bg-blue-500 px-[10px] text-sm leading-5 text-[#fff] transition-colors hover:bg-blue-600"
-      >
-        {step.status === "not_started" || step.status === "action_required" ? "Start" : "Continue"}
-        <span className="sr-only">: {title}</span>
-      </Link>
-    )
-  }
-
-  return (
-    <li className="flex items-center justify-between gap-3 border-t border-[#efefef] pt-3 first:border-t-0 first:pt-0">
-      <div className="flex min-w-0 flex-col gap-1">
-        <h4 className="text-[15px] leading-5 text-[#171918]">{title}</h4>
-        {/* "Creating your salary account…" and what follows it are announced as they change. */}
-        <div aria-live="polite" className="text-sm leading-5 text-[#555653]">
-          {creating ? <span role="status">{detail}</span> : detail}
-        </div>
-      </div>
-      {side}
-    </li>
-  )
-}
-
-function SetupItems({
-  group,
-  onboarding,
-  onNavigate,
-}: {
-  group: OnboardingGroup
-  onboarding: Onboarding
-  onNavigate: () => void
-}) {
-  const steps = group.steps.map((key) => findStep(onboarding, key)).filter((step) => step !== undefined)
-  return (
-    <ul aria-label={`${group.title} steps`} className="flex flex-col gap-3 rounded-[12px] bg-[#fafafa] p-3">
-      {steps.map((step) => (
-        <SetupItem key={step.key} step={step} onboarding={onboarding} onNavigate={onNavigate} />
-      ))}
-    </ul>
-  )
-}
-
-function GroupRow({
-  group,
-  onboarding,
-  onNavigate,
-}: {
-  group: OnboardingGroup
-  onboarding: Onboarding
-  onNavigate: () => void
-}) {
-  if (group.id === "setup") {
-    return (
-      <li className="flex flex-col gap-3 rounded-[16px] border border-[#e4e4e4] p-4">
-        <div className="flex items-center justify-between gap-3">
-          <div className="flex min-w-0 flex-col gap-[6px]">
-            <h3 className="text-lg leading-[22px] tracking-[0.3px] text-[#171918]">{group.title}</h3>
-            <p className="max-w-[250px] text-sm leading-6 tracking-[0.2px] text-[#555653]">{group.description}</p>
-          </div>
-          {group.status === "complete" && <Chip status="complete" />}
-        </div>
-        <SetupItems group={group} onboarding={onboarding} onNavigate={onNavigate} />
-      </li>
-    )
-  }
-  return <StageRow group={group} onNavigate={onNavigate} />
 }
 
 function StageRow({ group, onNavigate }: { group: OnboardingGroup; onNavigate: () => void }) {
@@ -235,16 +110,11 @@ function OnboardingStepsDialog({ open, onClose, onboarding }: OnboardingStepsDia
         </div>
         <hr className="border-t border-[#e4e4e4]" />
         <ol className="flex flex-col gap-[21px] px-[19px] pt-5 pb-[19px]">
+          {/* Just the three stages (Figma): each opens where that stage continues. */}
           {onboardingGroups(onboarding).map((group) => (
-            <GroupRow key={group.id} group={group} onboarding={onboarding} onNavigate={onClose} />
+            <StageRow key={group.id} group={group} onNavigate={onClose} />
           ))}
         </ol>
-        {/* Shown while verification is under way or needs a retry; gone once approved. */}
-        {onboarding.kyc_status !== "not_started" && onboarding.kyc_status !== "approved" && (
-          <div className="px-[19px] pb-[19px]">
-            <KycStatusCard compact />
-          </div>
-        )}
       </div>
     </CornerDialog>
   )
@@ -326,11 +196,6 @@ export function OnboardingCard() {
           <p className="text-sm leading-5 text-[#171918]">
             Verify your account to unlock splitting and get a dedicated account number
           </p>
-          {data.kyc_status !== "not_started" && data.kyc_status !== "approved" && (
-            <p className="flex flex-wrap items-center gap-2 text-xs leading-5 text-[#555653]">
-              Identity verification: <KycStatusBadge status={data.kyc_status} />
-            </p>
-          )}
         </div>
       </div>
       <button

@@ -38,6 +38,17 @@ export function longDateParts(date: Date) {
 }
 
 /** Kobo (integer minor units) -> "₦12,500.50". */
+/** Kobo -> "₦850,000", with kobo only when there are some ("₦850,000.50"), as on the dashboard. */
+export function formatNairaWhole(minor: number) {
+  const digits = minor % 100 === 0 ? 0 : 2
+  return new Intl.NumberFormat("en-NG", {
+    style: "currency",
+    currency: "NGN",
+    minimumFractionDigits: digits,
+    maximumFractionDigits: digits,
+  }).format(minor / 100)
+}
+
 export function formatMinorNaira(minor: number) {
   return new Intl.NumberFormat("en-NG", { style: "currency", currency: "NGN", minimumFractionDigits: 2 }).format(minor / 100)
 }

@@ -2,14 +2,14 @@ import { KycStatusCard } from "@/features/onboarding/components/KycStatusCard"
 
 import { CloseAccount } from "../components/CloseAccount"
 import { NotificationSettings } from "../components/NotificationSettings"
-import { ProfileForm } from "../components/ProfileForm"
 import { SalaryAccountSettings } from "../components/SalaryAccountSettings"
 import { SecuritySection } from "../components/SecuritySection"
 import { SettingsPanel, SettingsSection } from "../components/SettingsSection"
+import { ProfilePage } from "./ProfilePage"
 
-/** /settings/profile */
+/** /settings/profile: the full profile page, without the settings nav. */
 export function ProfileSettingsPage() {
-  return <ProfileForm />
+  return <ProfilePage />
 }
 
 /** /settings/verification: the FR-05 status card, with the server's next step. */

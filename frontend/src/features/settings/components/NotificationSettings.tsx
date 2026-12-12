@@ -1,7 +1,9 @@
 import { useEffect, useId, useRef, useState } from "react"
 import { Lock } from "lucide-react"
+import { Link } from "react-router"
 
 import { HintTooltip } from "@/components/common/HintTooltip"
+import { SegmentedControl } from "@/components/ui/segmented-control"
 import { Switch } from "@/components/ui/switch"
 import { describeError } from "@/features/auth/errors"
 import { SectionError, SectionSkeleton } from "@/features/dashboard/components/SectionState"
@@ -16,6 +18,10 @@ const NOTIFICATIONS_NOTE =
   "These settings only change which emails you get. They never change how or when your money moves."
 const MANDATORY_HINT = "Required for your account's security and service."
 const SAVED_NOTICE_MS = 2500
+/** Tab names and order from the design; channels the server adds later follow with its label. */
+const TAB_LABELS: Record<string, string> = { push: "Push Notifications", sms: "SMS Alerts", email: "Email Notifications" }
+const TAB_ORDER = Object.keys(TAB_LABELS)
+const tabRank = (key: string) => (TAB_ORDER.includes(key) ? TAB_ORDER.indexOf(key) : TAB_ORDER.length)
 
 /** /settings/notifications: switches per notification and channel, then the recent log (FR-24). */
 export function NotificationSettings() {
@@ -31,11 +37,10 @@ export function NotificationSettings() {
   )
 }
 
-function PreferencesTable() {
-  const preferences = useNotificationPreferences()
+/** Saves a switch as soon as it's flipped; `status` reads "Saved" for a moment afterwards. */
+function useSavePreference() {
   const [status, setStatus] = useState("")
   const clearTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
-  const tableId = useId()
 
   useEffect(() => () => clearTimeout(clearTimer.current), [])
 
@@ -50,6 +55,98 @@ function PreferencesTable() {
       toast({ tone: "error", message: `We couldn't save that change. ${describeError(error)}` })
     },
   })
+  return { save, status }
+}
+
+/** Profile page "Notifications": one tab per channel, each notification with its switch (Figma). */
+export function NotificationChannelTabs() {
+  const preferences = useNotificationPreferences()
+  const { save, status } = useSavePreference()
+  const [picked, setPicked] = useState<string | null>(null)
+  const listId = useId()
+
+  let content
+  if (preferences.isPending) content = <SectionSkeleton label="Loading notification preferences" lines={4} className="p-0" />
+  else if (preferences.isError) {
+    content = <SectionError what="your notification preferences" onRetry={() => void preferences.refetch()} className="p-0" />
+  } else {
+    const { groups } = preferences.data
+    const channels = [...preferences.data.channels].sort((a, b) => tabRank(a.key) - tabRank(b.key))
+    const current =
+      channels.find((channel) => channel.key === picked) ?? channels.find((channel) => channel.available) ?? channels[0]
+    const items = groups.flatMap((group) => group.items).filter((item) => item.channels[current?.key ?? ""]?.available)
+    content = (
+      <>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <SegmentedControl
+            label="Notification channel"
+            hideLabel
+            variant="brand"
+            value={current?.key ?? ""}
+            options={channels.map((channel) => ({ value: channel.key, label: TAB_LABELS[channel.key] ?? channel.label }))}
+            onChange={setPicked}
+          />
+          <p role="status" aria-live="polite" className="min-h-5 text-sm leading-5 font-medium text-[#3f7a4c]">
+            {status}
+          </p>
+        </div>
+        {!current || !current.available ? (
+          <p className="py-2 text-base leading-6 text-[#727272]">
+            {current ? `${TAB_LABELS[current.key] ?? current.label} aren't available yet.` : "No notification channels yet."}
+          </p>
+        ) : items.length === 0 ? (
+          <p className="py-2 text-base leading-6 text-[#727272]">Nothing is sent by {current.label.toLowerCase()} yet.</p>
+        ) : (
+          <ul aria-label={TAB_LABELS[current.key] ?? current.label} className="flex flex-col gap-1">
+            {items.map((item) => {
+              const setting = item.channels[current.key]!
+              const labelId = `${listId}-${item.type}`
+              return (
+                <li key={item.type} className="flex items-center justify-between gap-4 py-[9px]">
+                  <span className="flex min-w-0 flex-col">
+                    <span id={labelId} className="text-base leading-6 text-[#000]">
+                      {item.label}
+                    </span>
+                    <span className="text-sm leading-5 text-[#727272]">{item.description}</span>
+                  </span>
+                  {setting.locked ? (
+                    <span className="inline-flex shrink-0 items-center gap-1.5">
+                      <HintTooltip hint={setting.reason ?? MANDATORY_HINT}>
+                        <Lock aria-hidden="true" className="size-3.5 text-[#8d8d8d]" />
+                      </HintTooltip>
+                      <Switch checked={setting.enabled} disabled aria-labelledby={labelId} />
+                    </span>
+                  ) : (
+                    <Switch
+                      checked={setting.enabled}
+                      aria-labelledby={labelId}
+                      className="shrink-0"
+                      onCheckedChange={(checked) => save(item.type, current.key, checked)}
+                    />
+                  )}
+                </li>
+              )
+            })}
+          </ul>
+        )}
+      </>
+    )
+  }
+
+  return (
+    <SettingsSection title="Notifications" cardClassName="flex flex-col gap-3 pt-[14px] pb-[10px] font-inter">
+      {content}
+      <Link to="/settings/notifications" className="w-fit text-sm leading-5 font-medium text-blue-500 hover:underline">
+        View recent notifications
+      </Link>
+    </SettingsSection>
+  )
+}
+
+function PreferencesTable() {
+  const preferences = useNotificationPreferences()
+  const { save, status } = useSavePreference()
+  const tableId = useId()
 
   if (preferences.isPending) return <SectionSkeleton label="Loading notification preferences" lines={5} className="px-5 py-0" />
   if (preferences.isError) {

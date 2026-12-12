@@ -99,25 +99,119 @@ afterEach(() => {
 })
 
 describe("settings navigation", () => {
-  it("opens the profile section from /settings on desktop", async () => {
+  it("opens the profile page from /settings on desktop, with links to the other settings", async () => {
     serve()
     const { router } = renderRoutes(ROUTES, "/settings")
     await waitFor(() => expect(router.state.location.pathname).toBe("/settings/profile"))
-    const nav = screen.getByRole("navigation", { name: "Settings" })
-    expect(within(nav).getByRole("link", { name: "Profile" })).toHaveAttribute("aria-current", "page")
-    expect(within(nav).getByRole("link", { name: "Close account" })).toHaveAttribute("href", "/settings/close-account")
+    expect(screen.queryByRole("navigation", { name: "Settings" })).not.toBeInTheDocument()
+    const more = screen.getByRole("navigation", { name: "More settings" })
+    expect(within(more).getByRole("link", { name: "Close account" })).toHaveAttribute("href", "/settings/close-account")
+    expect(within(more).getByRole("link", { name: "Sign-in email and activity" })).toHaveAttribute("href", "/settings/security")
+  })
+
+  it("keeps the section nav on the other settings pages", async () => {
+    serve()
+    renderRoutes(ROUTES, "/settings/security")
+    const nav = await screen.findByRole("navigation", { name: "Settings" })
+    expect(within(nav).getByRole("link", { name: "Profile" })).toHaveAttribute("href", "/settings/profile")
   })
 })
 
 describe("profile (FR-25)", () => {
-  it("keeps a verified name read-only with the reason, and the country locked", async () => {
+  it("keeps a verified name read-only with the reason", async () => {
     serve()
     renderRoutes(ROUTES, "/settings/profile")
     expect(await screen.findByLabelText("First name")).toHaveAttribute("readonly")
     expect(screen.getByLabelText("Last name")).toHaveAttribute("readonly")
     expect(screen.getByText("Your name matches your verified ID.")).toBeInTheDocument()
-    await waitFor(() => expect(screen.getByLabelText("Country")).toHaveValue("Nigeria"))
-    expect(screen.getByText("Locked once identity verification has started.")).toBeInTheDocument()
+    expect(screen.getByLabelText("Email address")).toHaveValue(ngProfile.email)
+  })
+
+  it("saves the employer, monthly salary and payday together", async () => {
+    const user = userEvent.setup()
+    const fetchMock = serve({
+      "GET /me/salary-schedule": ok(makeSchedule({ employer_name: "Talent Nation", monthly_salary_minor: 85_000_000 })),
+      "PUT /me/salary-schedule": ok(makeSchedule({ employer_name: "Acme Ltd", monthly_salary_minor: 90_000_000 })),
+    })
+    renderRoutes(ROUTES, "/settings/profile")
+
+    const employer = await screen.findByLabelText("Employer")
+    expect(employer).toHaveValue("Talent Nation")
+    const salary = screen.getByLabelText("Monthly Salary Amount")
+    expect(salary).toHaveValue("₦850,000")
+    expect(screen.getByLabelText("Expected Payday Day of Month")).toHaveValue("28")
+    expect(screen.queryByRole("button", { name: "Save changes" })).not.toBeInTheDocument()
+
+    await user.clear(employer)
+    await user.type(employer, "Acme Ltd")
+    await user.clear(salary)
+    await user.type(salary, "900000")
+    const form = screen.getByRole("form", { name: "Salary income source" })
+    await user.click(within(form).getByRole("button", { name: "Save changes" }))
+
+    await waitFor(() => expect(toastMessages()).toContain("Salary details saved."))
+    const puts = calls(fetchMock, "PUT", "/me/salary-schedule")
+    expect(puts).toHaveLength(1)
+    expect(bodyOf(puts[0])).toEqual({ expected_salary_day: 28, employer_name: "Acme Ltd", monthly_salary_minor: 90_000_000 })
+  })
+
+  it("asks for the employer and salary before saving", async () => {
+    const user = userEvent.setup()
+    const fetchMock = serve({ "GET /me/salary-schedule": ok(makeSchedule()) })
+    renderRoutes(ROUTES, "/settings/profile")
+
+    await user.type(await screen.findByLabelText("Employer"), " ")
+    const form = screen.getByRole("form", { name: "Salary income source" })
+    await user.click(within(form).getByRole("button", { name: "Save changes" }))
+    expect(await screen.findByText("Enter your employer")).toBeInTheDocument()
+    expect(screen.getByText("Enter your monthly salary")).toBeInTheDocument()
+    expect(calls(fetchMock, "PUT", "/me/salary-schedule")).toHaveLength(0)
+  })
+
+  it("shows notification switches per channel tab and saves a change", async () => {
+    const user = userEvent.setup()
+    const saved = makePreferences()
+    const fetchMock = serve({
+      "GET /me/notification-preferences": ok(makePreferences()),
+      "PUT /me/notification-preferences": ok(saved),
+    })
+    renderRoutes(ROUTES, "/settings/profile")
+
+    const tabs = await screen.findByRole("radiogroup", { name: "Notification channel" })
+    expect(within(tabs).getAllByRole("radio").map((tab) => tab.textContent)).toEqual([
+      "Push Notifications",
+      "SMS Alerts",
+      "Email Notifications",
+    ])
+    // The first channel the server can send on opens first.
+    expect(within(tabs).getByRole("radio", { name: "Email Notifications" })).toHaveAttribute("aria-checked", "true")
+    expect(screen.getByRole("switch", { name: "Security alerts" })).toBeDisabled()
+    await user.click(screen.getByRole("switch", { name: "Salary received" }))
+    await waitFor(() => expect(calls(fetchMock, "PUT", "/me/notification-preferences")).toHaveLength(1))
+
+    await user.click(within(tabs).getByRole("radio", { name: "Push Notifications" }))
+    expect(screen.getByText("Push Notifications aren't available yet.")).toBeInTheDocument()
+    expect(screen.queryByRole("switch", { name: "Salary received" })).not.toBeInTheDocument()
+  })
+
+  it("changes the password in a dialog from the security row", async () => {
+    const user = userEvent.setup()
+    const fetchMock = serve({
+      "PUT /auth/password": new Response(null, { status: 204 }),
+      "POST /auth/refresh": ok({ access_token: "fresh-jwt", token_type: "bearer", expires_in: 900 }),
+    })
+    renderRoutes(ROUTES, "/settings/profile")
+
+    await user.click(await screen.findByRole("button", { name: "Change password" }))
+    const dialog = await screen.findByRole("dialog", { name: "Change password" })
+    await user.type(within(dialog).getByLabelText("Current password"), "old-pass-123")
+    await user.type(within(dialog).getByLabelText("New password"), "Brand-new-pass-456")
+    await user.type(within(dialog).getByLabelText("Confirm new password"), "Brand-new-pass-456")
+    await user.click(within(dialog).getByRole("button", { name: "Change password" }))
+
+    await waitFor(() => expect(calls(fetchMock, "PUT", "/auth/password")).toHaveLength(1))
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Change password" })).not.toBeInTheDocument())
+    expect(toastMessages()).toContain("Password changed. You've been signed out on your other devices.")
   })
 
   it("saves a new phone number through step-up and says so", async () => {

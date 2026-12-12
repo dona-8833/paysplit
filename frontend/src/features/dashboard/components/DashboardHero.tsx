@@ -2,13 +2,8 @@ import { useEffect, useState } from "react"
 import { cn } from "cn"
 import { Link } from "react-router"
 
-import { AccountDetailsCard } from "@/components/common/AccountDetailsCard"
-import { MoneyText } from "@/components/common/MoneyText"
-import { SalaryAccountView } from "@/features/salary-account/components/SalaryAccountView"
-import { ShareAccount } from "@/features/salary-account/components/ShareAccount"
 import { TestAccountBadge } from "@/features/salary-account/components/TestMode"
-import { shareText } from "@/features/salary-account/types"
-import { greeting, longDateParts } from "@/lib/format"
+import { formatNairaWhole, greeting, longDateParts } from "@/lib/format"
 
 import type { DashboardBalances, DashboardSalaryAccount } from "../types"
 
@@ -20,12 +15,16 @@ const HERO_BACKGROUND = [
 
 const SLIDE_INTERVAL_MS = 6000
 
-type NotificationCardProps = { messages: string[] }
+/** A hero notification: what to say, and where its "View" link goes. */
+export type HeroNotification = { text: string; to: string }
+
+type NotificationCardProps = { messages: HeroNotification[] }
 
 /** Stacked notification carousel in the hero; advances on its own and from the dots. */
 function NotificationCard({ messages }: NotificationCardProps) {
   const [index, setIndex] = useState(0)
   const current = index % messages.length
+  const message = messages[current]
 
   useEffect(() => {
     if (messages.length < 2) return
@@ -52,18 +51,18 @@ function NotificationCard({ messages }: NotificationCardProps) {
             <img src="/images/dashboard/bell-white.svg" alt="" width={16} height={16} className="block size-4" />
             <span className="text-sm leading-5 text-[#fff]">Notification</span>
           </div>
-          <Link to="/transactions" className="flex items-center gap-[6px] text-sm leading-5 text-blue-500 hover:underline">
+          <Link to={message.to} className="flex items-center gap-[6px] text-sm leading-5 text-blue-500 hover:underline">
             View
             <img src="/images/dashboard/chevron-right-blue-16.svg" alt="" width={16} height={16} className="block size-4" />
           </Link>
         </div>
         <p aria-live="polite" className="mt-[50px] h-[81px] max-w-[270px] text-lg leading-[27px] text-[#fff]">
-          {messages[current]}
+          {message.text}
         </p>
         <div className="absolute top-[219px] left-[137px] flex gap-[2px]">
-          {messages.map((message, dot) => (
+          {messages.map((item, dot) => (
             <button
-              key={message}
+              key={item.text}
               type="button"
               aria-label={`Show notification ${dot + 1} of ${messages.length}`}
               aria-current={dot === current}
@@ -83,7 +82,7 @@ function NotificationCard({ messages }: NotificationCardProps) {
 type DashboardHeroProps = {
   /** Null until the signed-in user has loaded: the greeting then leaves the name out. */
   firstName: string | null
-  notifications: string[]
+  notifications: HeroNotification[]
   onDownloadStatement: () => void
 }
 
@@ -111,9 +110,10 @@ export function DashboardHero({ firstName, notifications, onDownloadStatement }:
           <button
             type="button"
             onClick={onDownloadStatement}
+            aria-label="Export statement"
             className="flex h-[60px] items-center gap-2 rounded-[12px] border border-[rgb(255_255_255/45%)] bg-[rgb(0_0_0/20%)] px-5 text-sm leading-5 text-[#fff] transition-colors hover:bg-[rgb(255_255_255/8%)]"
           >
-            Download statement
+            Export
             <img src="/images/dashboard/export.svg" alt="" width={16} height={16} className="block size-4" />
           </button>
           <Link
@@ -129,64 +129,46 @@ export function DashboardHero({ firstName, notifications, onDownloadStatement }:
   )
 }
 
-type SalaryAccountHeroProps = { account: DashboardSalaryAccount; balances: DashboardBalances }
+type SalaryBalanceProps = { account: DashboardSalaryAccount; balances: DashboardBalances }
 
-/**
- * The salary account at the top of the overview: balance, number, name and bank with copy and
- * share once it's active; otherwise its state and next step.
- */
-export function SalaryAccountHero({ account, balances }: SalaryAccountHeroProps) {
+/** "Salary Account Balance": the balance (hideable), the masked account and a link to its details. */
+export function SalaryBalance({ account, balances }: SalaryBalanceProps) {
   const [showBalance, setShowBalance] = useState(true)
-
-  if (account.status !== "active" || !account.account_number) {
-    return (
-      <section aria-labelledby="salary-account-title" className="flex flex-col gap-3">
-        <h2 id="salary-account-title" className="text-base leading-5 text-[#171918]">
-          Salary account
-        </h2>
-        <SalaryAccountView variant="summary" />
-      </section>
-    )
-  }
-
-  const text = account.share_text ?? shareText(account)
-  const unallocated = balances.unallocated_salary_minor
+  const balance = balances.salary_account_minor
+  const last4 = account.account_number?.slice(-4)
 
   return (
-    <section aria-labelledby="salary-account-title" className="flex flex-col gap-4">
-      <div className="flex flex-col gap-1">
-        <h2 id="salary-account-title" className="flex items-center gap-2 text-base leading-5 text-[#171918]">
-          In your salary account
-          {account.is_test && <TestAccountBadge />}
-        </h2>
-        <div className="flex items-center gap-4">
-          <p className="text-[40px] leading-[48px] font-bold text-[#171918]">
-            {balances.salary_account_minor === null ? "—" : showBalance ? <MoneyText minor={balances.salary_account_minor} /> : "₦*****"}
-          </p>
-          <button
-            type="button"
-            onClick={() => setShowBalance((value) => !value)}
-            aria-label={showBalance ? "Hide balance" : "Show balance"}
-            aria-pressed={!showBalance}
-            className="flex size-10 items-center justify-center rounded-full transition-colors hover:bg-[#eef2f6]"
-          >
-            <img src="/images/auth/eye.svg" alt="" width={24} height={24} className="block size-9" />
-          </button>
-        </div>
-        {unallocated > 0 && showBalance && (
-          <p className="text-sm leading-5 text-[#555653]">
-            of which not yet split: <MoneyText minor={unallocated} className="font-medium text-[#171918]" />
-          </p>
-        )}
+    <section aria-labelledby="salary-balance-title" className="flex min-w-0 flex-col justify-end gap-[11px] pb-1 font-inter">
+      <h2 id="salary-balance-title" className="flex items-center gap-2 text-base leading-5 text-[#171918]">
+        Salary Account Balance
+        {account.is_test && <TestAccountBadge />}
+      </h2>
+      <div className="flex items-center gap-4">
+        <p className="truncate text-[48px] leading-[58px] font-semibold tracking-[-0.5px] text-[#171918]">
+          {balance === null ? formatNairaWhole(0) : showBalance ? formatNairaWhole(balance) : "₦*****"}
+        </p>
+        <button
+          type="button"
+          onClick={() => setShowBalance((value) => !value)}
+          aria-label={showBalance ? "Hide balance" : "Show balance"}
+          aria-pressed={!showBalance}
+          className="flex size-10 shrink-0 items-center justify-center rounded-full transition-colors hover:bg-[#eef2f6]"
+        >
+          <img src="/images/auth/eye.svg" alt="" width={24} height={24} className="block size-9" />
+        </button>
       </div>
-      <AccountDetailsCard
-        accountNumber={account.account_number}
-        details={[
-          { label: "Account Name", value: account.account_name ?? "—" },
-          { label: "Bank Name", value: account.bank_name ?? "—" },
-        ]}
-      />
-      {text && <ShareAccount text={text} />}
+      <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm leading-5 text-[#171918]">
+        {last4 ? (
+          <span>
+            *****{last4} {account.account_name}
+          </span>
+        ) : (
+          <span className="text-[#555653]">{account.status === "pending" ? "Your account is being opened" : "No salary account yet"}</span>
+        )}
+        <Link to="/salary-account" className="text-blue-500 underline-offset-2 hover:underline">
+          View Account Details
+        </Link>
+      </p>
     </section>
   )
 }

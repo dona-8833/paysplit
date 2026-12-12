@@ -98,6 +98,7 @@ export function ActiveAccount({ account, compact = false }: { account: SalaryAcc
     <div className="flex flex-col gap-4">
       <AccountDetailsCard
         accountNumber={account.account_number}
+        compact={compact}
         className={cn(compact && "border-0 px-0 pt-0 pb-0")}
         details={[
           { label: "Account Name:", value: account.account_name ?? "" },
@@ -162,16 +163,7 @@ export function SalaryAccountView({ variant = "page", className }: SalaryAccount
     const data = account.data
     switch (data.status) {
       case "active":
-        content = summary ? (
-          <div className="flex flex-col gap-2">
-            <ActiveAccount account={data} compact />
-            <Link to="/salary-account" className="text-sm leading-5 font-medium text-blue-500 underline">
-              Share account details
-            </Link>
-          </div>
-        ) : (
-          <ActiveAccount account={data} />
-        )
+        content = <ActiveAccount account={data} compact={summary} />
         break
       case "not_requested":
         content =

@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query"
+import { keepPreviousData, useQuery } from "@tanstack/react-query"
 
 import { useSignedIn } from "@/features/destinations/hooks"
 import { dashboardPeriodKey } from "@/features/transactions/keys"
@@ -39,5 +39,7 @@ export function useDashboardSummary(period: DashboardPeriodQuery) {
     enabled: useSignedIn() && isPeriodReady(period),
     staleTime: DASHBOARD_STALE_MS,
     refetchOnWindowFocus: true,
+    // The last figures stay while a new period loads or a custom range is half-entered.
+    placeholderData: keepPreviousData,
   })
 }

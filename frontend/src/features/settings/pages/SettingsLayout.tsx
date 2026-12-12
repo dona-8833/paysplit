@@ -1,6 +1,7 @@
 import { useEffect } from "react"
 import { ChevronLeft } from "lucide-react"
 import { Link, Navigate, Outlet, useLocation } from "react-router"
+import { cn } from "cn"
 
 import { PageHeader } from "@/components/layout/AppShell"
 import { DESKTOP_QUERY, useMediaQuery } from "@/hooks/useMediaQuery"
@@ -15,6 +16,8 @@ const TITLE = "Profile & Setting"
 export function SettingsLayout() {
   const { pathname, hash } = useLocation()
   const section = SETTINGS_SECTIONS.find((entry) => pathname.startsWith(settingsPath(entry.key)))
+  // The profile page lays out its own two columns (Figma "Profile & Setting").
+  const profilePage = section?.key === "profile"
 
   // In-app links such as /settings/salary-account#salary-schedule open at that part of the section.
   useEffect(() => {
@@ -28,16 +31,22 @@ export function SettingsLayout() {
         title={TITLE}
         breadcrumbs={[
           { label: "Dashboard", to: "/dashboard" },
-          section ? { label: "Settings", to: "/settings" } : { label: "Settings" },
-          ...(section ? [{ label: section.label }] : []),
+          ...(profilePage
+            ? [{ label: TITLE }]
+            : [section ? { label: "Settings", to: "/settings" } : { label: "Settings" }, ...(section ? [{ label: section.label }] : [])]),
         ]}
       />
       <div className="px-2 md:px-5">
-        <div className="grid items-start gap-4 rounded-[32px] border border-[#e4e4e4] bg-[#fff] p-2 md:p-[15px] lg:grid-cols-[340px_minmax(0,1fr)]">
-          <aside className="hidden min-w-0 flex-col gap-[9px] lg:flex">
+        <div
+          className={cn(
+            "grid items-start gap-4 rounded-[32px] border border-[#e4e4e4] bg-[#fff] p-2 md:p-[15px]",
+            !profilePage && "lg:grid-cols-[340px_minmax(0,1fr)]",
+          )}
+        >
+          {!profilePage && <aside className="hidden min-w-0 flex-col gap-[9px] lg:flex">
             <ProfileCard />
             <SettingsNav />
-          </aside>
+          </aside>}
           <div className="flex min-w-0 flex-col gap-2">
             {section && (
               <Link
