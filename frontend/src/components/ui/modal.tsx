@@ -168,7 +168,7 @@ export function TextureHeader({ title, description, showClose = false }: Texture
         <div className="absolute inset-0 bg-[linear-gradient(-1.8deg,#fff_37.5%,rgb(255_255_255/89%)_50.2%,rgb(255_255_255/70%)_61.8%,rgb(255_255_255/0%)_92.5%)]" />
       </div>
       <div className="relative flex w-full flex-col items-center gap-1 px-14 text-center font-dm-sans">
-        <Dialog.Title className="w-full text-2xl leading-7 font-semibold text-ink-900">{title}</Dialog.Title>
+        <Dialog.Title className="w-full text-xl leading-7 font-semibold break-words text-ink-900 sm:text-2xl">{title}</Dialog.Title>
         {description && <p className="w-full text-sm leading-5 text-ink-600">{description}</p>}
       </div>
       {showClose && <ModalCloseButton className="top-[46px]" />}

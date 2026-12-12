@@ -42,7 +42,7 @@ export function TextField({
     <div className={cn("flex w-full min-w-0 flex-col gap-1.5 font-inter", containerClassName)}>
       <label
         htmlFor={inputId}
-        className={cn("text-sm leading-5 font-medium whitespace-nowrap text-ink-700", hideLabel && "sr-only")}
+        className={cn("text-sm leading-5 font-medium text-ink-700 sm:whitespace-nowrap", hideLabel && "sr-only")}
       >
         {label}
       </label>

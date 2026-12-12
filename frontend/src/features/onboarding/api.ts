@@ -42,3 +42,8 @@ export function startKycSession(method: string, idempotencyKey: string, idNumber
 export function syncKycSession(verificationId: string) {
   return api.post<KycStatusOut>(`/kyc/sessions/${encodeURIComponent(verificationId)}/sync`)
 }
+
+/** "Check again": the provider's latest decision on the newest verification (e.g. while in review). */
+export function refreshKycStatus() {
+  return api.post<KycStatusOut>("/kyc/status/refresh")
+}

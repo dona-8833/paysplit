@@ -218,7 +218,8 @@ function BeneficiaryForm({ onClose, beneficiary, onSaved }: Omit<BeneficiaryForm
 
   return (
     <Modal width={680} onClose={onClose}>
-      <TextureHeader title={beneficiary ? "Edit Recipient/Beneficiary" : "Add Recipient/Beneficiary"} showClose />
+      {/* The zero-width space lets narrow screens break the line after the slash. */}
+      <TextureHeader title={beneficiary ? "Edit Recipient/\u200BBeneficiary" : "Add Recipient/\u200BBeneficiary"} showClose />
       <form noValidate onSubmit={(event) => void handleSubmit(event)} className="flex w-full flex-col">
         <div className="flex w-full flex-col gap-5 px-6 pt-[22px]">
           <div className="flex w-full flex-col items-start gap-5 sm:flex-row">

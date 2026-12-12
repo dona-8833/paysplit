@@ -1,3 +1,4 @@
+import { useState } from "react"
 import { cn } from "cn"
 import { Link } from "react-router"
 
@@ -5,7 +6,9 @@ import { MaskedField } from "@/components/common/MaskedField"
 import { StatusBadge } from "@/components/common/StatusBadge"
 import { Button } from "@/components/ui/button"
 
-import { useKycStatus } from "../hooks"
+import { describeError } from "@/features/auth/errors"
+
+import { useKycStatus, useRefreshKycStatus } from "../hooks"
 import { methodCopy } from "../kyc-methods"
 import { KYC_STATUS_BADGES, kycStatusAction, kycStatusMessage } from "../kyc-status"
 import type { KycStatusOut } from "../kyc-types"
@@ -68,6 +71,34 @@ export function KycStatusView({ status, hideAction, compact, className }: KycSta
           <a href={action.href}>{action.label}</a>
         </Button>
       )}
+      {status.overall_status === "pending_review" && <CheckAgain />}
+    </div>
+  )
+}
+
+/** In review: ask the provider again now instead of waiting for the next update. */
+function CheckAgain() {
+  const refresh = useRefreshKycStatus()
+  const [note, setNote] = useState("")
+
+  async function check() {
+    setNote("")
+    try {
+      const next = await refresh.mutateAsync()
+      if (next.overall_status === "pending_review") setNote("Still in review. We'll update this as soon as it's decided.")
+    } catch (error) {
+      setNote(`We couldn't check right now. ${describeError(error)}`)
+    }
+  }
+
+  return (
+    <div className="flex flex-wrap items-center gap-3">
+      <Button type="button" variant="light-outline" disabled={refresh.isPending} onClick={() => void check()}>
+        {refresh.isPending ? "Checking…" : "Check again"}
+      </Button>
+      <p role="status" className="text-sm leading-5 text-ink-600">
+        {note}
+      </p>
     </div>
   )
 }

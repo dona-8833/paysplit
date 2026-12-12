@@ -209,7 +209,7 @@ function ClosureForm({ closure }: { closure: Closure }) {
   return (
     <form noValidate onSubmit={(event) => void submit(event)} aria-label="Close account" className="flex flex-col">
       <SettingsSection title="Close account" cardClassName="flex flex-col gap-4 px-5 py-[18px] font-inter">
-        <fieldset disabled={blocked} className="flex flex-col gap-4 disabled:opacity-60">
+        <fieldset disabled={blocked} className="flex min-w-0 flex-col gap-4 disabled:opacity-60">
           <SelectField
             label="Why are you closing your account?"
             placeholder="Choose a reason"

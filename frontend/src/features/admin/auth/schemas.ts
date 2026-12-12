@@ -12,6 +12,7 @@ export const PERMISSIONS = [
   "payins_read",
   "payins_create",
   "payins_manage",
+  "users_kyc_recheck",
   "self_manage",
 ] as const
 

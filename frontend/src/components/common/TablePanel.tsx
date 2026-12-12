@@ -53,7 +53,7 @@ export function TableSearch({ label, value, onChange }: TableSearchProps) {
           value={value}
           onChange={(event) => onChange(event.target.value)}
           placeholder="Search"
-          className="w-full min-w-0 bg-transparent text-sm leading-5 text-[#171918] outline-none placeholder:text-[#555653]"
+          className="w-full min-w-0 bg-transparent text-base leading-5 text-[#171918] outline-none placeholder:text-[#555653] sm:text-sm"
         />
       </div>
     </>

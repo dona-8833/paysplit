@@ -98,13 +98,13 @@ describe("setup wizard saves the wallet, recipient and rule", () => {
     await user.type(screen.getByLabelText("Budget Target Amount (₦)"), "150000")
     await user.click(screen.getByRole("button", { name: "Next" }))
 
-    expect(await screen.findByText("Create First Recipient/Beneficiary")).toBeInTheDocument()
+    expect(await screen.findByText("Create First Recipient/\u200BBeneficiary")).toBeInTheDocument()
     expect(bodyOf("POST", "/wallets")).toEqual([{ name: "School fees", category: "education", target_amount_minor: 15_000_000 }])
 
     // Back and forward again without changes: the wallet isn't created twice.
     await user.click(screen.getByRole("button", { name: "Go Back" }))
     await user.click(await screen.findByRole("button", { name: "Next" }))
-    expect(await screen.findByText("Create First Recipient/Beneficiary")).toBeInTheDocument()
+    expect(await screen.findByText("Create First Recipient/\u200BBeneficiary")).toBeInTheDocument()
     expect(bodyOf("POST", "/wallets")).toHaveLength(1)
 
     await user.selectOptions(await screen.findByLabelText("Bank Name *"), "044")

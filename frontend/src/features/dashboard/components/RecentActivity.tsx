@@ -74,7 +74,7 @@ export function RecentActivity({ transactions, timeZone = "Africa/Lagos" }: Rece
               placeholder="Search"
               value={search}
               onChange={(event) => setSearch(event.target.value)}
-              className="w-full min-w-0 bg-transparent text-sm leading-5 text-[#171918] outline-none placeholder:text-[#555653]"
+              className="w-full min-w-0 bg-transparent text-base leading-5 text-[#171918] outline-none placeholder:text-[#555653] sm:text-sm"
             />
           </label>
           <div role="radiogroup" aria-label="Show" className="flex items-center rounded-[12px] border border-[#e4e4e4] bg-[#f0f0f0] p-[3px]">

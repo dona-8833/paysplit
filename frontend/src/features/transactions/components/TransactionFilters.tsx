@@ -10,7 +10,7 @@ import { DISPLAY_STATUSES, TRANSACTION_TYPES, type TransactionFilters } from "..
 export const SEARCH_DEBOUNCE_MS = 300
 
 const controlClass =
-  "h-10 rounded-[12px] border border-[#e4e4e4] bg-[#fff] px-3 font-inter text-sm leading-5 text-[#171918] outline-none focus-visible:border-blue-500 focus-visible:ring-3 focus-visible:ring-blue-500/20"
+  "h-10 rounded-[12px] border border-[#e4e4e4] bg-[#fff] px-3 font-inter text-base leading-5 text-[#171918] outline-none focus-visible:border-blue-500 sm:text-sm focus-visible:ring-3 focus-visible:ring-blue-500/20"
 
 type MultiSelectProps<T extends string> = {
   label: string
@@ -32,7 +32,7 @@ function MultiSelect<T extends string>({ label, options, selected, onChange }: M
   }, [])
 
   return (
-    <details ref={ref} className="relative" onKeyDown={(event) => event.key === "Escape" && ref.current && (ref.current.open = false)}>
+    <details ref={ref} className="relative max-sm:static" onKeyDown={(event) => event.key === "Escape" && ref.current && (ref.current.open = false)}>
       <summary className={cn(controlClass, "flex cursor-pointer list-none items-center gap-2 [&::-webkit-details-marker]:hidden")}>
         {label}
         {selected.length > 0 && (
@@ -40,7 +40,8 @@ function MultiSelect<T extends string>({ label, options, selected, onChange }: M
         )}
         <img src="/images/dashboard/chevron-down.svg" alt="" width={16} height={16} className="block size-4" />
       </summary>
-      <fieldset className="absolute z-20 mt-1 flex min-w-[220px] flex-col gap-1 rounded-[12px] border border-[#e4e4e4] bg-[#fff] p-2 shadow-ui-xl">
+      {/* Phones: spans the filter row (its positioned parent) so it never runs off the screen. */}
+      <fieldset className="absolute z-20 mt-1 flex min-w-[220px] flex-col max-sm:inset-x-0 max-sm:min-w-0 gap-1 rounded-[12px] border border-[#e4e4e4] bg-[#fff] p-2 shadow-ui-xl">
         <legend className="sr-only">{label}</legend>
         {options.map((option) => (
           <label key={option.value} className="flex cursor-pointer items-center gap-2 rounded-[8px] px-2 py-1.5 font-inter text-sm hover:bg-[#f6f6f6]">
@@ -118,8 +119,8 @@ export function TransactionFiltersBar({ filters, onChange, onClear, canClear }: 
   const tooShort = search.trim().length > 0 && search.trim().length < SEARCH_MIN_LENGTH
 
   return (
-    <div role="search" aria-label="Filter transactions" className="flex flex-wrap items-end gap-3 font-inter">
-      <div className="flex flex-col gap-1">
+    <div role="search" aria-label="Filter transactions" className="relative flex flex-wrap items-end gap-3 font-inter">
+      <div className="flex w-full flex-col gap-1 sm:w-auto">
         <label htmlFor={ids.search} className="text-xs leading-4 text-[#555653]">
           Search
         </label>
@@ -130,7 +131,7 @@ export function TransactionFiltersBar({ filters, onChange, onClear, canClear }: 
           onChange={(event) => setSearch(event.target.value)}
           placeholder="Search description or reference"
           aria-describedby={tooShort ? ids.hint : undefined}
-          className={cn(controlClass, "w-[260px]")}
+          className={cn(controlClass, "w-full sm:w-[260px]")}
         />
         {tooShort && (
           <span id={ids.hint} className="text-xs text-[#555653]">

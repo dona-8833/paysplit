@@ -15,12 +15,14 @@ from sqlalchemy.orm import Session
 
 from app.api.deps import request_ip
 from app.core.exceptions import AppError
+from app.core.rate_limit import limiter
 from app.db.session import get_db
 from app.modules.admin import payins
 from app.modules.admin.common import aware, mask_phone, record
 from app.modules.admin.deps import require_permission
 from app.modules.admin.models import Admin, PayinRun
 from app.modules.beneficiaries.models import Beneficiary
+from app.modules.kyc import service as kyc_service
 from app.modules.kyc.models import KycVerification, WebhookEvent
 from app.modules.ledger.models import LedgerJournal
 from app.modules.salary_account import service as salary_service
@@ -320,6 +322,38 @@ def user_detail(
     )
     session.commit()
     return body
+
+
+@router.post("/users/{user_id}/kyc/recheck")
+async def recheck_kyc(
+    user_id: str,
+    request: Request,
+    admin: Admin = Depends(require_permission("users_kyc_recheck")),
+    session: Session = Depends(get_db),
+) -> dict[str, object]:
+    """Asks the provider for the latest decision; an approved user gets their salary account."""
+    user = get_user(session, user_id)
+    limiter.check(f"admin-kyc-recheck:{user.id}", 20, 3600)
+    before = user.kyc_status
+    await kyc_service.recheck(session, user)
+    session.refresh(user)
+    account = payins.salary_account(session, user.id)
+    record(
+        session,
+        "admin.user_kyc_rechecked",
+        admin.id,
+        request_ip(request),
+        target_type="user",
+        target_id=user.id,
+        metadata={"from": before, "to": user.kyc_status},
+    )
+    session.commit()
+    return {
+        "kyc_status": user.kyc_status,
+        "kyc_status_label": KYC_LABELS.get(user.kyc_status, user.kyc_status.title()),
+        "changed": before != user.kyc_status,
+        "salary_account_status": account.status if account else None,
+    }
 
 
 @router.get("/users/{user_id}/wallets")

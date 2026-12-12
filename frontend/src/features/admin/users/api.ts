@@ -24,6 +24,10 @@ export const listUsers = (filters: UserFilters, cursor: string | null, limit = 2
 
 export const getUser = (id: string) => adminApi.get<AdminUserDetail>(user(id))
 
+/** POST …/kyc/recheck: asks the provider again; an approved user gets their salary account. */
+export type KycRecheck = { kyc_status: string; kyc_status_label: string; changed: boolean; salary_account_status: string | null }
+export const recheckUserKyc = (id: string) => adminApi.post<KycRecheck>(`${user(id)}/kyc/recheck`)
+
 export const getUserSalaryPayments = (id: string, cursor: string | null) =>
   adminApi.get<CursorPage<SalaryPaymentRow>>(`${user(id)}/salary-payments?${filtersToParams({}, cursor)}`)
 

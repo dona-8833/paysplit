@@ -1,4 +1,4 @@
-import { keepPreviousData, useInfiniteQuery, useQuery } from "@tanstack/react-query"
+import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 
 import { adminKeys } from "../lib/keys"
 import {
@@ -11,6 +11,7 @@ import {
   getUserSalaryPayments,
   getUserWallets,
   listUsers,
+  recheckUserKyc,
 } from "./api"
 import type { UserFilters } from "./schemas"
 
@@ -68,3 +69,12 @@ export function useUserExecutions(id: string) {
 
 export const useUserExecution = (id: string, executionId: string) =>
   useQuery({ queryKey: adminKeys.execution(id, executionId), queryFn: () => getUserExecution(id, executionId), retry: false })
+
+/** "Check KYC approval": refreshes the user (status, salary account) afterwards. */
+export function useRecheckUserKyc(id: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: () => recheckUserKyc(id),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: adminKeys.user(id) }),
+  })
+}

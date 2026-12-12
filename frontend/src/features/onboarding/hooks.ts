@@ -11,6 +11,7 @@ import {
   getKycStatus,
   getOnboarding,
   getProfile,
+  refreshKycStatus,
   startKycSession,
   syncKycSession,
   updateProfile,
@@ -202,6 +203,22 @@ export function useSyncKycSession() {
     onSuccess: async (status) => {
       queryClient.setQueryData(kycStatusKey, status)
       await invalidateKyc(queryClient)
+    },
+  })
+}
+
+/** POST /kyc/status/refresh: "Check again" while in review. An approval also opens the salary account. */
+export function useRefreshKycStatus() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: refreshKycStatus,
+    onSuccess: async (status) => {
+      queryClient.setQueryData(kycStatusKey, status)
+      await Promise.all([
+        invalidateKyc(queryClient),
+        // Not imported from salary-account/hooks, which imports this module.
+        queryClient.invalidateQueries({ queryKey: ["salary-account"] }),
+      ])
     },
   })
 }

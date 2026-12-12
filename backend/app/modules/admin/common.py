@@ -22,6 +22,7 @@ from app.modules.audit.models import AuditLog
 Permission = Literal[
     "overview_read",
     "users_read",
+    "users_kyc_recheck",
     "salary_payments_read",
     "destinations_read",
     "rules_read",
@@ -41,6 +42,8 @@ READ_PERMISSIONS: tuple[Permission, ...] = (
     "executions_read",
     "payins_read",
     "self_manage",
+    # Re-asks the provider and applies its own decision: safe for support too.
+    "users_kyc_recheck",
 )
 ROLE_PERMISSIONS: dict[str, tuple[Permission, ...]] = {
     "admin": (*READ_PERMISSIONS, "payins_create", "payins_manage"),

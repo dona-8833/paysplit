@@ -158,18 +158,24 @@ def apply_decision(
             f"{verification.method}:{decision.id_number}".encode(),
             hashlib.sha256,
         ).hexdigest()
-        collision = _blocks_duplicates(settings) and session.scalar(
-            select(KycVerification.id).where(
-                KycVerification.method == verification.method,
-                KycVerification.id_hmac == verification.id_hmac,
-                KycVerification.overall_status == "approved",
-                KycVerification.id != verification.id,
+        # No autoflush: the row may already read "approved" with this fingerprint (unique index).
+        with session.no_autoflush:
+            collision = session.scalar(
+                select(KycVerification.id).where(
+                    KycVerification.method == verification.method,
+                    KycVerification.id_hmac == verification.id_hmac,
+                    KycVerification.overall_status == "approved",
+                    KycVerification.id != verification.id,
+                )
             )
-        )
-        if collision:
+        if collision and _blocks_duplicates(settings):
             verification.overall_status = "pending_review"
             verification.reason = DUPLICATE_IDENTITY
             verification.next_action_code = NextActionCode.CONTACT_SUPPORT.value
+        elif collision:
+            # Sandbox: test numbers are shared by every test account. Approve without keeping the
+            # number's fingerprint, which the database allows on one approved verification only.
+            verification.id_hmac = None
     # From here on, what was stored (a duplicate ID holds an approval for review).
     new_status = verification.overall_status
     if new_status == "approved":
@@ -447,3 +453,34 @@ def reconcile_open_verifications() -> None:
 
 def on_approved(user: User) -> None:
     return None
+
+
+def latest(session: Session, user: User) -> KycVerification | None:
+    return session.scalar(
+        select(KycVerification)
+        .where(KycVerification.user_id == user.id)
+        .order_by(KycVerification.created_at.desc())
+        .limit(1)
+    )
+
+
+async def recheck(session: Session, user: User) -> KycVerification | None:
+    """
+    "Check again": asks the provider for the latest decision on the user's newest verification,
+    then makes sure an approved user has a salary account on its way (for one approved before
+    the account could be queued). Commits.
+    """
+    from app.modules.salary_account import service as salary_service
+
+    row = latest(session, user)
+    if row is None:
+        return None
+    if row.overall_status in OPEN_STATUSES and row.provider_session_id:
+        row = await sync(session, row)
+    approved = row.overall_status == "approved"
+    if approved:
+        salary_service.queue(session, user)
+    session.commit()
+    if approved:
+        await salary_service.start_queued(session, user)
+    return row

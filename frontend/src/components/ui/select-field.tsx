@@ -22,7 +22,7 @@ export function SelectField({ label, options, placeholder, leading, error, class
   const empty = value === "" || value === undefined
   return (
     <div className="flex w-full min-w-0 flex-col gap-1.5">
-      <label htmlFor={id} className="text-sm leading-5 font-medium whitespace-nowrap text-ink-700">
+      <label htmlFor={id} className="text-sm leading-5 font-medium text-ink-700 sm:whitespace-nowrap">
         {label}
       </label>
       <div className={cn(fieldBoxClass, "relative gap-2 pl-[14px]", error && "border-destructive")}>

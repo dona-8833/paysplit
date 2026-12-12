@@ -208,7 +208,7 @@ export function RecipientFields({ data, update, errors, showHeading = true }: St
 
   return (
     <>
-      {showHeading && <StepHeading>Create First Recipient/Beneficiary</StepHeading>}
+      {showHeading && <StepHeading>Create First Recipient/{"\u200B"}Beneficiary</StepHeading>}
       <div
         className={
           showHeading ? "flex w-full flex-col gap-5 rounded-[20px] border border-[#f1f1f1] p-5" : "flex w-full flex-col gap-5"

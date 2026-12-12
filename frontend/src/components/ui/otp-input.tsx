@@ -59,7 +59,7 @@ export function OtpInput({
   }
 
   return (
-    <div ref={ref} role="group" aria-label={label} className="flex w-full items-start gap-[10px] px-0 sm:px-[42px]">
+    <div ref={ref} role="group" aria-label={label} className="flex w-full items-start gap-1.5 px-0 min-[360px]:gap-2 sm:gap-[10px] sm:px-[42px]">
       {value.map((digit, index) => (
         <input
           key={index}
@@ -84,7 +84,8 @@ export function OtpInput({
           onPaste={handlePaste}
           onFocus={(event) => event.target.select()}
           className={cn(
-            "h-[60px] w-full min-w-0 flex-1 rounded-[10px] border border-[#dde3e8] bg-[#fff] p-3 text-center font-dm-sans text-2xl leading-6 font-medium text-[#102d40] outline-none transition-colors",
+            // No padding: the digit is centred, and padding would stop the boxes shrinking on small phones.
+            "h-12 w-full min-w-0 flex-1 rounded-[10px] border border-[#dde3e8] bg-[#fff] p-0 text-center font-dm-sans text-xl leading-6 font-medium text-[#102d40] outline-none transition-colors sm:h-[60px] sm:text-2xl",
             "focus:border-blue-500 disabled:opacity-60",
             invalid && "border-destructive focus:border-destructive",
           )}

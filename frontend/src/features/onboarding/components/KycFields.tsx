@@ -48,7 +48,7 @@ export function StepCard({ title, description, submitLabel, submitDisabled, foot
 
 function FieldLabel({ htmlFor, children }: { htmlFor?: string; children: ReactNode }) {
   return (
-    <label htmlFor={htmlFor} className="text-sm leading-5 font-medium whitespace-nowrap text-ink-700">
+    <label htmlFor={htmlFor} className="text-sm leading-5 font-medium text-ink-700 sm:whitespace-nowrap">
       {children}
     </label>
   )

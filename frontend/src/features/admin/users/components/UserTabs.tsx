@@ -12,13 +12,18 @@ import { executionPresentation } from "@/features/splits/format"
 import { triggerLabel } from "@/features/transactions/labels"
 import { formatPayCycle } from "@/lib/format"
 
+import { Button } from "@/components/ui/button"
+import { errorMessage } from "@/lib/errors"
+
 import { DetailList, LoadMore, MutedTag, Panel, QueryBoundary, TestTag } from "../../components/AdminUi"
+import { IfPermitted } from "../../components/IfPermitted"
 import { DataTable, type Column } from "../../components/DataTable"
 import { FilterSelect } from "../../components/Filters"
 import { SalaryPaymentsTable } from "../../salary-payments/components/SalaryPaymentsTable"
 import { humanize, watDate, watDateTime } from "../../lib/format"
 import { executionPath } from "../../lib/paths"
 import {
+  useRecheckUserKyc,
   useRuleExecutions,
   useUserBeneficiaries,
   useUserExecutions,
@@ -70,6 +75,9 @@ export function ProfileTab({ user }: { user: AdminUserDetail }) {
             ["Liveness", humanize(verification.liveness_status)],
           ]}
         />
+        <IfPermitted permission="users_kyc_recheck">
+          <KycRecheck userId={profile.id} />
+        </IfPermitted>
       </Panel>
       <Panel id="salary-account-panel" title="Salary account">
         {account ? (
@@ -98,6 +106,36 @@ export function ProfileTab({ user }: { user: AdminUserDetail }) {
           ]}
         />
       </Panel>
+    </div>
+  )
+}
+
+/** Re-asks the KYC provider; on approval the salary account is opened if it's missing. */
+function KycRecheck({ userId }: { userId: string }) {
+  const recheck = useRecheckUserKyc(userId)
+  const [note, setNote] = useState("")
+
+  async function run() {
+    setNote("")
+    try {
+      const result = await recheck.mutateAsync()
+      const account = result.salary_account_status ? ` Salary account: ${humanize(result.salary_account_status)}.` : ""
+      setNote(
+        (result.changed ? `KYC is now ${result.kyc_status_label}.` : `No change: KYC is ${result.kyc_status_label}.`) + account,
+      )
+    } catch (error) {
+      setNote(errorMessage(error))
+    }
+  }
+
+  return (
+    <div className="mt-4 flex flex-wrap items-center gap-3">
+      <Button type="button" variant="light-outline" className="h-10 rounded-[12px] px-4" disabled={recheck.isPending} onClick={() => void run()}>
+        {recheck.isPending ? "Checking…" : "Check KYC approval"}
+      </Button>
+      <p role="status" className="text-sm leading-5 text-[#555653]">
+        {note}
+      </p>
     </div>
   )
 }

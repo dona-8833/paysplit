@@ -15,17 +15,17 @@ import { KycStatusCard } from "./KycStatusCard"
 
 function KycStepper({ currentStage, onboarding }: { currentStage: number; onboarding: Onboarding }) {
   return (
-    <aside className="flex w-full shrink-0 flex-col gap-[50px] rounded-[20px] bg-gradient-to-b from-[#eaf6ff] to-[rgb(234_246_255/0)] p-[10px] pb-8 lg:w-[492px]">
-      <div className="flex h-40 w-full items-center justify-center rounded-[20px]">
+    <aside className="flex w-full min-w-0 shrink-0 flex-col gap-6 rounded-[20px] sm:gap-[50px] bg-gradient-to-b from-[#eaf6ff] to-[rgb(234_246_255/0)] p-[10px] pb-8 lg:w-[492px]">
+      <div className="flex h-28 w-full items-center justify-center rounded-[20px] sm:h-40">
         <img
           src="/images/kyc/id-document.png"
           alt=""
           width={144}
           height={144}
-          className="block size-36 object-cover mix-blend-luminosity"
+          className="block size-24 object-cover mix-blend-luminosity sm:size-36"
         />
       </div>
-      <ol aria-label="KYC progress" className="flex w-full flex-col items-center gap-6 px-10">
+      <ol aria-label="KYC progress" className="flex w-full flex-col items-center gap-4 px-2 sm:gap-6 sm:px-10">
         {KYC_STAGES.map((label, index) => {
           const status = findStep(onboarding, KYC_STAGE_KEYS[index])?.status ?? "not_started"
           const current = index === currentStage
@@ -47,7 +47,8 @@ function KycStepper({ currentStage, onboarding }: { currentStage: number; onboar
               <img src={icon} alt="" width={27.3} height={27.3} className="block size-[27.3px]" />
               <span
                 className={cn(
-                  "flex items-center gap-2 truncate text-xl",
+                  // Wraps instead of clipping on narrow phones.
+                  "max-w-full text-center text-lg leading-6 break-words sm:text-xl",
                   current && "font-medium text-blue-500",
                   !current && done && "font-medium text-[rgb(0_0_0/43%)]",
                   !current && !done && "text-[#000]",

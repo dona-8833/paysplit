@@ -5,6 +5,7 @@ from sqlalchemy import (
     CheckConstraint,
     DateTime,
     ForeignKey,
+    Index,
     Integer,
     String,
     Text,
@@ -37,6 +38,26 @@ class KycVerification(Base):
         CheckConstraint(
             "overall_status <> 'approved' OR (identity_status = 'passed' AND liveness_status IN ('passed','not_required'))",  # noqa: E501
             name="ck_kyc_approved_requirements",
+        ),
+        # Mirrors migrations 0004 so tests build the same rules as the database.
+        Index(
+            "uq_kyc_open_user",
+            "user_id",
+            unique=True,
+            postgresql_where=text(
+                "overall_status IN ('in_progress','pending_review','action_required')"
+            ),
+            sqlite_where=text(
+                "overall_status IN ('in_progress','pending_review','action_required')"
+            ),
+        ),
+        Index(
+            "uq_kyc_approved_identity",
+            "method",
+            "id_hmac",
+            unique=True,
+            postgresql_where=text("overall_status = 'approved'"),
+            sqlite_where=text("overall_status = 'approved'"),
         ),
     )
     id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), primary_key=True, default=uuid4)

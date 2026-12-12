@@ -100,7 +100,7 @@ function StatementForm({ account, onClose }: { account: StatementAccount; onClos
             )}
           />
 
-          <fieldset className="flex flex-col gap-2">
+          <fieldset className="flex min-w-0 flex-col gap-2">
             <legend className="mb-1.5 text-sm leading-5 font-medium text-ink-700">Period</legend>
             <div className="flex flex-wrap gap-2">
               {STATEMENT_PRESETS.map((option) => (
@@ -125,7 +125,7 @@ function StatementForm({ account, onClose }: { account: StatementAccount; onClos
           )}
           {preset === "custom" && <p className="-mt-3 text-xs leading-4 text-ink-600">Up to 12 months.</p>}
 
-          <fieldset className="flex flex-col gap-2">
+          <fieldset className="flex min-w-0 flex-col gap-2">
             <legend className="mb-1.5 text-sm leading-5 font-medium text-ink-700">Format</legend>
             <div className="flex gap-2">
               {(["pdf", "csv"] as const).map((format) => (

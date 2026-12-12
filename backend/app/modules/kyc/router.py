@@ -58,6 +58,16 @@ def get_status(
     return KycStatusOut(**service.status_out(row))
 
 
+@router.post("/status/refresh", response_model=KycStatusOut)
+async def refresh_status(
+    user: User = Depends(require_email_verified), session: Session = Depends(get_db)
+) -> KycStatusOut:
+    """Check again with the provider, e.g. while a verification is in review."""
+    limiter.check(f"kyc-refresh:{user.id}", 20, 3600)
+    row = await service.recheck(session, user)
+    return KycStatusOut(**service.status_out(row))
+
+
 @router.post("/sessions", response_model=KycSessionOut, status_code=status.HTTP_201_CREATED)
 async def create_session(
     data: KycSessionRequest,
