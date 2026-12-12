@@ -30,6 +30,7 @@ export type AdminMe = {
   permissions: Permission[]
   last_sign_in_at: string | null
   password_changed_at: string | null
+  created_at?: string
   session: { idle_timeout_seconds: number; absolute_expires_at: string }
 }
 

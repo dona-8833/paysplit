@@ -122,6 +122,7 @@ def me_out(session: Session, admin: Admin, family: UUID | None) -> dict[str, obj
         "password_changed_at": (
             admin.password_changed_at.isoformat() if admin.password_changed_at else None
         ),
+        "created_at": aware(admin.created_at).isoformat(),
         "session": {
             "idle_timeout_seconds": settings.admin_session_idle_minutes * 60,
             "absolute_expires_at": absolute,

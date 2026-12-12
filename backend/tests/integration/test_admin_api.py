@@ -51,6 +51,7 @@ def test_env_admin_signs_in_with_email_and_password(client: TestClient) -> None:
     me = client.get("/api/v1/admin/me", headers=bearer(body))
     assert me.status_code == 200 and me.json()["email"] == EMAIL
     assert me.json()["session"]["idle_timeout_seconds"] == 30 * 60
+    assert me.json()["created_at"]
 
 
 def test_wrong_passwords_lock_the_admin(client: TestClient) -> None:

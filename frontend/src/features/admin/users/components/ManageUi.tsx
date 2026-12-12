@@ -6,12 +6,12 @@ import { useAdminPageMeta } from "../../lib/page-meta"
 
 type Crumb = { label: string; to?: string }
 
-/** Figma Manage Users page head: "Users" and the breadcrumb under it. */
-export function UsersHeader({ crumbs, metaTitle }: { crumbs: Crumb[]; metaTitle: string }) {
+/** Figma admin page head: the title ("Users" unless given) and the breadcrumb under it. */
+export function UsersHeader({ crumbs, metaTitle, title = "Users" }: { crumbs: Crumb[]; metaTitle: string; title?: string }) {
   useAdminPageMeta(metaTitle)
   return (
     <div className="flex flex-col gap-2 pb-8 sm:pb-10">
-      <h1 className="text-2xl leading-8 font-normal text-[#000]">Users</h1>
+      <h1 className="text-2xl leading-8 font-normal text-[#000]">{title}</h1>
       <nav aria-label="Breadcrumb">
         <ol className="flex flex-wrap items-center gap-2 text-sm leading-5 text-[#555653]">
           {crumbs.map((crumb, index) => (
