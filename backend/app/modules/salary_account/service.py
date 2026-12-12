@@ -355,8 +355,13 @@ SCHEDULE_IMPACT_NOTE = (
 
 def schedule(session: Session, user: User) -> dict[str, object]:
     """The expected salary schedule. Always an estimate: only a confirmed salary moves money."""
+    income = {
+        "employer_name": user.employer_name,
+        "monthly_salary_minor": user.monthly_salary_minor,
+    }
     if user.expected_salary_day is None:
         return {
+            **income,
             "expected_salary_day": None,
             "next_expected_salary_date": None,
             "next_expected_split_date": None,
@@ -376,6 +381,7 @@ def schedule(session: Session, user: User) -> dict[str, object]:
         get_settings().salary_early_window_days,
     )
     return {
+        **income,
         "expected_salary_day": user.expected_salary_day,
         "next_expected_salary_date": result.next_expected_salary_date.isoformat(),
         "next_expected_split_date": result.next_expected_split_date.isoformat(),

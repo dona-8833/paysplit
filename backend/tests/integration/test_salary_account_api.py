@@ -77,6 +77,8 @@ def test_account_opens_through_the_provider(api: TestClient) -> None:
         f"Account number {body['account_number']}, Bank PaySplit Bank"
     )
     assert body["schedule"] == {
+        "employer_name": None,
+        "monthly_salary_minor": None,
         "expected_salary_day": None,
         "next_expected_salary_date": None,
         "next_expected_split_date": None,
@@ -200,3 +202,30 @@ def test_confirmed_salary_marks_the_cycle_received(
     assert schedule["cycle_status"] == "received"
     assert schedule["next_expected_salary_date"] > today.isoformat()
     assert api.get(URL).json()["schedule"] == schedule
+
+
+def test_salary_schedule_stores_employer_and_monthly_salary(api: TestClient) -> None:
+    saved = api.put(
+        "/api/v1/me/salary-schedule",
+        json={
+            "expected_salary_day": 25,
+            "employer_name": "  Talent Nation ",
+            "monthly_salary_minor": 850_000_00,
+        },
+    )
+    assert saved.status_code == 200
+    assert saved.json()["employer_name"] == "Talent Nation"
+    assert saved.json()["monthly_salary_minor"] == 850_000_00
+
+    # Changing only the day keeps the income details.
+    api.put("/api/v1/me/salary-schedule", json={"expected_salary_day": 1})
+    schedule = api.get("/api/v1/me/salary-schedule").json()
+    assert schedule["expected_salary_day"] == 1
+    assert schedule["employer_name"] == "Talent Nation"
+    assert schedule["monthly_salary_minor"] == 850_000_00
+
+    bad = api.put(
+        "/api/v1/me/salary-schedule",
+        json={"expected_salary_day": 1, "monthly_salary_minor": 0},
+    )
+    assert bad.status_code == 422

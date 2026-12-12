@@ -23,6 +23,9 @@ export async function getSalarySchedule(): Promise<SalarySchedule> {
   return toSchedule(await api.get<Raw>("/me/salary-schedule"))
 }
 
-export async function updateSalarySchedule(expectedSalaryDay: number) {
-  return toSchedule(await api.put<Raw>("/me/salary-schedule", { expected_salary_day: expectedSalaryDay }))
+/** Income details from the setup checklist; left out, the stored ones are kept. */
+export type IncomeDetails = { employer_name: string; monthly_salary_minor: number }
+
+export async function updateSalarySchedule(expectedSalaryDay: number, income?: IncomeDetails) {
+  return toSchedule(await api.put<Raw>("/me/salary-schedule", { expected_salary_day: expectedSalaryDay, ...income }))
 }

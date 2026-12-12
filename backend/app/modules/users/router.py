@@ -219,11 +219,15 @@ def update_salary_schedule(
     session: Session = Depends(get_db),
 ) -> SalaryScheduleOut:
     user.expected_salary_day = data.expected_salary_day
+    income = data.model_fields_set & {"employer_name", "monthly_salary_minor"}
+    for field in income:
+        setattr(user, field, getattr(data, field))
     record(
         session,
         "salary_schedule.updated",
         user.id,
-        metadata={"expected_salary_day": data.expected_salary_day},
+        # Which income fields changed, never their values.
+        metadata={"expected_salary_day": data.expected_salary_day, "income_fields": sorted(income)},
     )
     session.commit()
     return salary_schedule_out(session, user)

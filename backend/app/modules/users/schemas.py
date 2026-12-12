@@ -119,11 +119,22 @@ class EmailChangeConfirm(BaseModel):
 
 
 class SalaryScheduleUpdate(BaseModel):
+    """Only the income fields sent change; leaving them out keeps what's stored."""
+
     expected_salary_day: int = Field(ge=1, le=31)
+    employer_name: str | None = Field(default=None, min_length=1, max_length=100)
+    monthly_salary_minor: int | None = Field(default=None, gt=0, le=10**15)
+
+    @field_validator("employer_name", mode="before")
+    @classmethod
+    def trim_employer(cls, value: object) -> object:
+        return value.strip() if isinstance(value, str) else value
 
 
 class SalaryScheduleOut(BaseModel):
     expected_salary_day: int | None
+    employer_name: str | None = None
+    monthly_salary_minor: int | None = None
     next_expected_salary_date: str | None
     next_expected_split_date: str | None
     cycle_status: str | None

@@ -5,7 +5,14 @@ import { useAccessToken } from "@/features/auth/hooks"
 import { invalidateOnboarding, newIdempotencyKey, useCapability } from "@/features/onboarding/hooks"
 import { isApiError, NETWORK_ERROR } from "@/lib/api-client"
 
-import { getSalaryAccount, getSalarySchedule, requestSalaryAccount, retrySalaryAccount, updateSalarySchedule } from "./api"
+import {
+  getSalaryAccount,
+  getSalarySchedule,
+  requestSalaryAccount,
+  retrySalaryAccount,
+  updateSalarySchedule,
+  type IncomeDetails,
+} from "./api"
 import type { SalaryAccount, SalaryAccountStatus } from "./types"
 
 export const salaryAccountKey = ["salary-account"] as const
@@ -142,7 +149,10 @@ export function useSalarySchedule() {
 export function useUpdateSalarySchedule() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: (day: number) => updateSalarySchedule(day),
+    mutationFn: (variables: number | { day: number; income: IncomeDetails }) =>
+      typeof variables === "number"
+        ? updateSalarySchedule(variables)
+        : updateSalarySchedule(variables.day, variables.income),
     onSuccess: async (schedule) => {
       queryClient.setQueryData(salaryScheduleKey, schedule)
       await Promise.all([

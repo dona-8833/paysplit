@@ -21,6 +21,10 @@ export type CycleStatus = "upcoming" | "awaited" | "received"
 
 export type SalarySchedule = {
   expected_salary_day: number | null
+  /** From the setup checklist; what the customer said, not what arrived. */
+  employer_name: string | null
+  /** Kobo. */
+  monthly_salary_minor: number | null
   /** Calendar dates, "YYYY-MM-DD". Always estimates. */
   next_expected_salary_date: string | null
   next_expected_split_date: string | null
@@ -49,6 +53,8 @@ export type SalaryAccount = {
 
 export const EMPTY_SCHEDULE: SalarySchedule = {
   expected_salary_day: null,
+  employer_name: null,
+  monthly_salary_minor: null,
   next_expected_salary_date: null,
   next_expected_split_date: null,
   cycle_status: null,
@@ -68,6 +74,8 @@ export function toSchedule(raw: Record<string, unknown> | null | undefined): Sal
   const cycle = str(raw.cycle_status)
   return {
     expected_salary_day: typeof day === "number" ? day : null,
+    employer_name: str(raw.employer_name),
+    monthly_salary_minor: typeof raw.monthly_salary_minor === "number" ? raw.monthly_salary_minor : null,
     next_expected_salary_date: str(raw.next_expected_salary_date),
     next_expected_split_date: str(raw.next_expected_split_date),
     cycle_status: cycle && CYCLE_STATUSES.includes(cycle) ? (cycle as CycleStatus) : null,

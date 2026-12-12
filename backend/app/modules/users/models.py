@@ -31,6 +31,9 @@ class User(Base):
     country_code: Mapped[str | None] = mapped_column(String(2))
     phone_e164: Mapped[str | None] = mapped_column(String(20))
     expected_salary_day: Mapped[int | None] = mapped_column(Integer)
+    # Setup checklist income details: what the customer told us, never checked against payments.
+    employer_name: Mapped[str | None] = mapped_column(String(100))
+    monthly_salary_minor: Mapped[int | None] = mapped_column(BigInteger)
     email_verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     status: Mapped[str] = mapped_column(String, server_default="active", nullable=False)
     kyc_status: Mapped[str] = mapped_column(String, server_default="not_started", nullable=False)

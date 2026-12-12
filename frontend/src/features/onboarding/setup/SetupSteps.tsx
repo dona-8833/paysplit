@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactNode } from "react"
+import { useEffect, useRef, type ReactNode } from "react"
 import { Check } from "lucide-react"
 import { Checkbox } from "radix-ui"
 
@@ -7,16 +7,18 @@ import { SegmentedControl } from "@/components/ui/segmented-control"
 import { SelectField, type SelectOption } from "@/components/ui/select-field"
 import { TextField } from "@/components/ui/text-field"
 import { SALARY_DAYS, SHORT_MONTH_HELP } from "@/features/salary-account/schedule"
+import { resolveAccount } from "@/features/destinations/api"
+import { useBanks } from "@/features/destinations/hooks"
+import { isApiError } from "@/lib/api-client"
 import { formatAmountInput, formatNaira, parseAmountInput } from "@/lib/format"
 import {
   ACCENT_COLORS,
-  BANKS,
   PRIORITIES,
   RECIPIENT_CATEGORIES,
-  resolveAccountName,
   WALLET_CATEGORIES,
   type AllocationMethod,
   type DestinationType,
+  type LookupStatus,
   type SetupData,
   type SetupErrors as Errors,
 } from "./setup"
@@ -140,26 +142,68 @@ export function WalletFields({ data, update, errors, showHeading = true }: Stand
   )
 }
 
-export function RecipientFields({ data, update, errors, showHeading = true }: StandaloneFieldsProps) {
-  const [resolving, setResolving] = useState(false)
-  const lookupId = useRef(0)
+const LOOKUP_DELAY_MS = 400
 
-  // Look the account name up as soon as a bank and a full 10-digit number are entered.
+function lookupFailure(error: unknown): { lookupStatus: LookupStatus; lookupMessage: string } {
+  if (isApiError(error) && error.code === "BANK_UNSUPPORTED") {
+    return { lookupStatus: "not_found", lookupMessage: "We can't send money to this bank yet. Choose another bank." }
+  }
+  if (isApiError(error) && error.code === "ACCOUNT_NOT_FOUND") {
+    return { lookupStatus: "not_found", lookupMessage: "We couldn't find this account. Check the number and the bank." }
+  }
+  return { lookupStatus: "unavailable", lookupMessage: "" }
+}
+
+export function RecipientFields({ data, update, errors, showHeading = true }: StandaloneFieldsProps) {
+  const banks = useBanks()
+  const bankOptions = (banks.data ?? []).map((bank) => ({ value: bank.code, label: bank.name }))
+  const lookup = useRef<{ controller: AbortController; timer: number } | null>(null)
+  const resolving = data.lookupStatus === "checking"
+
+  function cancelLookup() {
+    if (!lookup.current) return
+    lookup.current.controller.abort()
+    window.clearTimeout(lookup.current.timer)
+    lookup.current = null
+  }
+
+  useEffect(() => cancelLookup, [])
+
+  // Name enquiry once a bank and a full 10-digit number are entered; a newer one cancels the last.
+  function lookUp(bank: string, accountNumber: string) {
+    cancelLookup()
+    if (!bank || !/^\d{10}$/.test(accountNumber)) return
+    const controller = new AbortController()
+    const timer = window.setTimeout(async () => {
+      try {
+        const result = await resolveAccount(bank, accountNumber, controller.signal)
+        if (controller.signal.aborted) return
+        update(
+          result.account_name === null
+            ? { lookupStatus: "unsupported", accountName: null, lookupToken: null }
+            : { lookupStatus: "found", accountName: result.account_name, lookupToken: result.lookup_token },
+        )
+      } catch (error) {
+        if (!controller.signal.aborted) update(lookupFailure(error))
+      }
+    }, LOOKUP_DELAY_MS)
+    lookup.current = { controller, timer }
+  }
+
   function changeAccount(patch: { bank?: string; accountNumber?: string }) {
     const bank = patch.bank ?? data.bank
     const accountNumber = patch.accountNumber ?? data.accountNumber
-    update({ ...patch, accountName: null })
-    const id = ++lookupId.current
-    if (!bank || accountNumber.length !== 10) {
-      setResolving(false)
-      return
-    }
-    setResolving(true)
-    resolveAccountName(bank, accountNumber).then((accountName) => {
-      if (id !== lookupId.current) return
-      setResolving(false)
-      update({ accountName })
+    const complete = Boolean(bank) && /^\d{10}$/.test(accountNumber)
+    const bankName = bankOptions.find((option) => option.value === bank)?.label ?? ""
+    update({
+      ...patch,
+      bankName,
+      accountName: null,
+      lookupToken: null,
+      lookupMessage: "",
+      lookupStatus: complete ? "checking" : "idle",
     })
+    lookUp(bank, accountNumber)
   }
 
   return (
@@ -172,11 +216,11 @@ export function RecipientFields({ data, update, errors, showHeading = true }: St
       >
         <SelectField
           label="Bank Name *"
-          placeholder="e.g Access bank"
-          options={BANKS}
+          placeholder={banks.isPending ? "Loading banks…" : "e.g Access bank"}
+          options={bankOptions}
           value={data.bank}
           onChange={(event) => changeAccount({ bank: event.target.value })}
-          error={errors.bank}
+          error={errors.bank ?? (banks.isError ? "We couldn't load the bank list. Refresh to try again." : undefined)}
         />
         <Row>
           <div className="flex w-full min-w-0 flex-col gap-1.5">
@@ -197,6 +241,18 @@ export function RecipientFields({ data, update, errors, showHeading = true }: St
                   <img src="/images/setup/tick-circle-green.svg" alt="verified" width={20} height={20} className="block size-5" />
                 </p>
               )}
+              {data.lookupStatus === "unavailable" && (
+                <p className="text-sm leading-5 text-ink-600">
+                  We couldn't check this account.{" "}
+                  <button
+                    type="button"
+                    className="font-medium text-blue-600 underline"
+                    onClick={() => changeAccount({})}
+                  >
+                    Try again
+                  </button>
+                </p>
+              )}
             </div>
           </div>
           <SelectField
@@ -206,11 +262,27 @@ export function RecipientFields({ data, update, errors, showHeading = true }: St
             onChange={(event) => update({ recipientCategory: event.target.value })}
           />
         </Row>
+        {data.lookupStatus === "unsupported" && (
+          <div className="flex w-full flex-col gap-1.5">
+            <TextField
+              label="Account Holder's Name *"
+              aria-describedby="recipient-name-help"
+              value={data.recipientName}
+              onChange={(event) => update({ recipientName: event.target.value })}
+              error={errors.recipientName}
+            />
+            <p id="recipient-name-help" className="text-sm leading-5 text-ink-600">
+              This bank can't confirm the name, so enter it as it appears on the account.
+            </p>
+          </div>
+        )}
         <TextField
           label="Payment Narration / Reference Note (optional)"
           placeholder="e.g., payment for rent"
+          maxLength={50}
           value={data.narration}
           onChange={(event) => update({ narration: event.target.value })}
+          error={errors.narration}
         />
       </div>
     </>
@@ -230,8 +302,9 @@ export function RuleFields({ data, update, errors, showHeading = true, destinati
   const walletOption = data.walletName.trim()
     ? `${data.walletName.trim()} (current bal: ${formatNaira(0)}.00)`
     : `Rent & Housing (current bal: ${formatNaira(0)}.00)`
-  const beneficiaryOption = data.accountName
-    ? `${data.accountName} · ${data.bank} ${data.accountNumber.slice(-4)}`
+  const recipient = data.accountName ?? data.recipientName.trim()
+  const beneficiaryOption = recipient
+    ? `${recipient} · ${data.bankName} ${data.accountNumber.slice(-4)}`
     : "No beneficiary added yet"
   const setupOption = data.destination === "wallet" ? walletOption : beneficiaryOption
   const isWallet = data.destination === "wallet"
