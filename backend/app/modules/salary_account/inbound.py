@@ -168,7 +168,12 @@ def ingest(
     user = session.get(User, account.user_id)
     if user is not None:
         money_emails.salary_received(
-            session, user, payment.id, payment.amount_minor, payment.sender_name
+            session,
+            user,
+            payment.id,
+            payment.amount_minor,
+            payment.sender_name,
+            payment.confirmed_at or payment.received_at,
         )
         splits_service.on_salary_confirmed(
             session, user, payment, trigger="admin" if run is not None else "automatic"

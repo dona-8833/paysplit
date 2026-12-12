@@ -1,9 +1,16 @@
-"""Email updates when money moves: salary received, a split's summary and transfer receipts."""
+"""Email updates when money moves: salary received, a split's summary and transfer receipts.
+
+Each email is a heading and labelled lines, kept as a list (`lines`) so they show in this order.
+"""
+
+from datetime import UTC, datetime
+from zoneinfo import ZoneInfo
 
 from sqlalchemy.orm import Session
 
 from app.modules.notifications.delivery import send_after_commit
 from app.modules.notifications.service import notify
+from app.modules.salary_account.service import TIMEZONES
 from app.modules.users.models import User
 
 
@@ -12,21 +19,48 @@ def naira(minor: int) -> str:
     return f"₦{whole:,}" + (f".{kobo:02d}" if kobo else "")
 
 
+def when(user: User, moment: datetime) -> str:
+    """'12 December 2026, 3:45 PM', in the customer's time zone."""
+    aware = moment if moment.tzinfo is not None else moment.replace(tzinfo=UTC)
+    local = aware.astimezone(ZoneInfo(TIMEZONES.get(user.country_code or "", "UTC")))
+    hour = local.hour % 12 or 12
+    return f"{local.day} {local:%B %Y}, {hour}:{local:%M %p}"
+
+
 def _queue(
-    session: Session, user: User, type_key: str, event_key: str, context: dict[str, object]
+    session: Session,
+    user: User,
+    type_key: str,
+    event_key: str,
+    heading: str,
+    lines: list[tuple[str, str]],
 ) -> None:
+    context: dict[str, object] = {"heading": heading, "lines": [list(line) for line in lines]}
     row = notify(session, user, type_key, event_key, context)
     if row is not None:
         send_after_commit(session, row.id)
 
 
 def salary_received(
-    session: Session, user: User, payment_id: object, amount_minor: int, sender: str | None
+    session: Session,
+    user: User,
+    payment_id: object,
+    amount_minor: int,
+    sender: str | None,
+    at: datetime,
 ) -> None:
-    context: dict[str, object] = {"amount": naira(amount_minor)}
+    lines = [("Amount", naira(amount_minor))]
     if sender:
-        context["from"] = sender
-    _queue(session, user, "salary_received", f"salary_received:{payment_id}", context)
+        lines.append(("From", sender))
+    lines.append(("Date", when(user, at)))
+    _queue(
+        session,
+        user,
+        "salary_received",
+        f"salary_received:{payment_id}",
+        f"Hi {user.first_name}, your salary has arrived in your PaySplit salary account.",
+        lines,
+    )
 
 
 def split_completed(
@@ -35,34 +69,43 @@ def split_completed(
     execution_id: object,
     moves: list[tuple[str, str, int]],
     remaining_minor: int,
+    at: datetime,
 ) -> None:
     """`moves`: (destination type, destination name, amount) for each successful allocation."""
     if not moves:
         return
-    lines = "; ".join(
-        f"{name}{' wallet' if kind == 'wallet' else ''} {naira(amount)}"
+    lines = [
+        (f"{name} wallet" if kind == "wallet" else name, naira(amount))
         for kind, name, amount in moves
-    )
+    ]
+    lines += [
+        ("Total moved", naira(sum(amount for _, _, amount in moves))),
+        ("Left in salary account", naira(remaining_minor)),
+        ("Date", when(user, at)),
+    ]
     _queue(
         session,
         user,
         "split_summary",
         f"split_summary:{execution_id}",
-        {
-            "moved": naira(sum(amount for _, _, amount in moves)),
-            "to": lines,
-            "left_in_salary_account": naira(remaining_minor),
-        },
+        f"Hi {user.first_name}, your salary has been split by your rules.",
+        lines,
     )
 
 
 def transfer_receipt(
-    session: Session, user: User, allocation_id: object, name: str, amount_minor: int
+    session: Session,
+    user: User,
+    allocation_id: object,
+    name: str,
+    amount_minor: int,
+    at: datetime,
 ) -> None:
     _queue(
         session,
         user,
         "transfer_receipt",
         f"transfer_receipt:{allocation_id}",
-        {"amount": naira(amount_minor), "to": name},
+        f"Hi {user.first_name}, your transfer is complete.",
+        [("Amount", naira(amount_minor)), ("To", name), ("Date", when(user, at))],
     )

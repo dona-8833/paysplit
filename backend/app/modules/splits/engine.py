@@ -395,10 +395,11 @@ def execute(
         execution.id,
         [(row.destination_type, row.destination_name, row.actual_minor) for row in moved],
         execution.remaining_minor,
+        executed_at,
     )
     for row in moved:
         if row.destination_type == "beneficiary":
             money_emails.transfer_receipt(
-                session, user, row.id, row.destination_name, row.actual_minor
+                session, user, row.id, row.destination_name, row.actual_minor, executed_at
             )
     return execution

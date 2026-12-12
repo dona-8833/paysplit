@@ -63,13 +63,17 @@ def test_salary_and_split_emails_are_sent_once_committed(
 
     sent = {message.subject: message for message in fake_email_client.for_address(user.email)}
     assert set(sent) == {"Your salary has arrived", "Your split is complete"}
-    salary = sent["Your salary has arrived"].text
-    assert "Amount: ₦500,000" in salary and "From: Talent Nation" in salary
+    salary = sent["Your salary has arrived"]
+    # One line per detail with a blank line between, and the date in Lagos time (12:00 UTC).
+    assert "\n\nAmount: ₦500,000\n\nFrom: Talent Nation\n\n" in salary.text
+    assert "Date: 26 November 2026, 1:00 PM" in salary.text
     split = sent["Your split is complete"].text
-    assert "Moved: ₦100,000" in split
-    assert "To: Rent wallet ₦100,000" in split
-    assert "Left In Salary Account: ₦400,000" in split
-    assert "Unsubscribe:" in split
+    assert "Rent wallet: ₦100,000\n\nTotal moved: ₦100,000" in split
+    assert "Left in salary account: ₦400,000" in split
+    assert "Date: " in split
+    # No unsubscribe link or header: the switch on the profile page turns these off.
+    for message in sent.values():
+        assert "nsubscribe" not in message.text and "nsubscribe" not in message.html
 
 
 def test_a_switched_off_email_is_not_sent(
