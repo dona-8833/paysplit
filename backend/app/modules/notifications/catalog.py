@@ -28,6 +28,16 @@ CATALOGUE = {
             subject="Verify your email",
         ),
         NotificationType(
+            "password_reset",
+            "Password reset",
+            "A link to set a new password, when you ask for one.",
+            "security",
+            True,
+            True,
+            template="password_reset",
+            subject="Reset your PaySplit password",
+        ),
+        NotificationType(
             "account_exists",
             "Account exists",
             "Information about an existing account.",

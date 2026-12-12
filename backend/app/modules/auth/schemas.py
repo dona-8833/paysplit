@@ -128,3 +128,41 @@ class PasswordChangeRequest(BaseModel):
                 "auth_validation", "Invalid password fields", {"fields": fields}
             )
         return self
+
+
+class ResetTokenRequest(BaseModel):
+    token: str = Field(min_length=20, max_length=200)
+
+
+class ResetCheckResponse(BaseModel):
+    valid: bool
+    email_masked: str
+
+
+class ResetPasswordRequest(BaseModel):
+    token: str = Field(min_length=20, max_length=200)
+    new_password: str = Field(min_length=10, max_length=128)
+    confirm_password: str
+
+    @field_validator("new_password", "confirm_password", mode="before")
+    @classmethod
+    def trim_password(cls, value: object) -> object:
+        return value.strip() if isinstance(value, str) else value
+
+    @model_validator(mode="after")
+    def validate_password(self) -> "ResetPasswordRequest":
+        # The same rules as registration and password change.
+        fields: dict[str, str] = {}
+        if not any(char.isalpha() for char in self.new_password):
+            fields["new_password"] = "Password must contain at least one letter."
+        elif not any(char.isdigit() for char in self.new_password):
+            fields["new_password"] = "Password must contain at least one number."
+        if self.confirm_password != self.new_password:
+            fields["confirm_password"] = "Passwords do not match."
+        if fields:
+            from pydantic_core import PydanticCustomError
+
+            raise PydanticCustomError(
+                "auth_validation", "Invalid password fields", {"fields": fields}
+            )
+        return self

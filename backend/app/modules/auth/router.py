@@ -20,12 +20,20 @@ from app.modules.auth.schemas import (
     PasswordChangeRequest,
     RegisterRequest,
     RegisterResponse,
+    ResetCheckResponse,
+    ResetPasswordRequest,
+    ResetTokenRequest,
     SessionResponse,
     StepUpRequest,
     StepUpResponse,
     VerifyResponse,
 )
-from app.modules.notifications.service import send_account_exists, send_verification_code
+from app.modules.notifications.service import (
+    notify,
+    send_account_exists,
+    send_password_reset,
+    send_verification_code,
+)
 from app.modules.users.models import User
 from app.modules.users.repository import get_by_email
 from app.modules.users.router import onboarding_response
@@ -274,5 +282,51 @@ def change_password(
     except AppError:
         session.commit()
         raise
+    session.commit()
+    return Response(status_code=204)
+
+
+@router.post("/forgot-password", status_code=202)
+def forgot_password(
+    data: EmailRequest,
+    request: Request,
+    background: BackgroundTasks,
+    session: Session = Depends(get_db),
+) -> dict[str, str]:
+    """Always 202 with the same body, whether or not the email has an account."""
+    email = str(data.email).strip().lower()
+    ip = request_ip(request)
+    limiter.check(f"forgot:ip:{ip}", 10, 3600)
+    limiter.check(f"forgot:email:{email}", 3, 3600)
+    issued = service.forgot_password(session, email, ip)
+    if issued:
+        user, raw, token = issued
+        row = notify(session, user, "password_reset", f"password_reset:{token.id}")
+        session.commit()
+        minutes = get_settings().password_reset_ttl_minutes
+        background.add_task(
+            send_password_reset, user, service.reset_link(raw), minutes, row.id if row else token.id
+        )
+    else:
+        session.commit()
+    return {"reset": "sent"}
+
+
+@router.post("/reset-password/check", response_model=ResetCheckResponse)
+def check_reset_password(
+    data: ResetTokenRequest, request: Request, session: Session = Depends(get_db)
+) -> ResetCheckResponse:
+    limiter.check(f"reset:ip:{request_ip(request)}", 30, 3600)
+    return ResetCheckResponse(valid=True, email_masked=service.check_reset(session, data.token))
+
+
+@router.post("/reset-password", status_code=204)
+def reset_password(
+    data: ResetPasswordRequest, request: Request, session: Session = Depends(get_db)
+) -> Response:
+    """Sets a new password from a reset link. Every device is signed out; sign in again."""
+    ip = request_ip(request)
+    limiter.check(f"reset:ip:{ip}", 30, 3600)
+    service.reset_password(session, data.token, data.new_password, ip)
     session.commit()
     return Response(status_code=204)

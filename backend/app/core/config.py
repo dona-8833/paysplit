@@ -28,6 +28,8 @@ class Settings(BaseSettings):
         validation_alias="TOKEN_HMAC_SECRET",
     )
     email_code_ttl_minutes: int = 15
+    #: How long a "forgot password" link works.
+    password_reset_ttl_minutes: int = 30
     access_token_ttl_minutes: int = 15
     refresh_token_ttl_days: int = 30
     cookie_secure: bool = False

@@ -1,4 +1,5 @@
 import logging
+from html import escape
 from uuid import UUID
 
 from sqlalchemy.dialects.postgresql import insert
@@ -106,3 +107,24 @@ def send_account_exists(user: User, notification_id: UUID) -> None:
         )
     except Exception:
         logger.exception("Account-exists email failed (notification %s)", notification_id)
+
+
+def send_password_reset(user: User, link: str, minutes: int, notification_id: UUID) -> None:
+    """The reset link goes only into the email itself, never into the stored notification."""
+    text = (
+        f"Hi {user.first_name},\n\n"
+        f"Use this link within {minutes} minutes to set a new PaySplit password:\n\n{link}\n\n"
+        "If you didn't ask for this, you can ignore this email. Your password won't change."
+    )
+    html = (
+        f"<p>Hi {escape(user.first_name)},</p>"
+        f"<p>Use this link within {minutes} minutes to set a new PaySplit password:</p>"
+        f'<p><a href="{escape(link)}">Reset your password</a></p>'
+        "<p>If you didn't ask for this, you can ignore this email. Your password won't change.</p>"
+    )
+    try:
+        get_email_client().send(
+            user.email, "Reset your PaySplit password", html, text, str(notification_id)
+        )
+    except Exception:
+        logger.exception("Password reset email failed (notification %s)", notification_id)

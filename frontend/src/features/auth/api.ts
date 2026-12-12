@@ -39,3 +39,18 @@ export function login(values: LoginValues) {
 export function logout() {
   return api.post<void>("/auth/logout")
 }
+
+/** POST /auth/forgot-password: always 202, whether or not the email has an account. */
+export function forgotPassword(email: string) {
+  return api.post<void>("/auth/forgot-password", { email })
+}
+
+/** POST /auth/reset-password/check: whether a reset link still works, and who it's for. */
+export function checkResetToken(token: string) {
+  return api.post<{ valid: boolean; email_masked: string }>("/auth/reset-password/check", { token })
+}
+
+/** POST /auth/reset-password (204): sets the new password; every device is signed out. */
+export function resetPassword(values: { token: string; new_password: string; confirm_password: string }) {
+  return api.post<void>("/auth/reset-password", values)
+}

@@ -1,4 +1,6 @@
+import hashlib
 import hmac
+import secrets
 from datetime import timedelta
 from uuid import UUID, uuid4
 
@@ -331,3 +333,96 @@ def queue_security_alert(session: Session, user: User, change: str) -> None:
         f"security_alert:{change}:{user.id}:{uuid4()}",
         {"change": change.replace("_", " ")},
     )
+
+
+# --- Forgot password ---------------------------------------------------------------------------
+
+RESET_LINK_INVALID = ("RESET_LINK_INVALID", "This reset link isn't valid or has expired.", 400)
+
+
+def _reset_hash(raw: str) -> str:
+    secret = get_settings().token_hmac_secret.encode()
+    return hmac.new(secret, f"user:reset_password:{raw}".encode(), hashlib.sha256).hexdigest()
+
+
+def reset_link(raw: str) -> str:
+    # The token goes in the fragment, which browsers never send to a server or in a Referer.
+    return f"{get_settings().app_base_url.rstrip('/')}/reset-password#token={raw}"
+
+
+def forgot_password(session: Session, email: str, ip: str) -> tuple[User, str, AuthToken] | None:
+    """
+    Issues a single-use reset link for an active, verified account. The caller always answers
+    the same way, so the reply never says whether the email has an account. Earlier unused
+    links stop working.
+    """
+    user = get_by_email(session, email.lower())
+    if user is None or user.status != "active" or user.email_verified_at is None:
+        record(
+            session, "auth.password_reset_requested", user.id if user else None, ip, {"sent": False}
+        )
+        return None
+    session.execute(
+        update(AuthToken)
+        .where(
+            AuthToken.user_id == user.id,
+            AuthToken.purpose == "reset_password",
+            AuthToken.used_at.is_(None),
+            AuthToken.invalidated_at.is_(None),
+        )
+        .values(invalidated_at=utc_now())
+    )
+    raw = secrets.token_urlsafe(32)
+    token = AuthToken(
+        user_id=user.id,
+        purpose="reset_password",
+        token_hash=_reset_hash(raw),
+        expires_at=utc_now() + timedelta(minutes=get_settings().password_reset_ttl_minutes),
+    )
+    session.add(token)
+    session.flush()
+    record(session, "auth.password_reset_requested", user.id, ip, {"sent": True})
+    return user, raw, token
+
+
+def _reset_token(session: Session, raw: str) -> tuple[AuthToken, User]:
+    token = session.scalar(
+        select(AuthToken).where(
+            AuthToken.token_hash == _reset_hash(raw), AuthToken.purpose == "reset_password"
+        )
+    )
+    if (
+        token is None
+        or token.used_at is not None
+        or token.invalidated_at is not None
+        or token.expires_at <= utc_now()
+    ):
+        raise AppError(*RESET_LINK_INVALID)
+    user = get_by_id(session, token.user_id)
+    if user is None or user.status != "active":
+        raise AppError(*RESET_LINK_INVALID)
+    return token, user
+
+
+def check_reset(session: Session, raw: str) -> str:
+    """The masked email the link is for; raises RESET_LINK_INVALID otherwise."""
+    _, user = _reset_token(session, raw)
+    local, _, domain = user.email.partition("@")
+    return f"{local[:1]}***@{domain}"
+
+
+def reset_password(session: Session, raw: str, new_password: str, ip: str) -> None:
+    """Sets the new password, uses up the link and signs every device out."""
+    token, user = _reset_token(session, raw)
+    if new_password.lower() == user.email.lower():
+        raise AppError(
+            "VALIDATION_ERROR",
+            "Check the highlighted fields.",
+            422,
+            fields={"new_password": "Password must not equal the email."},
+        )
+    token.used_at = utc_now()
+    user.password_hash = hash_password(new_password)
+    sign_out_other_devices(session, user, None)
+    record(session, "auth.password_reset", user.id, ip)
+    queue_security_alert(session, user, "password_reset")

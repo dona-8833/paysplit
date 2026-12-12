@@ -29,7 +29,9 @@ import { SplitHistoryPage } from "@/features/splits/SplitHistoryPage"
 import { ReceiptPage } from "@/features/transactions/pages/ReceiptPage"
 import { TransactionDetailPage } from "@/features/transactions/pages/TransactionDetailPage"
 import { TransactionsPage } from "@/features/transactions/pages/TransactionsPage"
+import { ForgotPasswordModal } from "@/features/auth/pages/ForgotPasswordModal"
 import { LoginModal } from "@/features/auth/pages/LoginModal"
+import { ResetPasswordModal } from "@/features/auth/pages/ResetPasswordModal"
 import { SignupModal } from "@/features/auth/pages/SignupModal"
 import { VerifyEmailModal } from "@/features/auth/pages/VerifyEmailModal"
 import { WelcomeModal } from "@/features/auth/pages/WelcomeModal"
@@ -98,6 +100,8 @@ export const router = createBrowserRouter([
         element: <LandingPage />,
         children: [
           { path: "login", element: <LoginModal /> },
+          { path: "forgot-password", element: <ForgotPasswordModal /> },
+          { path: "reset-password", element: <ResetPasswordModal /> },
           { path: "signup", element: <SignupModal /> },
           { path: "verify-email", element: <VerifyEmailModal /> },
           { path: "welcome", element: <WelcomeModal /> },

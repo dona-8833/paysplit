@@ -59,15 +59,17 @@ export function LoginModal() {
             />
           </div>
           <div className="flex w-full items-center justify-end">
-            <button
-              type="button"
-              aria-disabled="true"
-              title="Coming soon"
-              className="cursor-not-allowed text-sm leading-5 font-medium whitespace-nowrap text-blue-500 opacity-60"
+            <Link
+              to="/forgot-password"
+              onClick={(event) => {
+                // Read the email when clicked: the field isn't controlled, so render-time state is stale.
+                event.preventDefault()
+                navigate("/forgot-password", { state: { email: form.getValues("email")?.trim() } })
+              }}
+              className="text-sm leading-5 font-medium whitespace-nowrap text-blue-500 hover:underline"
             >
               Forgot password
-              <span className="sr-only"> (coming soon)</span>
-            </button>
+            </Link>
           </div>
           <FormAlert id={alertId} message={formError} />
         </div>
