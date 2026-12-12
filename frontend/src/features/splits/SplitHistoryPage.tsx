@@ -83,7 +83,7 @@ function HistoryTable({ filter, onFilter }: { filter: ExecutionFilter; onFilter:
           </p>
         </div>
       ) : (
-        <div className="overflow-x-auto">
+        <div className="relative overflow-x-auto">
           <table aria-labelledby="splits-title" className="w-full min-w-[980px] text-left text-sm leading-5 text-[#171918]">
             <thead className="text-xs leading-[15px] text-[#555653]">
               <tr>

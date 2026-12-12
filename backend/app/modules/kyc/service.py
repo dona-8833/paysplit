@@ -5,7 +5,7 @@ from datetime import UTC, datetime, timedelta
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.core.config import get_settings
+from app.core.config import Settings, get_settings
 from app.core.exceptions import AppError
 from app.core.security import utc_now
 from app.integrations.kyc.base import KycProvider, NormalizedDecision, ProviderError
@@ -14,7 +14,12 @@ from app.integrations.kyc.fake import FakeKycProvider
 from app.modules.audit.service import record
 from app.modules.kyc.jurisdictions import enabled_jurisdiction
 from app.modules.kyc.models import KycEvent, KycVerification
-from app.modules.kyc.state import SUPERSEDED, can_transition, map_provider_status
+from app.modules.kyc.state import (
+    SUPERSEDED,
+    NextActionCode,
+    can_transition,
+    map_provider_status,
+)
 from app.modules.users.models import User
 
 _fake = FakeKycProvider()
@@ -46,6 +51,22 @@ def workflow_for(country: str, method: str) -> str:
     return method_config.workflow_setting
 
 
+DUPLICATE_IDENTITY = "DUPLICATE_IDENTITY"
+#: What the user reads for a reason code we set ourselves.
+REASON_MESSAGES = {
+    DUPLICATE_IDENTITY: (
+        "This ID is already verified on another PaySplit account. "
+        "Contact support and we'll sort it out."
+    ),
+}
+
+
+def _blocks_duplicates(settings: Settings) -> bool:
+    if settings.kyc_block_duplicate_identity is not None:
+        return settings.kyc_block_duplicate_identity
+    return settings.environment.lower() == "production"
+
+
 def status_out(verification: KycVerification | None) -> dict[str, object]:
     if verification is None:
         return {
@@ -64,14 +85,15 @@ def status_out(verification: KycVerification | None) -> dict[str, object]:
             "updated_at": None,
         }
     action = verification.next_action_code or "START_VERIFICATION"
+    reason = REASON_MESSAGES.get(verification.reason or "", verification.reason)
     return {
         "overall_status": verification.overall_status,
         "identity_status": verification.identity_status,
         "liveness_status": verification.liveness_status,
         "method": verification.method,
         "id_masked": f"*******{verification.id_last4}" if verification.id_last4 else None,
-        "next_action": {"code": action, "message": verification.reason, "step": "identity"},
-        "reason": verification.reason,
+        "next_action": {"code": action, "message": reason, "step": "identity"},
+        "reason": reason,
         "can_start_new": verification.overall_status
         in {"not_started", "rejected", "action_required", "reverification_required"},
         "updated_at": verification.updated_at,
@@ -136,7 +158,7 @@ def apply_decision(
             f"{verification.method}:{decision.id_number}".encode(),
             hashlib.sha256,
         ).hexdigest()
-        collision = session.scalar(
+        collision = _blocks_duplicates(settings) and session.scalar(
             select(KycVerification.id).where(
                 KycVerification.method == verification.method,
                 KycVerification.id_hmac == verification.id_hmac,
@@ -146,14 +168,17 @@ def apply_decision(
         )
         if collision:
             verification.overall_status = "pending_review"
-            verification.reason = "DUPLICATE_IDENTITY"
-    if result.overall_status == "approved":
+            verification.reason = DUPLICATE_IDENTITY
+            verification.next_action_code = NextActionCode.CONTACT_SUPPORT.value
+    # From here on, what was stored (a duplicate ID holds an approval for review).
+    new_status = verification.overall_status
+    if new_status == "approved":
         verification.approved_at = utc_now()
     session.add(
         KycEvent(
             verification_id=verification.id,
             from_overall=old,
-            to_overall=result.overall_status,
+            to_overall=new_status,
             from_identity=None,
             to_identity=result.identity_status,
             from_liveness=None,
@@ -165,8 +190,8 @@ def apply_decision(
     )
     user = session.get(User, verification.user_id)
     if user:
-        user.kyc_status = result.overall_status
-        if verification.overall_status == "approved":
+        user.kyc_status = new_status
+        if new_status == "approved":
             from app.modules.salary_account import service as salary_service
 
             # The salary account is created automatically once ID verification is approved.
@@ -175,7 +200,7 @@ def apply_decision(
         session,
         "kyc.status_changed",
         verification.user_id,
-        metadata={"from": old, "to": result.overall_status, "source": source},
+        metadata={"from": old, "to": new_status, "source": source},
     )
     session.flush()
     return verification

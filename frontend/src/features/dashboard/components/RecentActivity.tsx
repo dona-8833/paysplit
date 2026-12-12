@@ -100,7 +100,7 @@ export function RecentActivity({ transactions, timeZone = "Africa/Lagos" }: Rece
         </div>
       </div>
 
-      <div className="overflow-x-auto rounded-[20px] border border-[#e4e4e4] bg-[#fff]">
+      <div className="relative overflow-x-auto rounded-[20px] border border-[#e4e4e4] bg-[#fff]">
         <table className="w-full min-w-[640px] border-collapse text-left">
           <thead>
             <tr className="border-b border-[#e4e4e4] text-xs leading-4 text-[#555653]">

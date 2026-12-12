@@ -36,7 +36,7 @@ export function TransactionTable({ items, labelledBy, timeZone = "Africa/Lagos" 
 
   return (
     <>
-      <div className="hidden overflow-x-auto md:block">
+      <div className="hidden relative overflow-x-auto md:block">
         <table aria-labelledby={labelledBy} className="w-full min-w-[1100px] border-collapse text-left font-inter">
           <thead>
             <tr className="h-[45px] text-xs leading-[15px] text-[#555653]">

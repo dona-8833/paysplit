@@ -58,6 +58,9 @@ class Settings(BaseSettings):
     #: Nigeria's database validation: a document-scan workflow compares it with the number on the
     #: scanned document instead, and holds every mismatch for review (a BVN is on no document).
     didit_send_id_number: bool = False
+    #: Hold a verification for review when its ID number is already verified on another account.
+    #: Unset: only in production (sandbox test numbers are shared by every test account).
+    kyc_block_duplicate_identity: bool | None = None
     kyc_return_url: str = "http://localhost:5173/onboarding/kyc/return"
     identity_hmac_key: str = "development-identity-hmac-key-change-me"
     kyc_max_sessions_per_day: int = 3

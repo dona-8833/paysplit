@@ -42,7 +42,7 @@ type AllocationsTableProps = {
 export function AllocationsTable({ labelledBy, allocations, renderTransaction, empty = "No rules ran in this split." }: AllocationsTableProps) {
   if (allocations.length === 0) return <p className="px-4 pb-4 text-sm text-ink-600">{empty}</p>
   return (
-    <div className="overflow-x-auto">
+    <div className="relative overflow-x-auto">
       <table aria-labelledby={labelledBy} className="w-full min-w-[1040px] text-left text-sm leading-5 text-[#171918]">
         <thead className="text-xs leading-[15px] text-[#555653]">
           <tr>

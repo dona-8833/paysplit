@@ -140,7 +140,7 @@ export function DashboardPage() {
       <div className="flex w-full max-w-[1440px] flex-col gap-5 px-4 pb-10 md:px-9">
         <OnboardingCard />
 
-        <div className="grid gap-5 pt-5 xl:grid-cols-[minmax(0,1fr)_minmax(0,920px)] xl:items-end">
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-5 pt-5 xl:grid-cols-[minmax(0,1fr)_minmax(0,920px)] xl:items-end">
           <SummarySection query={query} what="your salary account" lines={3}>
             {(data) => <SalaryBalance account={data.salary_account} balances={data.balances} />}
           </SummarySection>
@@ -151,7 +151,7 @@ export function DashboardPage() {
         {/* Without figures yet the chart, and the period control in it, isn't shown: offer the dates here. */}
         {!ready && summary === undefined && periodControl}
 
-        <div className="grid gap-x-[17px] gap-y-4 rounded-[32px] border border-[#e4e4e4] bg-[#fff] p-4 md:-mx-[17px] xl:grid-cols-[minmax(0,1fr)_420px] xl:pl-[17px]">
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-x-[17px] gap-y-4 rounded-[32px] border border-[#e4e4e4] bg-[#fff] p-4 md:-mx-[17px] xl:grid-cols-[minmax(0,1fr)_420px] xl:pl-[17px]">
           <SummarySection query={query} what="your cash flow" lines={6}>
             {(data) => <CashFlowChart flow={data.monthly_flow} salaryMinor={data.period_totals.salary_received_minor} period={periodControl} />}
           </SummarySection>

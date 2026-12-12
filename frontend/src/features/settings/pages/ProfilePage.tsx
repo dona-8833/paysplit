@@ -29,7 +29,7 @@ const MAX_WALLETS = 3
 /** /settings/profile (Figma "Profile & Setting"): who you are and your money on the left, your settings on the right. */
 export function ProfilePage() {
   return (
-    <div className="grid items-start gap-4 lg:grid-cols-[420px_minmax(0,1fr)]">
+    <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 lg:grid-cols-[420px_minmax(0,1fr)]">
       <div className="flex min-w-0 flex-col gap-[30px]">
         <ProfileCard />
         <SettingsPanel>

@@ -235,7 +235,9 @@ export function CashFlowChart({ flow, salaryMinor, period }: CashFlowChartProps)
         </ResponsiveContainer>
       </div>
 
-      <table className="sr-only">
+      {/* sr-only on the wrapper: a table ignores the 1px width and overflow, and would widen the page. */}
+      <div className="sr-only">
+      <table>
         <caption>Money split each month</caption>
         <thead>
           <tr>
@@ -258,6 +260,7 @@ export function CashFlowChart({ flow, salaryMinor, period }: CashFlowChartProps)
           ))}
         </tbody>
       </table>
+      </div>
     </section>
   )
 }

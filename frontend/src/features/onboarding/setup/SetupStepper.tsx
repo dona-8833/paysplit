@@ -26,14 +26,14 @@ const CONNECTORS: Array<Array<[string, number, number]>> = [
 /** `done`: setup step keys the server reports complete (salary_date -> income, first_rule -> rules). */
 export function SetupStepper({ current, done = [] }: { current: number; done?: readonly string[] }) {
   return (
-    <div className="flex w-full justify-center overflow-x-auto">
-      <ol aria-label="Setup progress" className="relative flex w-[486px] shrink-0 items-start gap-[10px]">
+    <div className="relative flex w-full justify-center">
+      <ol aria-label="Setup progress" className="relative flex w-full items-start gap-1 sm:w-[486px] sm:shrink-0 sm:gap-[10px]">
         {CONNECTORS[current].map(([asset, left, top]) => (
           <img
             key={asset}
             src={`/images/setup/${asset}.svg`}
             alt=""
-            className="pointer-events-none absolute block max-w-none"
+            className="pointer-events-none absolute block max-w-none max-sm:hidden"
             style={{ left, top }}
           />
         ))}
@@ -44,7 +44,8 @@ export function SetupStepper({ current, done = [] }: { current: number; done?: r
             <li
               key={step.key}
               aria-current={index === current ? "step" : undefined}
-              className="relative flex w-[114px] shrink-0 flex-col items-center gap-2"
+              // Phones: the four steps share the width; the connector artwork is laid out for 486px.
+              className="relative flex min-w-0 flex-1 flex-col items-center gap-2 sm:w-[114px] sm:flex-none sm:shrink-0"
             >
               <span
                 className={cn(
@@ -61,10 +62,20 @@ export function SetupStepper({ current, done = [] }: { current: number; done?: r
                 />
               </span>
               <span className="flex w-full flex-col items-center gap-1 text-center">
-                <span className={cn("text-base leading-[1.2] tracking-[-0.48px]", index === 0 ? "text-[#000]" : "text-[#1c1c1c]")}>
+                <span
+                  className={cn(
+                    "max-w-full truncate text-base leading-[1.2] tracking-[-0.48px] max-sm:text-xs",
+                    index === 0 ? "text-[#000]" : "text-[#1c1c1c]",
+                  )}
+                >
                   {step.title}
                 </span>
-                <span className={cn("text-xs leading-[1.2] tracking-[-0.36px]", index === 0 ? "text-[#000]" : "text-[#525252]")}>
+                <span
+                  className={cn(
+                    "text-xs leading-[1.2] tracking-[-0.36px] max-sm:sr-only",
+                    index === 0 ? "text-[#000]" : "text-[#525252]",
+                  )}
+                >
                   {step.subtitle}
                   {finished && <span className="sr-only"> (done)</span>}
                 </span>

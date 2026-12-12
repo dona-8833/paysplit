@@ -27,7 +27,7 @@ export function BeneficiaryTable({ labelledBy, rows, total, selection, onEdit, o
   const ids = rows.map((row) => row.id)
   return (
     <>
-      <div role="table" aria-labelledby={labelledBy} aria-rowcount={total + 1} className="overflow-x-auto">
+      <div role="table" aria-labelledby={labelledBy} aria-rowcount={total + 1} className="relative overflow-x-auto">
         <div className="min-w-[1120px]">
           <div role="row" className={cn(COLUMNS, "h-[45px] text-xs leading-[15px] text-[#555653]")}>
             <span role="columnheader">

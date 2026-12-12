@@ -80,7 +80,7 @@ export function DataTable<T>({
           ))}
         </ul>
       )}
-      <div className={cn("overflow-x-auto", mobileCard && "max-md:hidden")}>
+      <div className={cn("relative overflow-x-auto", mobileCard && "max-md:hidden")}>
         <table style={{ minWidth }} className="w-full text-left text-sm leading-5 text-[#171918]">
           <caption className={cn(showCaption ? "px-4 pt-4 pb-2 text-left text-base font-medium" : "sr-only")}>{caption}</caption>
           <thead className="text-xs leading-[15px] text-[#555653]">

@@ -62,6 +62,13 @@ describe("next action button", () => {
     expect(kycStatusAction(withCode("WAIT_FOR_REVIEW", { overall_status: "pending_review" }))).toBeNull()
   })
 
+  it("offers support for a review only support can settle", () => {
+    expect(kycStatusAction(withCode("CONTACT_SUPPORT", { overall_status: "pending_review" }))).toMatchObject({
+      kind: "external",
+      label: "Contact support",
+    })
+  })
+
   it("offers nothing once approved, whatever the code", () => {
     expect(kycStatusAction(withCode("START_VERIFICATION", { overall_status: "approved" }))).toBeNull()
   })

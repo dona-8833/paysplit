@@ -162,7 +162,7 @@ function PreferencesTable() {
           {status}
         </p>
       </div>
-      <div className="overflow-x-auto">
+      <div className="relative overflow-x-auto">
         <table className="w-full min-w-[480px] border-collapse font-inter text-left">
           <thead>
             <tr className="border-b border-[#efefef]">

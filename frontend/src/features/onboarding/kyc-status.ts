@@ -46,11 +46,14 @@ export type KycStatusAction =
   | { kind: "external"; label: string; href: string }
 
 /**
- * The button for the server's next action. Waiting for review has none, and neither does an
- * approved or in-review verification whatever code it carries.
+ * The button for the server's next action. Waiting for review has none (unless only support can
+ * settle it), and neither does an approved verification whatever code it carries.
  */
 export function kycStatusAction(status: KycStatusOut): KycStatusAction | null {
-  if (status.overall_status === "approved" || status.overall_status === "pending_review") return null
+  if (status.overall_status === "approved") return null
+  // A review only support can settle (e.g. the ID is verified on another account) still offers support.
+  if (status.next_action?.code === "CONTACT_SUPPORT") return { kind: "external", label: "Contact support", href: `mailto:${SUPPORT_EMAIL}` }
+  if (status.overall_status === "pending_review") return null
   switch (status.next_action?.code) {
     case "START_VERIFICATION":
       return { kind: "link", label: "Start verification", to: "/kyc" }

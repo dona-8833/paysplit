@@ -39,7 +39,7 @@ export function SettingsLayout() {
       <div className="px-2 md:px-5">
         <div
           className={cn(
-            "grid items-start gap-4 rounded-[32px] border border-[#e4e4e4] bg-[#fff] p-2 md:p-[15px]",
+            "grid grid-cols-[minmax(0,1fr)] items-start gap-4 rounded-[32px] border border-[#e4e4e4] bg-[#fff] p-2 md:p-[15px]",
             !profilePage && "lg:grid-cols-[340px_minmax(0,1fr)]",
           )}
         >
