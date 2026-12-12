@@ -119,7 +119,7 @@ def test_approval_creates_the_account_then_unlocks_the_first_rule(
 
 
 def test_status_sync_opens_the_account_right_after_approval(api: TestClient) -> None:
-    started = api.post("/api/v1/kyc/sessions", json={"method": "document"})
+    started = api.post("/api/v1/kyc/sessions", json={"method": "bvn"})
     assert started.status_code == 201, started.text
     verification_id = started.json()["verification_id"]
     session_id = api.get("/api/v1/kyc/status").json().get("provider_session_id")

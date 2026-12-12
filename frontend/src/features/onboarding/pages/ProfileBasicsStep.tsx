@@ -7,9 +7,9 @@ import { PhoneField, StepCard } from "../components/KycFields"
 import { onboardingKey } from "../hooks"
 import { stepPath } from "../step-routes"
 import type { Onboarding } from "../types"
-import { useProfileForm } from "../useProfileForm"
+import { exampleNumber, useProfileForm } from "../useProfileForm"
 
-/** FR-03: country and mobile number, saved to the server, then on to the server's next step. */
+/** FR-03: country (any offered, each with its dial code) and mobile number, saved to the server, then on to the server's next step. */
 export function ProfileBasicsStep() {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
@@ -21,6 +21,13 @@ export function ProfileBasicsStep() {
     },
   })
   const { errors } = form.formState
+  const dialOptions = (countries.data ?? []).map((entry) => ({
+    value: entry.country_code,
+    name: entry.name,
+    dialCode: entry.dial_code,
+  }))
+  // A local example number for the chosen country, as the design shows for Nigeria.
+  const placeholder = exampleNumber(country)
 
   if (loadError) {
     return (
@@ -42,7 +49,7 @@ export function ProfileBasicsStep() {
   return (
     <StepCard
       title="Profile Basics"
-      description="Choose the country you live in and add your mobile number. We use them to verify your identity."
+      description="Select your operating region and add your mobile number for salary processing."
       submitLabel={isSaving ? "Saving…" : "Continue"}
       submitDisabled={isLoading || isSaving}
       onSubmit={() => void submit()}
@@ -73,7 +80,13 @@ export function ProfileBasicsStep() {
         <PhoneField
           label="Mobile Phone Number"
           dialCode={dialCode}
-          placeholder="0803 456 7890"
+          dialOptions={dialOptions}
+          dialValue={country}
+          dialDisabled={countryLocked || isLoading}
+          onDialChange={(code) =>
+            form.setValue("country_code", code, { shouldDirty: true, shouldValidate: form.formState.isSubmitted })
+          }
+          placeholder={placeholder}
           autoComplete="tel-national"
           error={errors.phone?.message}
           {...form.register("phone")}

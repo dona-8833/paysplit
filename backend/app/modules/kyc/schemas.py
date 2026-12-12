@@ -7,6 +7,8 @@ class KycMethodOut(BaseModel):
     key: str
     label: str
     description: str
+    #: Which choice card the method sits under: "nigeria" (BVN, NIN) or "international".
+    region: str
 
 
 class KycConfigOut(BaseModel):

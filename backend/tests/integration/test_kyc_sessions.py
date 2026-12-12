@@ -38,7 +38,7 @@ def user(db_session: Session) -> User:
     return row
 
 
-def start(db_session: Session, user: User, method: str = "document") -> KycVerification:
+def start(db_session: Session, user: User, method: str = "bvn") -> KycVerification:
     row = asyncio.run(service.create(db_session, user, method))
     db_session.commit()
     return row
@@ -108,21 +108,21 @@ def test_a_session_in_review_blocks_a_new_one(db_session: Session, user: User) -
 def test_a_verification_started_with_a_retired_method_is_continued(
     db_session: Session, user: User
 ) -> None:
-    # Nigeria used to offer "bvn"/"nin"; an open one carries on under "document", never blocked.
+    # Nigeria used to offer one "document" method; an open one carries on under the new choice.
     first = start(db_session, user)
-    first.method = "bvn"
+    first.method = "document"
     db_session.commit()
     provider_says(first, "In Progress")
 
-    again = start(db_session, user, "document")
+    again = start(db_session, user, "bvn")
 
-    assert again.id == first.id and again.method == "document"
+    assert again.id == first.id and again.method == "bvn"
     assert statuses(db_session, user) == ["in_progress"]
 
 
 def test_unsupported_methods_are_refused(db_session: Session, user: User) -> None:
     with pytest.raises(AppError) as error:
-        start(db_session, user, "bvn")
+        start(db_session, user, "selfie")
     assert error.value.code == "VALIDATION_ERROR"
 
 
@@ -178,12 +178,12 @@ def test_a_legacy_session_returned_by_the_provider_takes_the_current_method(
     db_session: Session, user: User, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     first = start(db_session, user)
-    first.method = "nin"
+    first.method = "document"
     first.created_at = datetime.now(UTC) - timedelta(minutes=31)
     db_session.commit()
     provider_reuses_sessions(monkeypatch, first)
 
     again = start(db_session, user)
 
-    assert again.id == first.id and again.method == "document"
+    assert again.id == first.id and again.method == "bvn"
     assert statuses(db_session, user) == ["in_progress"]

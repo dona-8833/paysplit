@@ -40,10 +40,19 @@ export type ProfileOut = {
 /** PUT /me/profile body. `phone` may be national or E.164; the server normalises it. */
 export type ProfileUpdate = { country_code: string; phone: string }
 
-/** "bvn" and "nin" today; other countries may add more. */
-export type KycMethodKey = "bvn" | "nin" | (string & {})
+/** Nigeria: "bvn", "nin". Every country: "passport", "drivers_license". The server may add more. */
+export type KycMethodKey = "bvn" | "nin" | "passport" | "drivers_license" | (string & {})
 
-export type KycMethod = { key: KycMethodKey; label: string; description: string }
+/** Which choice card a method sits under: Nigeria Identity or International ID. */
+export type KycRegion = "nigeria" | "international" | (string & {})
+
+export type KycMethod = {
+  key: KycMethodKey
+  label: string
+  description: string
+  /** Missing from older servers; such methods are shown under International ID. */
+  region?: KycRegion
+}
 
 /** GET /kyc/config. */
 export type KycConfig = {

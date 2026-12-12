@@ -44,11 +44,14 @@ class Settings(BaseSettings):
     didit_api_key: str = ""
     didit_webhook_secret: str = ""
     didit_webhook_secret_previous: str = ""
-    #: Nigeria's Didit workflow (ID document scan, liveness, face match).
+    #: Nigeria's Didit workflow (ID document scan, liveness, face match). The fallback for every
+    #: method below that has no workflow of its own.
     didit_workflow_id_ng: str = ""
-    #: Older per-method settings, still read as a fallback for didit_workflow_id_ng.
+    #: Nigeria Identity: BVN and NIN workflows (number lookup, liveness, face match).
     didit_workflow_id_ng_bvn: str = ""
     didit_workflow_id_ng_nin: str = ""
+    #: International ID: passport and driver's licence scan, liveness, face match. Every country.
+    didit_workflow_id_international: str = ""
     kyc_return_url: str = "http://localhost:5173/onboarding/kyc/return"
     identity_hmac_key: str = "development-identity-hmac-key-change-me"
     kyc_max_sessions_per_day: int = 3

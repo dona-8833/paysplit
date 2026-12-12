@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react"
 import { zodResolver } from "@hookform/resolvers/zod"
-import { isValidPhoneNumber, parsePhoneNumberFromString, type CountryCode } from "libphonenumber-js"
+import { getExampleNumber, isValidPhoneNumber, parsePhoneNumberFromString, type CountryCode } from "libphonenumber-js"
+import examples from "libphonenumber-js/mobile/examples"
 import { useForm, useWatch } from "react-hook-form"
 import { z } from "zod"
 
@@ -26,6 +27,17 @@ export type ProfileValues = z.infer<typeof profileSchema>
 export function nationalNumber(phoneE164: string | null | undefined) {
   if (!phoneE164) return ""
   return parsePhoneNumberFromString(phoneE164)?.formatNational() ?? phoneE164
+}
+
+/** A sample mobile number in the country's own format ("0803 456 7890"), for placeholders. */
+export function exampleNumber(countryCode: string | undefined) {
+  if (countryCode === "NG") return "0803 456 7890"
+  if (!countryCode) return ""
+  try {
+    return getExampleNumber(countryCode as CountryCode, examples)?.formatNational() ?? ""
+  } catch {
+    return ""
+  }
 }
 
 /** E.164 for the API; falls back to what was typed (the server validates again). */

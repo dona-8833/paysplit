@@ -84,7 +84,7 @@ function StepNav({ previous, next }: { previous?: string; next: string }) {
         </span>
       )}
       <Link to={next} className={cn(linkBase, "text-blue-500 hover:underline")}>
-        Next step
+        Skip step
         <img src="/images/app/arrow-right.svg" alt="" width={18} height={18} className="block size-[18px]" />
       </Link>
     </div>

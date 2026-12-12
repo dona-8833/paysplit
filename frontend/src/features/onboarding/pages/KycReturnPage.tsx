@@ -1,7 +1,8 @@
-import { useEffect, useRef } from "react"
+import { useEffect, useRef, useState } from "react"
 import { Link } from "react-router"
 
 import { Button } from "@/components/ui/button"
+import { IdentityApprovedModal } from "../components/IdentityApprovedModal"
 import { KycStatusView } from "../components/KycStatusCard"
 import { isWaitingStatus, useKycStatus, useOnboarding, useSyncKycSession } from "../hooks"
 import { stepPath } from "../step-routes"
@@ -19,13 +20,14 @@ function Checking() {
 /**
  * Where Didit sends people back (and where the embedded flow ends). Nothing in the URL is read: the
  * page asks the server to sync the verification this tab started, then shows the server's status
- * and keeps polling while it is pending.
+ * and keeps polling while it is pending. Once the server says approved, "Identity Approved" opens.
  */
 export function KycReturnPage() {
   const sync = useSyncKycSession()
   const status = useKycStatus({ poll: true })
   const onboarding = useOnboarding()
   const started = useRef(false)
+  const [approvedSeen, setApprovedSeen] = useState(false)
   const verificationId = currentVerification()
 
   function runSync() {
@@ -62,6 +64,12 @@ export function KycReturnPage() {
   const next = onboarding.data?.next_step
   return (
     <div className="flex w-full flex-col gap-4">
+      <IdentityApprovedModal
+        open={current.overall_status === "approved" && !approvedSeen}
+        onClose={() => setApprovedSeen(true)}
+        method={current.method}
+        continueTo="/setup"
+      />
       {sync.isError && (
         <p role="alert" className="px-1 font-inter text-sm leading-5 text-destructive">
           We couldn&apos;t get the latest result yet; this is the last status we have.

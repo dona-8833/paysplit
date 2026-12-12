@@ -201,8 +201,8 @@ def _started(row: KycVerification) -> bool:
 
 
 def _same_method(row: KycVerification, method: str, offered: set[str]) -> bool:
-    """Same method, or one the country no longer offers (e.g. "bvn" before Nigeria moved to ID
-    documents): such a verification is continued under the current method, never blocked."""
+    """Same method, or one the country no longer offers (e.g. the old single "document" method):
+    such a verification is continued under the current method, never blocked."""
     return row.method == method or row.method not in offered
 
 

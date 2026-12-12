@@ -32,7 +32,12 @@ def config(user: User = Depends(require_email_verified)) -> KycConfigOut:
     jurisdiction = enabled_jurisdiction(user.country_code or "")
     return KycConfigOut(
         methods=[
-            KycMethodOut(key=item.key, label=item.label, description=item.description)
+            KycMethodOut(
+                key=item.key,
+                label=item.label,
+                description=item.description,
+                region=item.region,
+            )
             for item in jurisdiction.methods
         ]
         if jurisdiction

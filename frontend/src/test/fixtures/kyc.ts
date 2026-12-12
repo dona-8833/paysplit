@@ -1,16 +1,35 @@
 import type { Country, KycConfig, KycStatusOut, ProfileOut } from "@/features/onboarding/kyc-types"
 
-export const COUNTRIES: Country[] = [{ country_code: "NG", name: "Nigeria", dial_code: "+234" }]
+export const COUNTRIES: Country[] = [
+  { country_code: "NG", name: "Nigeria", dial_code: "+234" },
+  { country_code: "GH", name: "Ghana", dial_code: "+233" },
+  { country_code: "GB", name: "United Kingdom", dial_code: "+44" },
+]
 
+const INTERNATIONAL: KycConfig["methods"] = [
+  { key: "passport", label: "Passport", description: "Scan the photo page of your passport.", region: "international" },
+  {
+    key: "drivers_license",
+    label: "Driver's License",
+    description: "Scan the front and back of your driver's licence.",
+    region: "international",
+  },
+]
+
+/** Nigeria: Nigeria Identity (BVN, NIN) and International ID. */
 export const NIGERIA_CONFIG: KycConfig = {
   liveness_required: true,
   methods: [
-    { key: "bvn", label: "Bank Verification Number", description: "Verify your identity with BVN." },
-    { key: "nin", label: "National Identification Number", description: "Verify your identity with NIN." },
+    { key: "bvn", label: "Bank Verification Number (BVN)", description: "Verify with your 11-digit BVN.", region: "nigeria" },
+    { key: "nin", label: "National ID (NIN)", description: "Verify with your 11-digit NIN.", region: "nigeria" },
+    ...INTERNATIONAL,
   ],
 }
 
-/** What the backend offers today: one Didit document-scan workflow. */
+/** Every other country: International ID only. */
+export const INTERNATIONAL_CONFIG: KycConfig = { liveness_required: true, methods: INTERNATIONAL }
+
+/** An older server: one Didit document-scan method, no regions. */
 export const DOCUMENT_CONFIG: KycConfig = {
   liveness_required: true,
   methods: [

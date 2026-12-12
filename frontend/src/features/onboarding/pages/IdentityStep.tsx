@@ -1,24 +1,25 @@
 import { useState } from "react"
-import { IdCard } from "lucide-react"
+import { Info } from "lucide-react"
 import { Link, useNavigate } from "react-router"
 
 import { Button } from "@/components/ui/button"
-import { ChoiceCards, type ChoiceOption } from "@/components/ui/choice-cards"
+import { ChoiceCards } from "@/components/ui/choice-cards"
+import { SegmentedControl } from "@/components/ui/segmented-control"
 import { StepCard } from "../components/KycFields"
 import { KycStatusView } from "../components/KycStatusCard"
 import { useKycConfig, useKycStatus } from "../hooks"
 import { methodCopy } from "../kyc-methods"
 import { hasOpenSession, livenessPath } from "../kyc-status"
-import type { KycMethod } from "../kyc-types"
+import type { KycMethod, KycRegion } from "../kyc-types"
 
-function methodOption(method: KycMethod): ChoiceOption<string> {
-  const copy = methodCopy(method.key, method.label, method.description)
-  const short = copy.isDocument ? null : copy.name
-  return {
-    value: method.key,
-    title: short ? `${method.label} (${short})` : method.label,
-    detail: copy.detail || method.description,
-  }
+/** The two choice cards, in design order. A country shows only the ones it offers. */
+const REGIONS: Array<{ key: KycRegion; title: string; separator: string }> = [
+  { key: "nigeria", title: "Nigeria Identity", separator: " + " },
+  { key: "international", title: "International ID", separator: " / " },
+]
+
+function regionOf(method: KycMethod): KycRegion {
+  return method.region === "nigeria" ? "nigeria" : "international"
 }
 
 function Loading() {
@@ -31,16 +32,15 @@ function Loading() {
 }
 
 /**
- * FR-04: choose the ID to verify with (from GET /kyc/config). The number itself is entered inside
- * Didit's flow on the next screen; PaySplit never collects it. An open verification is continued
- * rather than started again.
+ * FR-04 "Select Verification Region": Nigeria Identity (BVN, NIN) or International ID (passport,
+ * driver's licence), from GET /kyc/config. The number or document itself is captured inside Didit's
+ * window on the next screen, never by PaySplit. An open verification is preselected and continued.
  */
 export function IdentityStep() {
   const navigate = useNavigate()
   const config = useKycConfig()
   const status = useKycStatus({ poll: true })
-  const [method, setMethod] = useState("")
-  const [error, setError] = useState<string>()
+  const [picked, setPicked] = useState<{ region?: KycRegion; method?: string }>({})
 
   if (config.isPending || status.isPending) return <Loading />
   if (config.isError || status.isError) {
@@ -59,13 +59,12 @@ export function IdentityStep() {
   }
 
   const current = status.data
-  // Open, in review or approved: show where things stand instead of starting over.
-  if (hasOpenSession(current) || current.overall_status === "pending_review" || current.overall_status === "approved") {
+  // In review or approved: show where things stand instead of starting over.
+  if (current.overall_status === "pending_review" || current.overall_status === "approved") {
     return <KycStatusView status={current} />
   }
 
   const methods = config.data.methods
-  const only = methods.length === 1 ? methods[0] : null
   if (methods.length === 0) {
     return (
       <div role="status" className="flex flex-col items-start gap-3 rounded-[20px] bg-[#fff] p-6 font-inter">
@@ -80,60 +79,63 @@ export function IdentityStep() {
     )
   }
 
-  function handleSubmit() {
-    if (only) {
-      navigate(livenessPath(only.key))
-      return
-    }
-    if (!methods.some((option) => option.key === method)) {
-      setError("Choose the ID you want to verify with")
-      return
-    }
-    navigate(livenessPath(method))
-  }
+  const resuming = hasOpenSession(current)
+  const openMethod = resuming ? methods.find((m) => m.key === current.method) : undefined
+  const regions = REGIONS.map((region) => ({
+    ...region,
+    methods: methods.filter((m) => regionOf(m) === region.key),
+  })).filter((region) => region.methods.length > 0)
 
-  const errorId = "identity-method-error"
+  const regionKey = picked.region ?? (openMethod ? regionOf(openMethod) : undefined) ?? regions[0].key
+  const region = regions.find((r) => r.key === regionKey) ?? regions[0]
+  const method = region.methods.find((m) => m.key === (picked.method ?? openMethod?.key)) ?? region.methods[0]
+  const copy = methodCopy(method.key, method.label, method.description)
+
   return (
     <div className="flex w-full flex-col gap-4">
       {current.overall_status !== "not_started" && <KycStatusView status={current} hideAction compact />}
       <StepCard
-        title="Identity Verification"
-        description={
-          only
-            ? "Have your government ID with you. Our verification partner, Didit, will scan it in the next step."
-            : "Choose the ID you'll verify with. You'll enter the number securely with our verification partner, Didit, in the next step."
+        title="Select Verification Region"
+        description="Provide government identification credentials corresponding to your country."
+        submitLabel={resuming ? "Continue verification" : "Start verification"}
+        onSubmit={() => navigate(livenessPath(method.key))}
+        footer={
+          <p className="text-sm leading-5 text-ink-600">
+            By choosing {resuming ? "Continue" : "Start"} verification, you agree that Didit, our verification
+            partner, processes your {copy.inSentence}, photos and a video of
+            your face to verify your identity for PaySplit.
+          </p>
         }
-        submitLabel="Continue"
-        onSubmit={handleSubmit}
       >
-        {only ? (
-          <div className="flex items-start gap-3 rounded-[14px] border border-[#eaeaea] p-4 font-dm-sans text-sm">
-            <IdCard aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-blue-500" />
-            <div className="flex flex-col">
-              <span className="leading-[1.55] font-medium text-[#131316]">{only.label}</span>
-              <span className="leading-[1.4] text-[#888]">{methodCopy(only.key, only.label, only.description).detail}</span>
+        <ChoiceCards
+          name="kyc-region"
+          label="Verification region"
+          value={region.key}
+          options={regions.map((r) => ({
+            value: r.key,
+            title: r.title,
+            detail: r.methods.map((m) => methodCopy(m.key, m.label, m.description).name).join(r.separator),
+          }))}
+          onChange={(value) => setPicked({ region: value })}
+        />
+        <div className="flex w-full flex-col gap-3">
+          <SegmentedControl
+            label="Select Identity Verification Method *"
+            value={method.key}
+            options={region.methods.map((m) => ({ value: m.key, label: m.label }))}
+            onChange={(value) => setPicked({ region: region.key, method: value })}
+          />
+          <div className="flex items-start gap-3 rounded-[12px] border border-ink-300 bg-[#fff] p-4 shadow-ui-xs">
+            <Info aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-blue-500" />
+            <div className="flex flex-col gap-1 text-sm leading-5 text-ink-700">
+              <p>{copy.hint}</p>
+              <p>
+                Then you&apos;ll record a short selfie video. Your details go straight to Didit over a secure
+                connection; PaySplit keeps only the last 4 characters of the ID number.
+              </p>
             </div>
           </div>
-        ) : (
-        <div className="flex w-full flex-col gap-1.5" aria-describedby={error ? errorId : undefined}>
-          <ChoiceCards
-            name="kyc-method"
-            label="Identity verification method"
-            showLabel
-            value={method}
-            options={methods.map(methodOption)}
-            onChange={(value) => {
-              setError(undefined)
-              setMethod(value)
-            }}
-          />
-          {error && (
-            <p id={errorId} role="alert" className="text-sm leading-5 text-destructive">
-              {error}
-            </p>
-          )}
         </div>
-        )}
       </StepCard>
     </div>
   )

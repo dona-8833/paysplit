@@ -13,6 +13,7 @@ dist-ssr
 *.local
 PaySplit
 Admin.pdf
+kyc.pdf
 
 # Editor directories and files
 .vscode/*
