@@ -112,7 +112,7 @@ export function AdminShell() {
             </Dialog.Trigger>
             <Dialog.Portal>
               <Dialog.Overlay className="fixed inset-0 z-50 bg-[rgb(0_0_0/40%)] md:hidden" />
-              <Dialog.Content aria-describedby={undefined} className="fixed inset-y-0 left-0 z-50 flex w-[280px] flex-col gap-4 bg-[#fff] p-4 font-inter shadow-ui-xl md:hidden">
+              <Dialog.Content aria-describedby={undefined} className="fixed inset-y-0 left-0 z-50 flex w-[280px] flex-col gap-4 bg-[#fff] p-4 font-inter text-[#171918] shadow-ui-xl md:hidden">
                 <div className="flex items-center justify-between">
                   <Dialog.Title className="text-base font-semibold">PaySplit Admin</Dialog.Title>
                   <Dialog.Close aria-label="Close navigation" className="flex size-9 items-center justify-center rounded-[8px] hover:bg-[#f2f4f7]">

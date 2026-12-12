@@ -9,6 +9,7 @@ from app.core.config import get_settings
 from app.integrations.email.client import get_email_client
 from app.modules.notifications.catalog import CATALOGUE
 from app.modules.notifications.models import Notification
+from app.modules.notifications.preferences import available_channels
 from app.modules.users.models import User
 
 logger = logging.getLogger(__name__)
@@ -31,10 +32,7 @@ def notify(
     kind = CATALOGUE.get(type_key)
     if kind is None:
         raise ValueError(f"Unknown notification type: {type_key}")
-    if (
-        channel not in get_settings().notification_channels.split(",")
-        or channel not in kind.channels
-    ):
+    if channel not in available_channels(get_settings()) or channel not in kind.channels:
         logger.debug("Notification channel unavailable for type %s", type_key)
         return None
     row = Notification(

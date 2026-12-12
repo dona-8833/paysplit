@@ -200,9 +200,10 @@ describe("dashboard summary (FR-21)", () => {
   it("shows the salary partition, recent activity and wallets with links", async () => {
     renderWithSummary()
     const partition = (await screen.findByRole("heading", { name: "Salary Partition" })).closest("section")!
-    // 850,000 - 400,000 to wallets - 100,000 to beneficiaries.
-    expect(partition).toHaveTextContent("₦350,000")
-    expect(partition).toHaveTextContent("41% Left")
+    // 850,000 - (400,000 to wallets - 10,000 moved back) - 100,000 to beneficiaries.
+    expect(partition).toHaveTextContent("₦390,000")
+    expect(partition).toHaveTextContent("₦360,000")
+    expect(partition).toHaveTextContent("42% Left")
     expect(within(partition).getByRole("link", { name: "See rules" })).toHaveAttribute("href", "/split-rules")
     expect(within(partition).getByRole("link", { name: /Beneficiaries/ })).toHaveAttribute("href", "/wallet?tab=beneficiaries")
 

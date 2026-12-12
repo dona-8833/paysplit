@@ -35,6 +35,7 @@ from app.modules.salary_account.models import SalaryAccount, SalaryPayment
 from app.modules.split_rules.models import SplitRule
 from app.modules.splits.models import SplitAllocation, SplitExecution
 from app.modules.transactions.models import Transaction
+from app.modules.users.avatar import UserAvatar
 from app.modules.users.models import AccountClosureRequest, User
 from app.modules.wallets.models import Wallet
 
@@ -154,6 +155,7 @@ def database(tmp_path: Path) -> Iterator[tuple[Engine, sessionmaker[Session]]]:
         AdminToken,
         AdminRecoveryCode,
         PayinRun,
+        UserAvatar,
     )
     tables = [cast(Table, model.__table__) for model in models]
     Base.metadata.create_all(engine, tables=tables)

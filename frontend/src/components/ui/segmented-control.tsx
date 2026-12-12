@@ -4,7 +4,8 @@ import { cn } from "cn"
 type SegmentedControlProps<T extends string> = {
   label: string
   value: T
-  options: Array<{ value: T; label: string }>
+  /** `shortLabel` replaces `label` on phones (below 640 px); screen readers always get `label`. */
+  options: Array<{ value: T; label: string; shortLabel?: string }>
   onChange: (value: T) => void
   /** Keep the label for screen readers only. */
   hideLabel?: boolean
@@ -50,7 +51,16 @@ export function SegmentedControl<T extends string>({
                   : "rounded-[8px] border-transparent text-[#888] hover:text-[#000]",
               )}
             >
-              {option.label}
+              {option.shortLabel ? (
+                <>
+                  <span aria-hidden="true" className="sm:hidden">
+                    {option.shortLabel}
+                  </span>
+                  <span className="max-sm:sr-only">{option.label}</span>
+                </>
+              ) : (
+                option.label
+              )}
             </button>
           )
         })}

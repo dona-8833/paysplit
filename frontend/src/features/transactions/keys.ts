@@ -20,5 +20,7 @@ export function invalidateMoneyViews(queryClient: QueryClient) {
   return Promise.all([
     queryClient.invalidateQueries({ queryKey: dashboardKey }),
     queryClient.invalidateQueries({ queryKey: transactionsKey }),
+    // Money moving can post an in-app notification: show it on the bell straight away.
+    queryClient.invalidateQueries({ queryKey: ["me", "inbox"] }), // inboxKey in features/inbox/hooks
   ])
 }

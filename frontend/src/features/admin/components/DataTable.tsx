@@ -25,7 +25,10 @@ type DataTableProps<T> = {
    * are left alone. Keyboard and screen-reader users use the link the row must also contain.
    */
   onRowClick?: (row: T) => void
-  /** A card per row below md, instead of the table. */
+  /**
+   * A card per row below md, instead of the table. Without one, phones get a card per row listing
+   * each column's header and value, so no table needs scrolling sideways on a phone.
+   */
   mobileCard?: (row: T) => ReactNode
   isPending: boolean
   isError: boolean
@@ -69,18 +72,29 @@ export function DataTable<T>({
     onRowClick(row)
   }
 
+  const card =
+    mobileCard ??
+    ((row: T) => (
+      <dl className="flex flex-col gap-2 text-sm leading-5">
+        {columns.map((column) => (
+          <div key={column.key} className="flex items-start justify-between gap-4">
+            <dt className="shrink-0 text-xs leading-5 text-[#555653]">{column.header}</dt>
+            <dd className="min-w-0 text-right break-words text-[#171918]">{column.cell(row)}</dd>
+          </div>
+        ))}
+      </dl>
+    ))
+
   return (
     <>
-      {mobileCard && (
-        <ul aria-label={caption} className="flex flex-col divide-y divide-[#e4e4e4] md:hidden">
-          {rows.map((row) => (
-            <li key={rowKey(row)} className="p-4">
-              {mobileCard(row)}
-            </li>
-          ))}
-        </ul>
-      )}
-      <div className={cn("relative overflow-x-auto", mobileCard && "max-md:hidden")}>
+      <ul aria-label={caption} className="flex flex-col divide-y divide-[#e4e4e4] md:hidden">
+        {rows.map((row) => (
+          <li key={rowKey(row)} className="p-4">
+            {card(row)}
+          </li>
+        ))}
+      </ul>
+      <div className="relative overflow-x-auto max-md:hidden">
         <table style={{ minWidth }} className="w-full text-left text-sm leading-5 text-[#171918]">
           <caption className={cn(showCaption ? "px-4 pt-4 pb-2 text-left text-base font-medium" : "sr-only")}>{caption}</caption>
           <thead className="text-xs leading-[15px] text-[#555653]">

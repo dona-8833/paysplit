@@ -1,4 +1,5 @@
-import { useId, type ReactNode } from "react"
+import { useId, useState, type ReactNode } from "react"
+import { SlidersHorizontal } from "lucide-react"
 import { cn } from "cn"
 
 const control =
@@ -20,7 +21,7 @@ export function FilterSelect({
 }) {
   const id = useId()
   return (
-    <div className="flex min-w-[150px] flex-col gap-1">
+    <div className="flex min-w-[150px] flex-col gap-1 max-md:w-full">
       <label htmlFor={id} className="text-xs font-medium text-[#555653]">
         {label}
       </label>
@@ -45,7 +46,7 @@ export function FilterInput({
   const id = useId()
   const hintId = `${id}-hint`
   return (
-    <div className={cn("flex flex-col gap-1", className)}>
+    <div className={cn("flex flex-col gap-1 max-md:w-full", className)}>
       <label htmlFor={id} className="text-xs font-medium text-[#555653]">
         {label}
       </label>
@@ -59,16 +60,35 @@ export function FilterInput({
   )
 }
 
-/** The bar filters sit in, above a table. */
+/** The bar filters sit in, above a table. On phones it folds behind a "Show filters" button. */
 export function FilterBar({ children, onClear }: { children: ReactNode; onClear?: () => void }) {
+  const [open, setOpen] = useState(false)
+  const id = useId()
   return (
-    <div role="group" aria-label="Filters" className="flex flex-wrap items-end gap-3 border-b border-[#e4e4e4] p-4">
-      {children}
-      {onClear && (
-        <button type="button" onClick={onClear} className="h-10 px-2 text-sm font-medium text-blue-500 hover:underline">
-          Clear filters
-        </button>
-      )}
+    <div className="border-b border-[#e4e4e4]">
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-controls={id}
+        onClick={() => setOpen((value) => !value)}
+        className="flex h-12 w-full items-center gap-2 px-4 text-sm font-medium text-[#171918] md:hidden"
+      >
+        <SlidersHorizontal aria-hidden="true" className="size-4 text-[#555653]" />
+        {open ? "Hide filters" : "Show filters"}
+      </button>
+      <div
+        id={id}
+        role="group"
+        aria-label="Filters"
+        className={cn("flex flex-wrap items-end gap-3 p-4 max-md:flex-col max-md:items-stretch max-md:pt-0", !open && "max-md:hidden")}
+      >
+        {children}
+        {onClear && (
+          <button type="button" onClick={onClear} className="h-10 px-2 text-sm font-medium text-blue-500 hover:underline max-md:self-start">
+            Clear filters
+          </button>
+        )}
+      </div>
     </div>
   )
 }

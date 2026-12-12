@@ -187,6 +187,15 @@ def test_move_to_salary_quote_and_move(api: TestClient, db_session: Session) -> 
     moves = [i for i in history["items"] if i["type"] == "wallet_to_salary"]
     assert [i["amount_minor"] for i in moves] == [5_000]
 
+    # One notification for the move (the retry with the same key adds none).
+    inbox = api.get("/api/v1/me/notifications/inbox").json()["items"]
+    moved = [n for n in inbox if n["type"] == "wallet_move"]
+    assert len(moved) == 1
+    assert moved[0]["message"] == (
+        f"₦50 moved from your {wallet['name']} wallet to your salary account."
+    )
+    assert moved[0]["link"] == f"/transactions/{moves[0]['id']}"
+
 
 def test_move_needs_idempotency_key_and_funds(api: TestClient, db_session: Session) -> None:
     wallet = new_wallet(api)

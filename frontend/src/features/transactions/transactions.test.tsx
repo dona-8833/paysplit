@@ -168,6 +168,7 @@ describe("history page (FR-22)", () => {
       total_minor: 150_000_00,
       amount_minor: 150_000_00,
       destination: { kind: "wallet", id: "w1", label: "Emergency Buffer", masked_account: null, category: null, bank_name: null, archived: false },
+      source: { kind: "salary_account", id: null, label: "Salary account", masked_account: null },
     })
     const { fetchMock } = renderHistory(
       "/transactions",
@@ -182,6 +183,9 @@ describe("history page (FR-22)", () => {
     expect(await within(drawer).findByText("₦150,000")).toBeInTheDocument()
     expect(within(drawer).getByText("Total Disbursed Amount")).toBeInTheDocument()
     expect(within(drawer).getByText("Emergency Buffer")).toBeInTheDocument()
+    // Where the money came from, e.g. the wallet for a move back to the salary account.
+    expect(await within(drawer).findByText("Salary account")).toBeInTheDocument()
+    expect(within(drawer).getByText("Source")).toBeInTheDocument()
     expect(within(drawer).getByText("Wallet")).toBeInTheDocument()
     expect(within(drawer).getByText("Ref: PAY-20261025-9901")).toBeInTheDocument()
     expect(within(drawer).getByText("Dec 1, 2026 at 10:00 AM")).toBeInTheDocument()

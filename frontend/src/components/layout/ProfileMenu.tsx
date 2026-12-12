@@ -1,6 +1,7 @@
 import { useState } from "react"
 import { Link, useNavigate } from "react-router"
 
+import { Avatar } from "@/components/common/Avatar"
 import { Button } from "@/components/ui/button"
 import { CornerDialog, CornerDialogClose, CornerDialogTitle } from "@/components/ui/corner-dialog"
 import { useLogout } from "@/features/auth/hooks"
@@ -65,13 +66,7 @@ export function ProfileMenu({ open, onClose }: ProfileMenuProps) {
   return (
     <CornerDialog open={open} onClose={close} width={400} blur className="font-dm-sans">
       <div className="flex items-center gap-4 px-6 pt-6 pb-[21px]">
-        <img
-          src={profile.avatarUrl}
-          alt=""
-          width={40}
-          height={40}
-          className="block size-10 shrink-0 rounded-full ring-1 ring-[#e4e4e4]"
-        />
+        <Avatar size={40} className="ring-1 ring-[#e4e4e4]" />
         <div className="flex min-w-0 flex-1 flex-col">
           <CornerDialogTitle className="truncate text-xl leading-6 font-semibold text-[#000]">{name}</CornerDialogTitle>
           <p className="text-sm leading-5 text-[#8d8d8d]">{profile.tier}</p>

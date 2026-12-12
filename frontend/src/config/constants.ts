@@ -8,7 +8,6 @@ export const DEMO_USER = {
   firstName: "Paul",
   fullName: "Paul Clarke",
   tier: "Tier 1",
-  avatarUrl: "/images/app/avatar-paul.png",
 };
 
 /** Where "Contact support" sends email. Placeholder until the support address is confirmed. */

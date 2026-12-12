@@ -13,16 +13,31 @@ import { humanize, watDateTime } from "../../lib/format"
 import { useOverview } from "../hooks"
 import type { AdminOverview } from "../schemas"
 
-function Stat({ label, value, secondary, to, children }: { label: string; value: ReactNode; secondary?: ReactNode; to?: string; children?: ReactNode }) {
+function Stat({
+  label,
+  value,
+  secondary,
+  to,
+  wide = false,
+  children,
+}: {
+  label: string
+  value: ReactNode
+  secondary?: ReactNode
+  to?: string
+  /** Full width on phones, where the others sit two to a row. */
+  wide?: boolean
+  children?: ReactNode
+}) {
   const body = (
     <>
       <span className="text-sm text-[#555653]">{label}</span>
-      <span className="text-[28px] leading-9 font-semibold text-[#171918]">{value}</span>
+      <span className="text-2xl leading-8 font-semibold break-words text-[#171918] sm:text-[28px] sm:leading-9">{value}</span>
       {secondary && <span className="text-sm text-[#555653]">{secondary}</span>}
       {children}
     </>
   )
-  const className = "flex min-w-0 flex-col gap-1 rounded-[20px] border border-[#e4e4e4] bg-[linear-gradient(180deg,#eaf6ff_0%,#fff_100%)] p-5"
+  const className = `flex min-w-0 flex-col gap-1 rounded-[20px] border border-[#e4e4e4] bg-[linear-gradient(180deg,#eaf6ff_0%,#fff_100%)] p-4 sm:p-5 ${wide ? "col-span-2 sm:col-span-1" : ""}`
   return to ? (
     <Link to={to} className={`${className} hover:border-blue-300`}>
       {body}
@@ -68,8 +83,8 @@ function OverviewBody({ data }: { data: AdminOverview }) {
   const kyc = Object.entries(data.users.by_kyc_status)
   return (
     <div className="flex flex-col gap-5">
-      <section aria-label="Users" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <Stat label="Total registered users" value={count(data.users.total)} secondary={`Closed: ${count(data.users.closed)}`} />
+      <section aria-label="Users" className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
+        <Stat wide label="Total registered users" value={count(data.users.total)} secondary={`Closed: ${count(data.users.closed)}`} />
         <Stat label="Verified users" value={count(data.users.verified)} to="/admin/users?verification=verified" />
         <Stat label="Unverified users" value={count(data.users.unverified)}>
           {kyc.length > 0 && (
@@ -87,6 +102,7 @@ function OverviewBody({ data }: { data: AdminOverview }) {
           )}
         </Stat>
         <Stat
+          wide
           label="Total salary paid through PaySplit"
           value={<MoneyText minor={data.salary.confirmed_total_minor} />}
           secondary={`Confirmed customer salary · ${count(data.salary.confirmed_count)} payments`}
@@ -96,10 +112,10 @@ function OverviewBody({ data }: { data: AdminOverview }) {
           </span>
         </Stat>
       </section>
-      <section aria-label="Pay-ins" className="grid gap-4 sm:grid-cols-3">
+      <section aria-label="Pay-ins" className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4">
         <Stat label="Eligible for a pay-in" value={count(data.payins.eligible_users)} to="/admin/users?payin_eligible=true" />
         <Stat label="Open pay-in runs" value={count(data.payins.open_runs)} to="/admin/payins?status=awaiting_payment" />
-        <Stat label="Runs in the last 7 days" value={count(data.payins.runs_last_7_days)} to="/admin/payins" />
+        <Stat wide label="Runs in the last 7 days" value={count(data.payins.runs_last_7_days)} to="/admin/payins" />
       </section>
       <Panel id="recent-runs" title="Recent pay-in runs" className="p-0 sm:p-0 [&>div:first-child]:px-4 [&>div:first-child]:pt-4">
         <RunsTable

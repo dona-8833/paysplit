@@ -13,8 +13,8 @@ export type EmailChangeStarted = { new_email_masked: string; expires_at: string 
 
 // --- Notifications (FR-24) ---
 
-/** "email", "push" or "sms" today; the server may add more. */
-export type ChannelKey = "email" | "push" | "sms" | (string & {})
+/** "in_app", "email" or "sms" today; the server may add more. */
+export type ChannelKey = "in_app" | "email" | "sms" | (string & {})
 
 export type NotificationChannelInfo = { key: ChannelKey; label: string; available: boolean }
 

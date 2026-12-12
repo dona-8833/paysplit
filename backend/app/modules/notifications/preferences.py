@@ -4,13 +4,18 @@ from sqlalchemy.orm import Session
 from app.modules.notifications.catalog import CATALOGUE, GROUPS
 from app.modules.notifications.models import NotificationPreference
 
+#: Always on: in-app notifications need no provider. The others follow NOTIFICATION_CHANNELS.
+IN_APP = "in_app"
+CHANNEL_LABELS = {IN_APP: "In-app", "email": "Email", "sms": "SMS"}
+
 
 def available_channels(settings: object) -> list[str]:
-    return [
+    configured = [
         value.strip()
         for value in str(getattr(settings, "notification_channels", "email")).split(",")
         if value.strip()
     ]
+    return [IN_APP, *(channel for channel in configured if channel != IN_APP)]
 
 
 def view(session: Session, user_id, settings: object) -> dict[str, object]:
@@ -60,8 +65,8 @@ def view(session: Session, user_id, settings: object) -> dict[str, object]:
             )
     return {
         "channels": [
-            {"key": channel, "label": channel.title(), "available": channel in channels}
-            for channel in ("email", "push", "sms")
+            {"key": channel, "label": label, "available": channel in channels}
+            for channel, label in CHANNEL_LABELS.items()
         ],
         "groups": groups,
     }

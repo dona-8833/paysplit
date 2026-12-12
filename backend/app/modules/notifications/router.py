@@ -12,9 +12,10 @@ from app.core.exceptions import AppError
 from app.core.rate_limit import limiter
 from app.db.session import get_db
 from app.modules.audit.service import record
+from app.modules.notifications import inbox
 from app.modules.notifications.catalog import CATALOGUE
 from app.modules.notifications.models import Notification, NotificationPreference
-from app.modules.notifications.preferences import available_channels, view
+from app.modules.notifications.preferences import IN_APP, available_channels, view
 from app.modules.notifications.schemas import NotificationPreferenceUpdate
 from app.modules.notifications.unsubscribe import read_token
 from app.modules.users.models import User
@@ -95,7 +96,10 @@ def notification_log(
     session: Session = Depends(get_db),
 ) -> dict[str, object]:
     """The user's notifications, newest first; `next_cursor` fetches the next page."""
-    statement = select(Notification).where(Notification.user_id == user.id)
+    # What was sent by email (and later SMS); in-app notifications are the inbox below.
+    statement = select(Notification).where(
+        Notification.user_id == user.id, Notification.channel != IN_APP
+    )
     if cursor:
         created, row_id = _decode_cursor(cursor)
         statement = statement.where(
@@ -123,6 +127,64 @@ def notification_log(
         ],
         "next_cursor": _encode_cursor(page[-1]) if len(rows) > limit else None,
     }
+
+
+@log_router.get("/inbox")
+def notification_inbox(
+    cursor: str | None = Query(default=None, max_length=200),
+    limit: int = Query(default=20, ge=1, le=50),
+    user: User = Depends(require_email_verified),
+    session: Session = Depends(get_db),
+) -> dict[str, object]:
+    """In-app notifications, newest first, with the unread count for the bell."""
+    statement = select(Notification).where(
+        Notification.user_id == user.id, Notification.channel == IN_APP
+    )
+    if cursor:
+        created, row_id = _decode_cursor(cursor)
+        statement = statement.where(
+            or_(
+                Notification.created_at < created,
+                and_(Notification.created_at == created, Notification.id < row_id),
+            )
+        )
+    rows = session.scalars(
+        statement.order_by(Notification.created_at.desc(), Notification.id.desc()).limit(limit + 1)
+    ).all()
+    page = rows[:limit]
+    return {
+        "items": [inbox.item(row) for row in page],
+        "next_cursor": _encode_cursor(page[-1]) if len(rows) > limit else None,
+        "unread_count": inbox.unread_count(session, user.id),
+    }
+
+
+@log_router.get("/unread-count")
+def notification_unread_count(
+    user: User = Depends(require_email_verified), session: Session = Depends(get_db)
+) -> dict[str, int]:
+    return {"unread_count": inbox.unread_count(session, user.id)}
+
+
+@log_router.post("/read-all")
+def read_all_notifications(
+    user: User = Depends(require_email_verified), session: Session = Depends(get_db)
+) -> dict[str, int]:
+    inbox.mark_all_read(session, user.id)
+    session.commit()
+    return {"unread_count": 0}
+
+
+@log_router.post("/{notification_id}/read")
+def read_notification(
+    notification_id: UUID,
+    user: User = Depends(require_email_verified),
+    session: Session = Depends(get_db),
+) -> dict[str, int]:
+    if not inbox.mark_read(session, user.id, notification_id):
+        raise AppError("NOTIFICATION_NOT_FOUND", "That notification wasn't found.", 404)
+    session.commit()
+    return {"unread_count": inbox.unread_count(session, user.id)}
 
 
 @public_router.get("/unsubscribe")

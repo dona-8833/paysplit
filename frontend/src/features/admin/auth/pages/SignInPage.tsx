@@ -19,7 +19,7 @@ import { adminAuthMessage, waitSeconds } from "../errors"
 import { safeAdminReturn } from "../flow"
 import { signInSchema, type SignInValues } from "../schemas"
 
-/** /admin/sign-in: email and password, straight into the console (FR-29). */
+/** /admin/sign-in (Figma admin "Welcome back!"): email and password, straight into the console (FR-29). */
 export function SignInPage() {
   const token = useAdminToken()
   const navigate = useNavigate()
@@ -52,23 +52,45 @@ export function SignInPage() {
 
   const waiting = wait.remaining > 0
   return (
-    <AdminAuthLayout page="Sign in" title="Sign in to PaySplit Admin">
+    <AdminAuthLayout page="Sign in" title="Welcome back!" description="Please enter your details, to log in to your account">
       {notice && (
         <p role="status" className="rounded-[12px] bg-[#eaf3fc] px-4 py-3 text-sm leading-5 text-[#1d5f8b]">
           {notice}
         </p>
       )}
-      <form noValidate onSubmit={(event) => void onSubmit(event)} className="flex flex-col gap-4" aria-busy={isSubmitting}>
-        <TextField label="Email" type="email" autoComplete="username" autoFocus error={errors.email?.message} {...form.register("email")} />
-        <TextField label="Password" revealable autoComplete="current-password" error={errors.password?.message} {...form.register("password")} />
-        <FormAlert message={formError} />
-        <Button type="submit" variant="brand" size="xl" disabled={isSubmitting || waiting}>
-          {isSubmitting ? "Signing in…" : waiting ? `Try again in ${clock(wait.remaining)}` : "Sign in"}
+      <form noValidate onSubmit={(event) => void onSubmit(event)} className="flex flex-col" aria-busy={isSubmitting}>
+        <div className="flex flex-col gap-4">
+          <TextField
+            label="Email"
+            type="email"
+            autoComplete="username"
+            autoFocus
+            placeholder="Enter your email"
+            error={errors.email?.message}
+            {...form.register("email")}
+          />
+          <TextField
+            label="Password"
+            revealable
+            autoComplete="current-password"
+            placeholder="••••••"
+            error={errors.password?.message}
+            {...form.register("password")}
+          />
+        </div>
+        <Link to="/admin/forgot-password" className="mt-4 self-end text-sm leading-5 font-medium text-blue-500 hover:underline">
+          Forgot password
+        </Link>
+        {formError && (
+          <div className="mt-4">
+            <FormAlert message={formError} />
+          </div>
+        )}
+        <hr className="mt-7 border-t border-[#e4e4e4] sm:-mx-5" />
+        <Button type="submit" variant="brand" size="xl" className="mt-5" disabled={isSubmitting || waiting}>
+          {isSubmitting ? "Signing in…" : waiting ? `Try again in ${clock(wait.remaining)}` : "Confirm"}
         </Button>
       </form>
-      <Link to="/admin/forgot-password" className="self-start text-sm font-medium text-blue-500 hover:underline">
-        Forgot password?
-      </Link>
     </AdminAuthLayout>
   )
 }

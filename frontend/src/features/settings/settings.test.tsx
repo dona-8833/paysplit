@@ -179,23 +179,27 @@ describe("profile (FR-25)", () => {
     renderRoutes(ROUTES, "/settings/profile")
 
     const tabs = await screen.findByRole("radiogroup", { name: "Notification channel" })
-    expect(within(tabs).getAllByRole("radio").map((tab) => tab.textContent)).toEqual([
-      "Push Notifications",
-      "SMS Alerts",
-      "Email Notifications",
-    ])
-    // The first channel the server can send on opens first.
-    expect(within(tabs).getByRole("radio", { name: "Email Notifications" })).toHaveAttribute("aria-checked", "true")
+    const radios = within(tabs).getAllByRole("radio")
+    const names = ["In-App Notifications", "SMS Alerts", "Email Notifications"]
+    expect(radios).toHaveLength(names.length)
+    for (const [index, name] of names.entries()) expect(radios[index]).toHaveAccessibleName(name)
+    // The first channel the server can send on opens first: in-app.
+    expect(within(tabs).getByRole("radio", { name: "In-App Notifications" })).toHaveAttribute("aria-checked", "true")
     // Only the money updates, as the design lists them.
-    const list = screen.getByRole("list", { name: "Email Notifications" })
+    const list = screen.getByRole("list", { name: "In-App Notifications" })
     expect(within(list).getAllByRole("listitem").map((item) => item.textContent)).toEqual(["Salary received"])
     expect(screen.queryByRole("switch", { name: "Security alerts" })).not.toBeInTheDocument()
     expect(screen.queryByRole("link", { name: "View recent notifications" })).not.toBeInTheDocument()
+
+    await user.click(within(tabs).getByRole("radio", { name: "Email Notifications" }))
     await user.click(screen.getByRole("switch", { name: "Salary received" }))
     await waitFor(() => expect(calls(fetchMock, "PUT", "/me/notification-preferences")).toHaveLength(1))
+    expect(bodyOf(calls(fetchMock, "PUT", "/me/notification-preferences")[0]).updates).toEqual([
+      { type: "salary_received", channel: "email", enabled: false },
+    ])
 
-    await user.click(within(tabs).getByRole("radio", { name: "Push Notifications" }))
-    expect(screen.getByText("Push Notifications aren't available yet.")).toBeInTheDocument()
+    await user.click(within(tabs).getByRole("radio", { name: "SMS Alerts" }))
+    expect(screen.getByText("SMS Alerts aren't available yet.")).toBeInTheDocument()
     expect(screen.queryByRole("switch", { name: "Salary received" })).not.toBeInTheDocument()
   })
 
@@ -328,9 +332,9 @@ describe("notification preferences (FR-24)", () => {
     expect(locked).toBeDisabled()
     expect(locked).toBeChecked()
     expect(locked).toHaveAccessibleDescription("Changes and alerts about account security.")
-    expect(screen.getAllByText("Not available yet")).toHaveLength(2)
+    expect(screen.getAllByText("Not available yet")).toHaveLength(1)
     expect(
-      screen.getByText("These settings only change which emails you get. They never change how or when your money moves."),
+      screen.getByText("These settings only change which notifications you get. They never change how or when your money moves."),
     ).toBeInTheDocument()
   })
 

@@ -20,7 +20,9 @@ from app.modules.notifications.dispatcher import dispatch
 logger = logging.getLogger(__name__)
 
 #: Money updates, sent as they happen (the profile page's email notifications).
-SEND_AFTER_COMMIT = frozenset({"salary_received", "split_summary", "transfer_receipt"})
+SEND_AFTER_COMMIT = frozenset(
+    {"salary_received", "split_summary", "transfer_receipt", "wallet_target_reached", "wallet_move"}
+)
 _PENDING = "notifications_to_send"
 _COMMITTED = "notifications_committed"
 _executor = ThreadPoolExecutor(max_workers=2, thread_name_prefix="notifications")

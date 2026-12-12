@@ -22,6 +22,7 @@ from app.core.security import (
 from app.modules.audit.service import record
 from app.modules.auth.models import AuthToken, RefreshSession
 from app.modules.auth.schemas import RegisterRequest
+from app.modules.notifications import inbox
 from app.modules.notifications.service import notify, queue_email
 from app.modules.users.models import User
 from app.modules.users.repository import get_by_email, get_by_id
@@ -324,14 +325,31 @@ def change_password(
     queue_security_alert(session, user, "password_changed")
 
 
+#: The bell's sentence for each security change.
+SECURITY_CHANGES = {
+    "password_changed": "Your password was changed.",
+    "password_reset": "Your password was reset.",
+    "email_change_requested": "Someone asked to change your sign-in email.",
+    "email_changed": "Your sign-in email was changed.",
+    "phone_changed": "Your phone number was changed.",
+}
+
+
 def queue_security_alert(session: Session, user: User, change: str) -> None:
     """Tells the account's email address about a security change (mandatory notification)."""
-    notify(
+    event_key = f"security_alert:{change}:{user.id}:{uuid4()}"
+    notify(session, user, "security_alert", event_key, {"change": change.replace("_", " ")})
+    inbox.post(
         session,
         user,
         "security_alert",
-        f"security_alert:{change}:{user.id}:{uuid4()}",
-        {"change": change.replace("_", " ")},
+        event_key,
+        {
+            "title": "Security alert",
+            "heading": SECURITY_CHANGES.get(change, "Your account's security settings changed.")
+            + " If this wasn't you, contact support now.",
+            "link": "/settings/security",
+        },
     )
 
 

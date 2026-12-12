@@ -1,11 +1,11 @@
 import type { Closure, NotificationLogItem, NotificationPreferences } from "@/features/settings/types"
 
-/** Email only; a mandatory security group and an optional money group, as the contract describes. */
+/** In-app and email; a mandatory security group and an optional money group, as the contract describes. */
 export function makePreferences(overrides: Partial<NotificationPreferences> = {}): NotificationPreferences {
   return {
     channels: [
+      { key: "in_app", label: "In-app", available: true },
       { key: "email", label: "Email", available: true },
-      { key: "push", label: "Push", available: false },
       { key: "sms", label: "SMS", available: false },
     ],
     groups: [
@@ -33,7 +33,10 @@ export function makePreferences(overrides: Partial<NotificationPreferences> = {}
             label: "Salary received",
             description: "When your salary lands in your salary account.",
             mandatory: false,
-            channels: { email: { enabled: true, locked: false, available: true } },
+            channels: {
+              in_app: { enabled: true, locked: false, available: true },
+              email: { enabled: true, locked: false, available: true },
+            },
           },
         ],
       },

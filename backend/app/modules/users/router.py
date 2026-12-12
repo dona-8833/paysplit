@@ -19,11 +19,13 @@ from app.modules.auth.service import queue_security_alert
 from app.modules.kyc.jurisdictions import jurisdictions
 from app.modules.kyc.models import KycVerification
 from app.modules.salary_account import service as salary_service
-from app.modules.users import email_change, service
+from app.modules.users import avatar, email_change, service
 from app.modules.users.eligibility import onboarding
 from app.modules.users.models import User
 from app.modules.users.profile import normalize_profile
 from app.modules.users.schemas import (
+    AvatarIn,
+    AvatarOut,
     CapabilityOut,
     EmailChangeConfirm,
     EmailChangeRequest,
@@ -98,6 +100,43 @@ def profile_out(session: Session, user: User) -> ProfileOut:
         else None,
         password_updated_at=password_updated_at(session, user),
     )
+
+
+@router.get("/avatar", response_model=AvatarOut)
+def get_avatar(
+    user: User = Depends(require_email_verified), session: Session = Depends(get_db)
+) -> AvatarOut:
+    """The profile photo, or no photo (the app shows a placeholder)."""
+    row = avatar.get(session, user.id)
+    if row is None:
+        return AvatarOut(avatar_url=None)
+    return AvatarOut(avatar_url=avatar.data_url(row), updated_at=row.updated_at)
+
+
+@router.put("/avatar", response_model=AvatarOut)
+def put_avatar(
+    data: AvatarIn,
+    request: Request,
+    user: User = Depends(require_email_verified),
+    session: Session = Depends(get_db),
+) -> AvatarOut:
+    limiter.check(f"avatar:user:{user.id}", 20, 3600)
+    row = avatar.save(session, user.id, data.image)
+    record(session, "profile.photo_changed", user.id, request_ip(request))
+    session.commit()
+    return AvatarOut(avatar_url=avatar.data_url(row), updated_at=row.updated_at)
+
+
+@router.delete("/avatar", status_code=204)
+def delete_avatar(
+    request: Request,
+    user: User = Depends(require_email_verified),
+    session: Session = Depends(get_db),
+) -> Response:
+    if avatar.remove(session, user.id):
+        record(session, "profile.photo_removed", user.id, request_ip(request))
+    session.commit()
+    return Response(status_code=204)
 
 
 @router.get("/profile", response_model=ProfileOut)

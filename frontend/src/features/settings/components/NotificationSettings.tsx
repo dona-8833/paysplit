@@ -14,15 +14,17 @@ import { RecentNotifications } from "./RecentNotifications"
 import { SettingsPanel, SettingsSection } from "./SettingsSection"
 
 const NOTIFICATIONS_NOTE =
-  "These settings only change which emails you get. They never change how or when your money moves."
+  "These settings only change which notifications you get. They never change how or when your money moves."
 const MANDATORY_HINT = "Required for your account's security and service."
 const SAVED_NOTICE_MS = 2500
-/** Tab names and order from the design; channels the server adds later follow with its label. */
-const TAB_LABELS: Record<string, string> = { push: "Push Notifications", sms: "SMS Alerts", email: "Email Notifications" }
+/** Tab names and order from the design (in-app where it shows push); channels the server adds later follow with its label. */
+const TAB_LABELS: Record<string, string> = { in_app: "In-App Notifications", sms: "SMS Alerts", email: "Email Notifications" }
+/** On phones, where the three full names don't fit on one row. */
+const SHORT_TAB_LABELS: Record<string, string> = { in_app: "In-App", sms: "SMS", email: "Email" }
 const TAB_ORDER = Object.keys(TAB_LABELS)
 const tabRank = (key: string) => (TAB_ORDER.includes(key) ? TAB_ORDER.indexOf(key) : TAB_ORDER.length)
 /** The profile page lists the money updates only (Figma); the rest stay on /settings/notifications. */
-const PROFILE_TYPES = ["salary_received", "split_summary", "transfer_receipt"]
+const PROFILE_TYPES = ["salary_received", "split_summary", "wallet_target_reached", "wallet_move", "transfer_receipt"]
 
 /** /settings/notifications: switches per notification and channel, then the recent log (FR-24). */
 export function NotificationSettings() {
@@ -80,16 +82,20 @@ export function NotificationChannelTabs() {
       .filter((item) => PROFILE_TYPES.includes(item.type) && item.channels[current?.key ?? ""]?.available)
     content = (
       <>
-        <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center justify-between gap-3">
           <SegmentedControl
             label="Notification channel"
             hideLabel
             variant="brand"
             value={current?.key ?? ""}
-            options={channels.map((channel) => ({ value: channel.key, label: TAB_LABELS[channel.key] ?? channel.label }))}
+            options={channels.map((channel) => ({
+              value: channel.key,
+              label: TAB_LABELS[channel.key] ?? channel.label,
+              shortLabel: SHORT_TAB_LABELS[channel.key] ?? channel.label,
+            }))}
             onChange={setPicked}
           />
-          <p role="status" aria-live="polite" className="min-h-5 text-sm leading-5 font-medium text-[#3f7a4c]">
+          <p role="status" aria-live="polite" className="shrink-0 text-sm leading-5 font-medium text-[#3f7a4c]">
             {status}
           </p>
         </div>

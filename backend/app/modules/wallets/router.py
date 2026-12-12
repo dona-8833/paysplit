@@ -13,6 +13,7 @@ from app.db.session import get_db
 from app.modules.audit.service import record
 from app.modules.ledger.models import LedgerEntry, LedgerJournal
 from app.modules.ledger.service import create_account, post_journal
+from app.modules.notifications import money as money_emails
 from app.modules.salary_account import service as salary_service
 from app.modules.split_rules.service import delete_rules_for, linked_rule_for
 from app.modules.transactions.service import new_transaction
@@ -300,6 +301,15 @@ def move_to_salary(
         completed_at=journal.posted_at,
     )
     journal.transaction_id = transaction.id
+    money_emails.wallet_moved(
+        session,
+        user,
+        transaction.id,
+        wallet.name,
+        data.amount_minor,
+        source.balance_minor,
+        journal.posted_at,
+    )
     record(
         session,
         "wallet.moved_to_salary",

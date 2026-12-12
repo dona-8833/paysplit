@@ -162,3 +162,14 @@ class ClosureBody(BaseModel):
         if value.strip() != "CLOSE":
             raise ValueError("Type CLOSE to confirm.")
         return value.strip()
+
+
+class AvatarIn(BaseModel):
+    """A data URL: `data:image/jpeg;base64,...`. JPEG, PNG or WebP, at most 300 KB."""
+
+    image: str = Field(min_length=1, max_length=420_000)
+
+
+class AvatarOut(BaseModel):
+    avatar_url: str | None
+    updated_at: datetime | None = None

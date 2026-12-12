@@ -102,6 +102,11 @@ function DrawerBody({ transactionId, item, timeZone }: { transactionId: string; 
               </span>
             </div>
             <dl className="flex flex-col gap-5 px-4 py-8 text-sm leading-5 sm:px-6 sm:py-[42px]">
+              {(detail?.source?.label ?? data.source_label) && (
+                <Row label="Source" strong>
+                  {detail?.source?.label ?? data.source_label}
+                </Row>
+              )}
               <Row label="Recipient / Destination" strong>
                 {detail?.destination?.label ?? data.destination_label ?? destinationText(data)}
               </Row>

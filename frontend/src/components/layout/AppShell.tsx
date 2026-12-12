@@ -1,12 +1,15 @@
-import { useState, type ReactNode } from "react"
+import { useMemo, useState, type ReactNode } from "react"
 import { cn } from "cn"
 import { Link, NavLink, Outlet, useLocation } from "react-router"
 import { ArrowLeftRight, LayoutDashboard, Settings, Split, Wallet, type LucideIcon } from "lucide-react"
 
 import { useFirstName } from "@/features/auth/hooks"
+import { NotificationBell } from "@/features/inbox/components/NotificationBell"
+import { UnreadBanner } from "@/features/inbox/components/UnreadBanner"
+import { NotificationsPanelContext } from "@/features/inbox/hooks"
 import { ClosureBanner } from "@/features/settings/components/ClosureBanner"
 import { SystemStatusBanner } from "@/features/system/SystemStatusBanner"
-import { useProfile } from "@/lib/profile"
+import { Avatar } from "@/components/common/Avatar"
 import { ProfileMenu } from "./ProfileMenu"
 
 type NavItem = {
@@ -72,7 +75,6 @@ function BottomNav() {
 function TopBar() {
   const sectionActive = useSectionActive()
   const [profileOpen, setProfileOpen] = useState(false)
-  const profile = useProfile()
   const firstName = useFirstName()
 
   return (
@@ -107,13 +109,7 @@ function TopBar() {
         >
           <img src="/images/app/search.svg" alt="" width={20} height={20} className="block size-5" />
         </button>
-        <button
-          type="button"
-          aria-label="Notifications"
-          className="flex size-10 items-center justify-center rounded-[12px] border border-[#e4e4e4] hover:bg-[#f5f5f5]"
-        >
-          <img src="/images/app/notification.svg" alt="" width={24} height={24} className="block size-5" />
-        </button>
+        <NotificationBell />
         <button
           type="button"
           aria-haspopup="dialog"
@@ -122,7 +118,7 @@ function TopBar() {
           onClick={() => setProfileOpen(true)}
           className="flex h-10 items-center gap-2 rounded-[12px] border border-[#e4e4e4] px-2 text-sm text-[#171918] hover:bg-[#f5f5f5] min-[400px]:px-3"
         >
-          <img src={profile.avatarUrl} alt="" width={23} height={23} className="block size-[23px] rounded-full object-cover" />
+          <Avatar size={23} />
           {firstName && <span className="hidden min-[400px]:inline">{firstName}</span>}
         </button>
         <ProfileMenu open={profileOpen} onClose={() => setProfileOpen(false)} />
@@ -180,15 +176,23 @@ export function PageHeader({ title, breadcrumbs = [], actions, description }: Pa
 
 /** Signed-in application layout: light surface, sticky top navigation, routed page content. */
 export function AppShell() {
+  const [notificationsOpen, setNotificationsOpen] = useState(false)
+  const notificationsPanel = useMemo(
+    () => ({ open: notificationsOpen, setOpen: setNotificationsOpen }),
+    [notificationsOpen],
+  )
   return (
-    <div className="flex min-h-screen flex-col bg-[#fbfdff] font-inter text-[#171918] [color-scheme:light]">
-      <TopBar />
-      <ClosureBanner />
-      <SystemStatusBanner />
-      <main className="flex w-full flex-1 flex-col items-center pb-[calc(104px+env(safe-area-inset-bottom))] lg:pb-10">
-        <Outlet />
-      </main>
-      <BottomNav />
-    </div>
+    <NotificationsPanelContext.Provider value={notificationsPanel}>
+      <div className="flex min-h-screen flex-col bg-[#fbfdff] font-inter text-[#171918] [color-scheme:light]">
+        <TopBar />
+        <ClosureBanner />
+        <SystemStatusBanner />
+        <UnreadBanner />
+        <main className="flex w-full flex-1 flex-col items-center pb-[calc(104px+env(safe-area-inset-bottom))] lg:pb-10">
+          <Outlet />
+        </main>
+        <BottomNav />
+      </div>
+    </NotificationsPanelContext.Provider>
   )
 }

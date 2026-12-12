@@ -82,6 +82,29 @@ export function SalaryPaymentsTable({ rows, isPending, isError, error, onRetry, 
       rows={rows}
       rowKey={(row) => row.id}
       onRowClick={(row) => navigate(salaryPaymentPath(row.id))}
+      mobileCard={(row) => (
+        <div className="flex flex-col gap-2 text-sm leading-5">
+          <div className="flex items-baseline justify-between gap-3">
+            {showUser ? (
+              <Link to={userPath(row.user.id)} className="min-w-0 font-medium text-[#171918] hover:underline">
+                {row.user.full_name}
+              </Link>
+            ) : (
+              <span className="font-medium">{row.origin === "admin_test_payin" ? "Admin test pay-in" : row.origin_label}</span>
+            )}
+            <MoneyText minor={row.amount_minor} className="shrink-0 font-medium" />
+          </div>
+          <span className="flex flex-wrap items-center gap-2">
+            <PaymentStatusBadge status={row.status} label={row.status_label} />
+            <SplitStateBadge state={row.split_state} label={row.split_state_label} />
+            {showUser && row.origin === "admin_test_payin" && <TestPayinTag />}
+          </span>
+          {row.auto_split_skipped_reason && <span className="text-xs text-[#555653]">{row.auto_split_skipped_reason}</span>}
+          <Link to={salaryPaymentPath(row.id)} className="text-xs text-blue-600 hover:underline">
+            Received {watDateTime(row.received_at)}
+          </Link>
+        </div>
+      )}
       isPending={isPending}
       isError={isError}
       error={error}

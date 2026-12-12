@@ -36,6 +36,7 @@ from app.modules.split_rules.service import Destination
 from app.modules.splits.models import SplitAllocation, SplitExecution
 from app.modules.transactions.service import new_transaction
 from app.modules.users.models import User
+from app.modules.wallets.models import Wallet
 
 SPLIT_KIND = "split"
 
@@ -306,6 +307,8 @@ def execute(
     session.flush()
 
     rows: list[SplitAllocation] = []
+    # (wallet, allocation, balance before, balance after) for each wallet this split paid into.
+    filled: list[tuple[UUID, UUID, int, int]] = []
     for planned in plan.allocations:
         rule, destination = planned.rule, planned.destination
         row = SplitAllocation(
@@ -333,6 +336,7 @@ def execute(
             target = session.get(LedgerAccount, destination.ledger_account_id)
             if target is None:
                 raise AppError("LEDGER_MISSING", "Wallet ledger account is missing.", 500)
+            balance_before = target.balance_minor
             journal = post_journal(
                 session,
                 SPLIT_KIND,
@@ -374,6 +378,8 @@ def execute(
             )
             journal.transaction_id = transaction.id
             execution.allocated_wallets_minor += planned.requested_minor
+            if destination.type == "wallet":
+                filled.append((destination.id, row.id, balance_before, target.balance_minor))
         session.add(row)
         rows.append(row)
 
@@ -397,6 +403,14 @@ def execute(
         execution.remaining_minor,
         executed_at,
     )
+    for wallet_id, allocation_id, before, after in filled:
+        wallet = session.get(Wallet, wallet_id)
+        goal = wallet.target_amount_minor if wallet is not None else None
+        # Once, as the balance crosses the target; again only if it drops below and refills.
+        if wallet is not None and goal and before < goal <= after:
+            money_emails.wallet_target_reached(
+                session, user, allocation_id, wallet.name, goal, after, executed_at
+            )
     for row in moved:
         if row.destination_type == "beneficiary":
             money_emails.transfer_receipt(

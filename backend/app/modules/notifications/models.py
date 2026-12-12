@@ -31,6 +31,8 @@ class Notification(Base):
     suppressed_reason: Mapped[str | None] = mapped_column(String)
     payload: Mapped[dict[str, object]] = mapped_column(JSONB, default=dict, nullable=False)
     sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    #: In-app notifications only: when the customer opened or dismissed it.
+    read_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=text("now()"), nullable=False
     )

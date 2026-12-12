@@ -59,6 +59,25 @@ export function RunsTable({ caption, rows, isPending, isError, error, onRetry, e
       rows={rows}
       rowKey={(run) => run.id}
       onRowClick={(run) => navigate(payinPath(run.id))}
+      mobileCard={(run) => (
+        <div className="flex flex-col gap-2 text-sm leading-5">
+          <div className="flex items-start justify-between gap-3">
+            <Link to={payinPath(run.id)} className="font-mono text-xs leading-5 text-blue-600 hover:underline">
+              {run.reference}
+            </Link>
+            <RunStatusBadge status={run.overall_status} label={run.overall_status_label} />
+          </div>
+          <div className="flex items-baseline justify-between gap-3">
+            <Link to={userPath(run.user.id)} className="min-w-0 font-medium text-[#171918] hover:underline">
+              {run.user.full_name}
+            </Link>
+            <MoneyText minor={run.amount_confirmed_minor ?? run.amount_submitted_minor} className="shrink-0 font-medium" />
+          </div>
+          <span className="text-xs text-[#555653]">
+            {run.amount_confirmed_minor === null ? "Not confirmed yet · " : ""}By {run.admin.full_name} · {watDateTime(run.created_at)}
+          </span>
+        </div>
+      )}
       isPending={isPending}
       isError={isError}
       error={error}

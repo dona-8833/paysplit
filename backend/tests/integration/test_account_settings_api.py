@@ -209,7 +209,8 @@ def test_password_change_validates_and_signs_other_devices_out(
             Notification.user_id == user.id, Notification.type == "security_alert"
         )
     ).all()
-    assert len(alerts) == 1
+    # One email and one in-app alert for the bell.
+    assert sorted(alert.channel for alert in alerts) == ["email", "in_app"]
 
 
 # --- Email change ---
