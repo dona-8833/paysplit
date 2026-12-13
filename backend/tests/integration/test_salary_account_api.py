@@ -1,6 +1,7 @@
 """Dedicated salary account (FR-07) and expected salary schedule (FR-08) over HTTP."""
 
-from datetime import UTC, datetime
+import asyncio
+from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
 import pytest
@@ -138,6 +139,46 @@ def test_pending_account_is_checked_again_on_read(
     body = api.get(URL).json()
     assert body["status"] == "active"
     assert body["account_number"] == "9912345678"
+
+
+def test_an_account_pending_too_long_fails_and_a_retry_gets_a_fresh_window(
+    api: TestClient, db_session: Session, user: User, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def pending(*_: object, **__: object) -> DedicatedAccount:
+        return DedicatedAccount("pending", "ref-1")
+
+    monkeypatch.setattr(service._fake, "create_dedicated_account", pending)
+    monkeypatch.setattr(service._fake, "get_dedicated_account", pending)
+    assert api.get(URL).json()["status"] == "pending"
+
+    account = db_session.query(SalaryAccount).filter_by(user_id=user.id).one()
+    account.requested_at = datetime.now(UTC) - timedelta(hours=25)
+    db_session.commit()
+    body = api.get(URL).json()
+    assert body["status"] == "failed"
+    assert body["next_action"]["code"] == "RETRY"
+
+    retried = api.post(f"{URL}/retry")
+    assert retried.status_code == 200, retried.text
+    # The retry restarts the clock: it isn't failed again on the next read.
+    assert api.get(URL).json()["status"] == "pending"
+
+
+def test_a_queued_account_never_times_out(api: TestClient, db_session: Session, user: User) -> None:
+    db_session.add(
+        SalaryAccount(
+            user_id=user.id,
+            provider="fake",
+            status="pending",
+            requested_at=datetime.now(UTC) - timedelta(days=30),
+        )
+    )
+    db_session.commit()
+    account = db_session.query(SalaryAccount).filter_by(user_id=user.id).one()
+    assert service.is_queued(account)
+
+    asyncio.run(service.refresh_pending(account))
+    assert account.status == "pending"
 
 
 def test_provider_fields_are_asked_for_and_checked(

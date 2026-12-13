@@ -129,7 +129,10 @@ describe("wallet form (FR-09)", () => {
 
     await user.type(screen.getByLabelText("Wallet Name *"), "School Fees")
     await user.selectOptions(screen.getByLabelText("Select Category"), "education")
-    await user.type(screen.getByLabelText("Budget Target Amount (₦)"), "1,500.5")
+    const target = screen.getByLabelText("Budget Target Amount (₦)")
+    // The target is only a goal: the field says so, and screen readers hear it with the field.
+    expect(target).toHaveAccessibleDescription(/doesn't lock money/)
+    await user.type(target, "1,500.5")
     await user.click(screen.getByRole("button", { name: "Save" }))
     expect(await screen.findByText("You already have a wallet with this name")).toBeInTheDocument()
 

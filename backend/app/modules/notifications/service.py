@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 from app.core.config import get_settings
 from app.integrations.email.client import get_email_client
 from app.modules.notifications.catalog import CATALOGUE
+from app.modules.notifications.delivery import SEND_AFTER_COMMIT, send_after_commit
 from app.modules.notifications.models import Notification
 from app.modules.notifications.preferences import available_channels
 from app.modules.users.models import User
@@ -67,6 +68,9 @@ def notify(
         return None
     row.id = inserted_id
     session.flush()
+    if channel == "email" and type_key in SEND_AFTER_COMMIT:
+        # Delivered once this transaction commits; a rollback sends nothing.
+        send_after_commit(session, row.id)
     return row
 
 

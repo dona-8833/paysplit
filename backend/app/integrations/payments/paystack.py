@@ -9,14 +9,48 @@ import httpx
 from app.core.config import get_settings
 from app.integrations.payments.base import DedicatedAccount, ProviderError, ProviderTimeout
 
+#: What a live account asks the customer for (sent to Paystack, never stored by PaySplit).
+LIVE_PROVISIONING_FIELDS: tuple[dict[str, Any], ...] = (
+    {
+        "key": "bvn",
+        "label": "BVN",
+        "type": "number",
+        "required": True,
+        "pattern": r"\d{11}",
+        "sensitive": True,
+    },
+    {
+        "key": "account_number",
+        "label": "Your bank account number",
+        "type": "number",
+        "required": True,
+        "pattern": r"\d{10}",
+        "sensitive": True,
+    },
+    {
+        "key": "bank_code",
+        "label": "Your bank's code",
+        "type": "number",
+        "required": True,
+        "pattern": r"\d{3,6}",
+        "sensitive": False,
+    },
+)
 
 class PaystackProvider:
     def __init__(self) -> None:
         self.settings = get_settings()
 
     def capabilities(self) -> dict[str, object]:
-        return {"supports_dedicated_accounts": True, "provisioning_fields": []}
-        # Live mode will require: bvn, account_number, bank_code. BVN validation is not implemented.
+        # Live accounts need the customer validated against their BVN and a bank account in their
+        # name (Paystack's rule for Nigerian DVAs): the app asks for these, sends them on and never
+        # stores them. Test mode needs nothing.
+        fields = LIVE_PROVISIONING_FIELDS if self.settings.paystack_mode == "live" else []
+        return {
+            "supports_dedicated_accounts": True,
+            "provisioning_fields": [dict(field) for field in fields],
+            "supports_transfers": True,
+        }
 
     async def _request(self, method: str, path: str, **kwargs: Any) -> dict[str, Any]:
         headers = {
@@ -73,6 +107,8 @@ class PaystackProvider:
         existing = (customer.get("data") or {}).get("dedicated_account")
         if existing and existing.get("id"):
             return self._account(existing)
+        if self.settings.paystack_mode == "live":
+            return await self._assign_live(customer.get("data") or {}, provisioning_fields)
         body = await self._request(
             "POST",
             "/dedicated_account",
@@ -82,6 +118,34 @@ class PaystackProvider:
             },
         )
         return self._account(body.get("data") or {})
+
+    async def _assign_live(
+        self, customer: dict[str, Any], fields: dict[str, str]
+    ) -> DedicatedAccount:
+        """Live: validate the customer and assign the account in one call. Paystack finishes it in
+        the background (dedicatedaccount.assign.* webhooks); until then the account is pending and
+        reads ask again (get_dedicated_account by customer)."""
+        missing = [
+            field["key"] for field in LIVE_PROVISIONING_FIELDS if not fields.get(field["key"])
+        ]
+        if missing:
+            raise ProviderError("Paystack live accounts need: " + ", ".join(missing))
+        await self._request(
+            "POST",
+            "/dedicated_account/assign",
+            json={
+                "email": customer.get("email"),
+                "first_name": customer.get("first_name"),
+                "last_name": customer.get("last_name"),
+                "phone": customer.get("phone"),
+                "preferred_bank": self.settings.paystack_preferred_bank,
+                "country": "NG",
+                "bvn": fields["bvn"],
+                "account_number": fields["account_number"],
+                "bank_code": fields["bank_code"],
+            },
+        )
+        return DedicatedAccount("pending")
 
     async def get_dedicated_account(
         self, customer_ref: str | None = None, account_ref: str | None = None
@@ -165,6 +229,13 @@ class PaystackProvider:
                 "type": "AccountAssignFailed",
                 "external_event_id": f"{event}:{customer.get('customer_code')}",
                 "customer_code": customer.get("customer_code"),
+            }
+        if event in {"transfer.success", "transfer.failed", "transfer.reversed"}:
+            # Payouts (PAYOUTS_MODE=provider). The status is re-read from Paystack before use.
+            return {
+                "type": "TransferUpdate",
+                "external_event_id": f"{event}:{data.get('reference')}",
+                "reference": data.get("reference"),
             }
         channel = data.get("channel") or (data.get("authorization") or {}).get("channel")
         if event == "charge.success" and channel == "dedicated_nuban":

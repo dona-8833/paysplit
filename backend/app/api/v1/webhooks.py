@@ -189,6 +189,8 @@ async def paystack_webhook(request: Request, session: Session = Depends(get_db))
                 "narration": auth.get("narration") or parsed.get("narration"),
             }
         )
+    if parsed.get("type") == "TransferUpdate":
+        redacted["reference"] = parsed.get("reference")
     event = WebhookEvent(
         provider=PAYSTACK,
         external_id=str(parsed.get("external_event_id") or ""),
@@ -203,6 +205,9 @@ async def paystack_webhook(request: Request, session: Session = Depends(get_db))
     except IntegrityError:
         session.rollback()
         return {"status": "duplicate"}
+    if parsed.get("type") == "TransferUpdate" and get_settings().payouts_mode == "provider":
+        await process_paystack_transfer(session, event)
+        return {"status": "accepted"}
     if parsed.get("type") != "InboundCredit":
         event.status = "ignored"
         event.processed_at = datetime.now(UTC)
@@ -210,6 +215,72 @@ async def paystack_webhook(request: Request, session: Session = Depends(get_db))
         return {"status": "accepted"}
     await process_paystack_credit(session, event)
     return {"status": "accepted"}
+
+
+async def process_paystack_transfer(session: Session, event: WebhookEvent) -> None:
+    """A payout changed state at Paystack (PAYOUTS_MODE=provider). The webhook's own status is
+    not trusted: `payouts.advance` re-reads the transfer from Paystack. Commits; never raises."""
+    from app.modules.payouts import service as payouts
+
+    event_id = event.id
+    reference = str(event.payload_redacted.get("reference") or "")
+    event.attempts += 1
+    try:
+        transfer = payouts.by_reference(session, reference) if reference else None
+        if transfer is None:
+            event.status, event.last_error = "ignored", "UNKNOWN_TRANSFER"
+        else:
+            was = transfer.status
+            transfer_id = transfer.id
+            session.commit()
+            now_status = await payouts.advance(session, transfer_id)
+            if was != "pending" and str(event.event_type) == "transfer.success":
+                # Already returned to the customer, yet Paystack says it was paid: needs a person.
+                logger.error("Payout %s reported paid after it was closed as %s", transfer_id, was)
+            event = session.get(WebhookEvent, event_id) or event
+            event.status, event.last_error = "processed", None
+            logger.info("Payout %s is %s", transfer_id, now_status)
+    except Exception as error:  # noqa: BLE001 - kept on the event; the retry job re-checks it
+        session.rollback()
+        fresh = session.get(WebhookEvent, event_id)
+        if fresh is None:
+            return
+        event = fresh
+        event.status, event.last_error = "failed", type(error).__name__
+        logger.warning("Paystack transfer webhook %s failed: %s", event_id, type(error).__name__)
+    event.processed_at = datetime.now(UTC)
+    session.commit()
+
+
+def _park_unmatched(
+    session: Session,
+    event: WebhookEvent,
+    reference: str,
+    receiver: str,
+    amount_minor: int,
+    reason: str,
+) -> None:
+    """Keep a verified credit we can't book for reconciliation: it is never silently dropped
+    (docs/ledger-design.md). Nothing is booked to the ledger here. A reference is parked once."""
+    from app.modules.salary_account.models import UnmatchedCredit
+
+    parked = session.scalar(
+        select(UnmatchedCredit.id).where(UnmatchedCredit.provider_reference == reference)
+    )
+    if parked is None:
+        session.add(
+            UnmatchedCredit(
+                provider=PAYSTACK,
+                provider_reference=reference,
+                receiver_account_number=receiver,
+                amount_minor=amount_minor,
+                payload_redacted={"webhook_event_id": str(event.id), "reason": reason},
+            )
+        )
+    event.status = "unmatched"
+    event.last_error = reason
+    # The event id and reason only: never the account number.
+    logger.warning("Paystack credit %s kept for reconciliation: %s", event.id, reason)
 
 
 async def process_paystack_credit(session: Session, event: WebhookEvent) -> None:
@@ -225,20 +296,20 @@ async def process_paystack_credit(session: Session, event: WebhookEvent) -> None
         account_id = payload.get("salary_account_id")
         account = session.get(SalaryAccount, UUID(str(account_id))) if account_id else None
         reference = str(payload.get("reference") or "")
-        if account is None or not reference:
+        if not reference:
             event.status = "ignored"
         else:
             verified = await PaystackProvider().verify_inbound(reference)
             amount = verified.get("amount_minor")
+            receiver = str(verified.get("receiver_account_number") or "")
             if not verified.get("is_available") or not isinstance(amount, int) or amount <= 0:
                 event.status = "ignored"
                 event.last_error = "NOT_SUCCESSFUL"
-            elif str(verified.get("receiver_account_number") or "") not in {
-                "",
-                account.account_number or "",
-            }:
-                event.status = "ignored"
-                event.last_error = "ACCOUNT_MISMATCH"
+            elif account is None:
+                # Paystack confirms the money arrived, but no salary account matches the number.
+                _park_unmatched(session, event, reference, receiver, amount, "NO_MATCHING_ACCOUNT")
+            elif receiver not in {"", account.account_number or ""}:
+                _park_unmatched(session, event, reference, receiver, amount, "ACCOUNT_MISMATCH")
             else:
                 paid_at = verified.get("paid_at")
                 inbound.ingest(

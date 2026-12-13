@@ -152,9 +152,17 @@ def register(
 def verify(
     data: EmailCodeRequest, request: Request, response: Response, session: Session = Depends(get_db)
 ) -> VerifyResponse:
-    user, access, expires, refresh = service.verify(
-        session, str(data.email), data.code, request_ip(request)
-    )
+    email = str(data.email).lower()
+    ip = request_ip(request)
+    # A 6-digit code must not be guessable: cap tries per address and per caller.
+    limiter.check(f"verify:ip:{ip}", 30, 900)
+    limiter.check(f"verify:email:{email}", 10, 900)
+    try:
+        user, access, expires, refresh = service.verify(session, email, data.code, ip)
+    except AppError:
+        # Keep the failed attempt (five wrong codes void the code) and its audit entry.
+        session.commit()
+        raise
     session.commit()
     set_refresh_cookie(response, refresh)
     return VerifyResponse(

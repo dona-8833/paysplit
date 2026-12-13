@@ -59,6 +59,7 @@ function WalletForm({ onClose, wallet, onSaved }: Omit<WalletFormModalProps, "op
   const noTarget = useWatch({ control: form.control, name: "noTarget" })
   const accent = useWatch({ control: form.control, name: "accent" })
   const descriptionId = useId()
+  const targetHintId = useId()
 
   async function onSubmit(values: WalletFormValues, event?: BaseSyntheticEvent) {
     const createRule = wantsRule(event)
@@ -135,6 +136,7 @@ function WalletForm({ onClose, wallet, onSaved }: Omit<WalletFormModalProps, "op
                     name={field.name}
                     disabled={noTarget}
                     error={noTarget ? undefined : errors.target?.message}
+                    aria-describedby={targetHintId}
                   />
                 )}
               />
@@ -145,6 +147,9 @@ function WalletForm({ onClose, wallet, onSaved }: Omit<WalletFormModalProps, "op
                 />
                 No Targeted Amount
               </label>
+              <p id={targetHintId} className="text-xs leading-4 text-[#555653]">
+                A goal to track your progress. It doesn&apos;t lock money: you can still move it at any time.
+              </p>
             </div>
             <Controller
               control={form.control}

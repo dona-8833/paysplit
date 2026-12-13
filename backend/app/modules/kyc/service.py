@@ -20,9 +20,17 @@ from app.modules.kyc.state import (
     can_transition,
     map_provider_status,
 )
+from app.modules.notifications.service import notify
 from app.modules.users.models import User
 
 _fake = FakeKycProvider()
+
+
+#: The verification-result email's message for each final outcome.
+RESULT_EMAILS = {
+    "approved": "Your identity is verified. We're opening your salary account now.",
+    "rejected": "We couldn't verify your identity. Sign in to PaySplit to try again.",
+}
 
 
 def _aware(moment: datetime) -> datetime:
@@ -202,6 +210,15 @@ def apply_decision(
 
             # The salary account is created automatically once ID verification is approved.
             salary_service.queue(session, user)
+        if new_status != old and new_status in RESULT_EMAILS:
+            # Once per verification and outcome (the event key is unique); no ID details in it.
+            notify(
+                session,
+                user,
+                "kyc_result",
+                f"kyc_result:{verification.id}:{new_status}",
+                {"heading": RESULT_EMAILS[new_status]},
+            )
     record(
         session,
         "kyc.status_changed",

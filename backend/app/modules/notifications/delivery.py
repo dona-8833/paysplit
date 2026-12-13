@@ -19,9 +19,23 @@ from app.modules.notifications.dispatcher import dispatch
 
 logger = logging.getLogger(__name__)
 
-#: Money updates, sent as they happen (the profile page's email notifications).
+#: Email types sent as they happen, once the work that queued them has committed: money updates,
+#: and account emails (welcome, security alerts, closure, verification result, account ready).
+#: `notify` hands every email of these types to `send_after_commit`.
 SEND_AFTER_COMMIT = frozenset(
-    {"salary_received", "split_summary", "transfer_receipt", "wallet_target_reached", "wallet_move"}
+    {
+        "salary_received",
+        "split_summary",
+        "transfer_receipt",
+        "transfer_failed",
+        "wallet_target_reached",
+        "wallet_move",
+        "welcome",
+        "security_alert",
+        "account_closure",
+        "kyc_result",
+        "salary_account_ready",
+    }
 )
 _PENDING = "notifications_to_send"
 _COMMITTED = "notifications_committed"

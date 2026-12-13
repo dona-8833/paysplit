@@ -121,7 +121,16 @@ def verify(session: Session, email: str, code: str, ip: str) -> tuple[User, str,
     user.email_verified_at = now
     token.used_at = now
     if getattr(user, "email", None):
-        queue_email(session, user, f"welcome:{user.id}", "welcome")
+        notify(
+            session,
+            user,
+            "welcome",
+            f"welcome:{user.id}",
+            {
+                "heading": "Your email is verified. Finish setting up to start splitting "
+                "your salary."
+            },
+        )
     record(session, "auth.email_verified", user.id, ip)
     access, expires, refresh = issue_session(session, user, ip)
     return user, access, expires, refresh
@@ -338,7 +347,17 @@ SECURITY_CHANGES = {
 def queue_security_alert(session: Session, user: User, change: str) -> None:
     """Tells the account's email address about a security change (mandatory notification)."""
     event_key = f"security_alert:{change}:{user.id}:{uuid4()}"
-    notify(session, user, "security_alert", event_key, {"change": change.replace("_", " ")})
+    notify(
+        session,
+        user,
+        "security_alert",
+        event_key,
+        {
+            "heading": SECURITY_CHANGES.get(change, "Your account's security settings changed.")
+            + " If this wasn't you, contact support now.",
+            "change": change.replace("_", " ").capitalize(),
+        },
+    )
     inbox.post(
         session,
         user,

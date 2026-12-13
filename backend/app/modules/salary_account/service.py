@@ -3,7 +3,7 @@
 import logging
 import re
 import secrets
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 from sqlalchemy import func, select
@@ -21,6 +21,7 @@ from app.integrations.payments.fake import FakePaymentsProvider
 from app.integrations.payments.paystack import PaystackProvider
 from app.modules.ledger.models import LedgerAccount
 from app.modules.ledger.service import create_account
+from app.modules.notifications.service import notify
 from app.modules.salary_account.models import SalaryAccount, SalaryPayment
 from app.modules.salary_account.schedule import compute
 from app.modules.users.models import User
@@ -96,6 +97,26 @@ def _open_internally(session: Session, account: SalaryAccount, user: User) -> No
     account.failure_code = account.failure_message = None
     account.is_test = False
     ledger_for(session, account)
+    _announce_ready(session, account)
+
+
+def _announce_ready(session: Session, account: SalaryAccount) -> None:
+    """Emails the customer that their salary account is open: once per account (unique event
+    key). The bank name only; the account number stays in the app (the PII guard blocks it)."""
+    user = session.get(User, account.user_id)
+    if user is None:
+        return
+    notify(
+        session,
+        user,
+        "salary_account_ready",
+        f"salary_account_ready:{account.id}",
+        {
+            "heading": "Your PaySplit salary account is ready. Sign in to see its details "
+            "and share them with your employer.",
+            "bank": account.bank_name or "",
+        },
+    )
 
 
 def required_fields() -> list[dict[str, object]]:
@@ -138,6 +159,7 @@ def _apply(account: SalaryAccount, result: DedicatedAccount) -> None:
     account.provider_account_ref = result.account_ref or account.provider_account_ref
     account.provider_bank_slug = result.provider_bank_slug or account.provider_bank_slug
     if result.status == "active" and result.account_number:
+        newly_active = account.status != "active"
         account.status = "active"
         account.account_number = result.account_number
         account.account_name = result.account_name
@@ -149,6 +171,8 @@ def _apply(account: SalaryAccount, result: DedicatedAccount) -> None:
         if session is not None:
             session.flush()
             ledger_for(session, account)
+            if newly_active:
+                _announce_ready(session, account)
     elif result.status == "failed":
         _fail(account, "PROVIDER_REJECTED", "We couldn't open your salary account.")
     else:
@@ -237,6 +261,8 @@ async def provision(account: SalaryAccount, user: User, fields: dict[str, str]) 
     """
     account.attempts += 1
     account.status = "pending"
+    # This attempt's start: the pending timeout counts from here, so a retry gets a full window.
+    account.requested_at = datetime.now(UTC)
     missing = missing_profile(user)
     if missing:
         _fail(account, PROFILE_INCOMPLETE, _profile_message(missing))
@@ -283,7 +309,10 @@ async def provision(account: SalaryAccount, user: User, fields: dict[str, str]) 
 
 
 async def refresh_pending(account: SalaryAccount) -> None:
-    """Ask the provider about an account still being opened."""
+    """Ask the provider about an account still being opened. One still pending after
+    SALARY_ACCOUNT_PENDING_TIMEOUT_HOURS fails, so the customer gets a retry instead of waiting
+    forever; a late assignment is picked up again by that retry. Queued accounts (not yet sent to
+    the provider, e.g. waiting for ID approval) never time out."""
     if account.status != "pending" or not (
         account.provider_account_ref or account.provider_customer_ref
     ):
@@ -293,8 +322,25 @@ async def refresh_pending(account: SalaryAccount) -> None:
             customer_ref=account.provider_customer_ref, account_ref=account.provider_account_ref
         )
     except ProviderError:
-        return
-    _apply(account, result)
+        result = None
+    if result is not None:
+        _apply(account, result)
+    if account.status == "pending" and _pending_too_long(account):
+        _fail(
+            account,
+            "PROVIDER_TIMEOUT",
+            "Opening your salary account is taking longer than it should. Try again.",
+        )
+
+
+def _pending_too_long(account: SalaryAccount) -> bool:
+    requested = account.requested_at
+    if requested is None:
+        return False
+    if requested.tzinfo is None:
+        requested = requested.replace(tzinfo=UTC)
+    limit = timedelta(hours=get_settings().salary_account_pending_timeout_hours)
+    return datetime.now(UTC) - requested > limit
 
 
 # Presentation
@@ -351,6 +397,25 @@ def local_date(user: User, moment: datetime) -> date:
     zone = ZoneInfo(TIMEZONES.get(user.country_code or "", "UTC"))
     aware = moment if moment.tzinfo is not None else moment.replace(tzinfo=UTC)
     return aware.astimezone(zone).date()
+
+
+def local_month(user: User | None, moment: datetime) -> str:
+    """The pay cycle ("YYYY-MM") `moment` falls in, in the customer's own time zone: the same
+    calendar the salary day is checked in. UTC when the customer isn't known."""
+    if user is None:
+        aware = moment if moment.tzinfo is not None else moment.replace(tzinfo=UTC)
+        return aware.astimezone(UTC).strftime("%Y-%m")
+    return local_date(user, moment).strftime("%Y-%m")
+
+
+def payment_cycle(payment: SalaryPayment) -> str | None:
+    """The pay cycle a salary payment counts towards (see `local_month`)."""
+    moment = payment.confirmed_at or payment.received_at
+    if moment is None:
+        return None
+    session = object_session(payment)
+    user = session.get(User, payment.user_id) if session is not None else None
+    return local_month(user, moment)
 
 
 # Shown before and after a salary-day change: the day is only a forecast.

@@ -127,6 +127,7 @@ CATALOGUE = {
             "service",
             True,
             True,
+            channels=("email", "in_app"),
             template="transfer_failed",
             subject="A transfer didn't go through",
         ),

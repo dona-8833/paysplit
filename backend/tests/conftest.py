@@ -31,7 +31,7 @@ from app.modules.beneficiaries.models import Beneficiary
 from app.modules.kyc.models import KycEvent, KycVerification, WebhookEvent
 from app.modules.ledger.models import LedgerAccount, LedgerEntry, LedgerJournal
 from app.modules.notifications.models import Notification, NotificationPreference
-from app.modules.salary_account.models import SalaryAccount, SalaryPayment
+from app.modules.salary_account.models import SalaryAccount, SalaryPayment, UnmatchedCredit
 from app.modules.split_rules.models import SplitRule
 from app.modules.splits.models import SplitAllocation, SplitExecution
 from app.modules.transactions.models import Transaction
@@ -140,6 +140,7 @@ def database(tmp_path: Path) -> Iterator[tuple[Engine, sessionmaker[Session]]]:
         WebhookEvent,
         SalaryAccount,
         SalaryPayment,
+        UnmatchedCredit,
         LedgerAccount,
         LedgerJournal,
         LedgerEntry,

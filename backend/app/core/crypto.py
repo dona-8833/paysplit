@@ -1,6 +1,7 @@
 import base64
 import hashlib
 import hmac
+import os
 from collections.abc import Mapping
 
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
@@ -14,7 +15,9 @@ def _key(key_id: str, keys: Mapping[str, str]) -> bytes:
 
 
 def encrypt(value: str, keys: Mapping[str, str], active_key_id: str) -> bytes:
-    nonce = hashlib.sha256(value.encode()).digest()[:12]
+    # A fresh random nonce every time. It is stored in the clear, so it must never be derived from
+    # the value: a hash of a 10-digit account number can be reversed by trying every number.
+    nonce = os.urandom(12)
     ciphertext = AESGCM(_key(active_key_id, keys)).encrypt(
         nonce, value.encode(), active_key_id.encode()
     )

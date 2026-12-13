@@ -9,7 +9,6 @@ from zoneinfo import ZoneInfo
 from sqlalchemy.orm import Session
 
 from app.modules.notifications import inbox
-from app.modules.notifications.delivery import send_after_commit
 from app.modules.notifications.service import notify
 from app.modules.salary_account.service import TIMEZONES
 from app.modules.users.models import User
@@ -39,9 +38,7 @@ def _queue(
 ) -> None:
     """Email (sent after the commit) and in-app; `app` is the bell's title, message and link."""
     context: dict[str, object] = {"heading": heading, "lines": [list(line) for line in lines]}
-    row = notify(session, user, type_key, event_key, context)
-    if row is not None:
-        send_after_commit(session, row.id)
+    notify(session, user, type_key, event_key, context)  # sent after the commit
     title, message, link = app
     inbox.post(
         session,
@@ -133,6 +130,28 @@ def transfer_receipt(
         f"Hi {user.first_name}, your transfer is complete.",
         [("Amount", naira(amount_minor)), ("To", name), ("Date", when(user, at))],
         ("Transfer sent", f"{naira(amount_minor)} sent to {name}.", "/splits"),
+    )
+
+
+def transfer_failed(
+    session: Session,
+    user: User,
+    transaction_id: object,
+    name: str,
+    amount_minor: int,
+    reason: str,
+    at: datetime,
+) -> None:
+    """A payout didn't go through; its money is back in the salary account."""
+    _queue(
+        session,
+        user,
+        "transfer_failed",
+        f"transfer_failed:{transaction_id}",
+        f"Hi {user.first_name}, a transfer didn't go through. The money is back in your "
+        "salary account.",
+        [("Amount", naira(amount_minor)), ("To", name), ("Why", reason), ("Date", when(user, at))],
+        ("Transfer didn't go through", f"{naira(amount_minor)} to {name} was returned.", "/splits"),
     )
 
 

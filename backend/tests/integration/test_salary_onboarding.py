@@ -1,10 +1,12 @@
 """The salary account opens by itself after ID approval and drives onboarding."""
 
 import asyncio
+import re
 from datetime import UTC, datetime
 from uuid import uuid4
 
 import pytest
+from fakes.email import FakeEmailClient
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -225,3 +227,24 @@ def test_an_approved_verification_completes_every_kyc_step(
         "complete",
         "complete",
     ]
+
+
+def test_approval_and_the_open_account_are_each_emailed_once(
+    api: TestClient, user: User, fake_email_client: FakeEmailClient
+) -> None:
+    started = api.post("/api/v1/kyc/sessions", json={"method": "bvn"})
+    assert started.status_code == 201, started.text
+    verification_id = started.json()["verification_id"]
+    session_id = api.get("/api/v1/kyc/status").json().get("provider_session_id")
+    kyc_service._fake.set_status(session_id or list(kyc_service._fake.sessions)[-1], "Approved")
+
+    api.post(f"/api/v1/kyc/sessions/{verification_id}/sync")
+    api.post(f"/api/v1/kyc/sessions/{verification_id}/sync")  # a second sync sends nothing new
+
+    sent = fake_email_client.for_address(user.email)
+    subjects = [message.subject for message in sent]
+    assert subjects.count("Your verification result") == 1
+    assert subjects.count("Your salary account is ready") == 1
+    ready = next(m for m in sent if m.subject == "Your salary account is ready")
+    # The account number stays in the app, never in the email.
+    assert not re.search(r"\d{10}", ready.text)

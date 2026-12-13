@@ -8,13 +8,14 @@ from dataclasses import dataclass
 
 from sqlalchemy.orm import Session
 
+from app.core.config import get_settings
 from app.modules.split_rules.models import SplitRule
 from app.modules.split_rules.service import Destination
 from app.modules.users.eligibility import Action, build_snapshot, evaluate
 from app.modules.users.models import User
 
-# Bank payouts need a payment gateway, which PaySplit doesn't use yet. Beneficiary rules are saved
-# and shown, but a split leaves their share in the salary account and says why.
+# Bank payouts need a payment gateway. Until PAYOUTS_MODE=provider turns them on, beneficiary rules
+# are saved and shown, but a split leaves their share in the salary account and says why.
 TRANSFERS_UNAVAILABLE = ("TRANSFERS_UNAVAILABLE", "Bank transfers aren't available yet.")
 DESTINATION_ARCHIVED = ("DESTINATION_ARCHIVED", "Its wallet or beneficiary was removed.")
 
@@ -38,7 +39,7 @@ def destination_reason(destination: Destination | None) -> Reason | None:
     """Why money can't go to this destination right now, or None."""
     if destination is None or destination.archived:
         return Reason(*DESTINATION_ARCHIVED)
-    if destination.type == "beneficiary":
+    if destination.type == "beneficiary" and get_settings().payouts_mode != "provider":
         return Reason(*TRANSFERS_UNAVAILABLE)
     return None
 

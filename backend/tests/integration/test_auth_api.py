@@ -274,10 +274,6 @@ def test_verify_wrong_expired_invalidated_unknown_and_already_verified_share_err
     }
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="Known bug: failed-attempt invalidation is rolled back when verify raises AppError.",
-)
 def test_five_wrong_codes_lock_out_correct_code(
     client: TestClient, fake_email_client: FakeEmailClient
 ) -> None:
@@ -365,10 +361,6 @@ def test_register_rate_limits_email_and_ip_with_retry_after(
     assert int(ip_limited.headers["retry-after"]) > 0
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="Known bug: POST /auth/verify-email does not apply the specified per-email limiter.",
-)
 def test_verify_rate_limit_returns_retry_after(
     client: TestClient, fake_email_client: FakeEmailClient
 ) -> None:
@@ -433,3 +425,30 @@ def test_sensitive_values_are_not_logged_or_written_to_audit_metadata(
         and code not in str(row.metadata_json)
         for row in logs
     )
+
+
+def test_verification_sends_one_welcome_email(
+    client: TestClient, fake_email_client: FakeEmailClient
+) -> None:
+    assert register(client).status_code == 202
+    code = fake_email_client.code_for("ada@example.com")
+    assert verify(client, "ada@example.com", code).status_code == 200
+
+    welcome = [
+        message
+        for message in fake_email_client.for_address("ada@example.com")
+        if message.subject == "Welcome to PaySplit"
+    ]
+    assert len(welcome) == 1
+    assert "Finish setting up" in welcome[0].text
+
+
+def test_a_failed_verification_is_audited(client: TestClient, db_session: Session) -> None:
+    assert register(client).status_code == 202
+    assert_error(verify(client, "ada@example.com", "999999"), 400, "INVALID_OR_EXPIRED_CODE")
+
+    db_session.expire_all()
+    failures = db_session.scalars(
+        select(AuditLog).where(AuditLog.action == "auth.verification_failed")
+    ).all()
+    assert len(failures) == 1

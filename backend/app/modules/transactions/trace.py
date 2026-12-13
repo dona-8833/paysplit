@@ -10,6 +10,7 @@ from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from app.modules.ledger.models import LedgerAccount, LedgerEntry, LedgerJournal
+from app.modules.salary_account import service as salary_service
 from app.modules.salary_account.models import SalaryPayment
 from app.modules.split_rules.models import SplitRule
 from app.modules.splits.models import SplitAllocation, SplitExecution
@@ -37,8 +38,7 @@ FINISHED = {"successful": "The bank confirmed it", "failed": "The bank turned it
 
 
 def _pay_cycle(payment: SalaryPayment) -> str | None:
-    when = payment.confirmed_at or payment.received_at
-    return when.strftime("%Y-%m") if when else None
+    return salary_service.payment_cycle(payment)
 
 
 def _payment(payment: SalaryPayment) -> TraceSalaryPayment:

@@ -192,8 +192,9 @@ def last_execution(session: Session, user_id: UUID) -> SplitExecution | None:
 
 
 def pay_cycle(payment: SalaryPayment) -> str:
-    """The month a payment counts towards, as the engine stamps it on a split."""
-    return (payment.confirmed_at or payment.received_at).strftime("%Y-%m")
+    """The month a payment counts towards, as the engine stamps it on a split: the customer's own
+    month, so a salary landing just after midnight on the 1st belongs to the new month."""
+    return salary_service.payment_cycle(payment) or ""
 
 
 def _month(cycle: str) -> str:

@@ -12,7 +12,9 @@ Rules (business rules 9.2 and 9.4):
 - A split where every rule moved money is "successful"; one where some rule was skipped is
   "partially_completed". What no rule takes stays in the salary account.
 - Each allocation to a wallet is one balanced ledger journal from the salary account. Bank
-  transfers to beneficiaries need a payment gateway, so those rules are skipped with a reason.
+  transfers to beneficiaries need a payment gateway: unless PAYOUTS_MODE=provider, those rules
+  are skipped with a reason. With it, the share leaves the salary account at once and its
+  transfer stays pending until the provider confirms it (app/modules/payouts).
 """
 
 import base64
@@ -31,6 +33,7 @@ from app.core.exceptions import AppError
 from app.modules.ledger.models import LedgerAccount
 from app.modules.ledger.service import post_journal
 from app.modules.notifications import money as money_emails
+from app.modules.payouts import service as payouts
 from app.modules.salary_account import service as salary_service
 from app.modules.salary_account.models import SalaryAccount, SalaryPayment
 from app.modules.split_rules import service as rules
@@ -338,7 +341,7 @@ def execute(
         trigger=trigger,
         idempotency_key=idempotency_key,
         status="processing",
-        pay_cycle=latest.strftime("%Y-%m"),
+        pay_cycle=salary_service.local_month(user, latest),
         # The confirmed salary received; allocated and remaining are kept apart below.
         salary_amount_minor=plan.received_minor,
         available_minor=plan.available_minor,
@@ -433,6 +436,40 @@ def execute(
             execution.allocated_wallets_minor += planned.requested_minor
             if destination.type == "wallet":
                 filled.append((destination.id, row.id, balance_before, target.balance_minor))
+        elif planned.outcome == "transfer":
+            # Only with PAYOUTS_MODE=provider (readiness skips beneficiaries otherwise).
+            journal = payouts.book(
+                session,
+                salary,
+                f"{SPLIT_KIND}:{execution.id}:{rule.id}",
+                planned.requested_minor,
+                f"Split from salary: {rule.name}",
+            )
+            row.status, row.actual_minor = "pending", planned.requested_minor
+            row.ledger_journal_id, row.transaction_status = journal.id, "pending"
+            session.add(row)
+            session.flush()
+            transaction = new_transaction(
+                session,
+                user_id=user.id,
+                type="beneficiary_transfer",
+                status="pending",
+                direction="out",
+                description=f"Transfer to {destination.name}",
+                source_label="Salary account",
+                destination_label=f"{destination.name} beneficiary",
+                destination_category=destination.category,
+                source_type="salary_account",
+                destination_type=destination.type,
+                destination_id=destination.id,
+                amount_minor=planned.requested_minor,
+                split_execution_id=execution.id,
+                split_allocation_id=row.id,
+                split_rule_id=rule.id,
+            )
+            journal.transaction_id = transaction.id
+            execution.pending_minor += planned.requested_minor
+            payouts.send_after_commit(session, transaction.id)
         session.add(row)
         rows.append(row)
 

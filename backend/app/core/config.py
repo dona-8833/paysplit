@@ -1,3 +1,4 @@
+import base64
 from pathlib import Path
 from typing import Literal
 
@@ -12,6 +13,23 @@ DEFAULT_JWT_SECRET = "development-jwt-secret-change-me"
 DEFAULT_TOKEN_HMAC_SECRET = "development-token-hmac-secret-change-me"
 # 32 bytes matches the HS256 key size; shorter keys are easier to brute-force from a token.
 MIN_SECRET_LENGTH = 32
+#: Further secrets whose built-in default is in the repo: outside development each must be set to
+#: its own value. Admin tokens, identity and beneficiary HMACs, and unsubscribe links rest on them.
+GUARDED_SECRETS = (
+    "admin_jwt_secret",
+    "identity_hmac_key",
+    "beneficiary_hmac_key",
+    "unsubscribe_token_secret",
+)
+#: The built-in beneficiary encryption key: 32 zero bytes, for development only.
+ZERO_ENCRYPTION_KEY = base64.urlsafe_b64encode(bytes(32)).decode()
+
+
+def _is_32_byte_key(value: str) -> bool:
+    try:
+        return len(base64.urlsafe_b64decode(value + "=" * (-len(value) % 4))) == 32
+    except ValueError:
+        return False
 
 
 class Settings(BaseSettings):
@@ -77,6 +95,8 @@ class Settings(BaseSettings):
     paystack_webhook_ip_allowlist: str = ""
     paystack_timeout_seconds: float = 15.0
     salary_early_window_days: int = 10
+    #: A salary account still being opened after this long fails, so the customer can retry.
+    salary_account_pending_timeout_hours: int = 24
     wallet_to_salary_enabled: bool = True
     wallet_custody: Literal["ledger"] = "ledger"
     max_wallets_per_user: int = 20
@@ -133,6 +153,12 @@ class Settings(BaseSettings):
     payouts_status_message: str = ""
     payouts_delay_after_minutes: int = 30
     payouts_delay_min_stuck: int = 3
+    # Bank payouts to beneficiaries. "ledger" (default): beneficiary rules are skipped with
+    # TRANSFERS_UNAVAILABLE. "provider": they are paid with the payments provider's transfers
+    # (app/modules/payouts); run app.jobs.retry_pending_transfers on a schedule alongside it.
+    payouts_mode: Literal["ledger", "provider"] = "ledger"
+    # A payout the provider has no record of is returned to the salary account after this long.
+    payouts_give_up_hours: int = 24
     run_now_preview_ttl_seconds: int = 600
     beneficiary_lookup_token_ttl_seconds: int = 600
     beneficiary_enc_keys: dict[str, str] = Field(
@@ -162,9 +188,20 @@ class Settings(BaseSettings):
             for name, value, default in (
                 ("JWT_SECRET", self.jwt_secret, DEFAULT_JWT_SECRET),
                 ("TOKEN_HMAC_SECRET", self.token_hmac_secret, DEFAULT_TOKEN_HMAC_SECRET),
+                *(
+                    (field.upper(), getattr(self, field), type(self).model_fields[field].default)
+                    for field in GUARDED_SECRETS
+                ),
             )
             if value == default or len(value) < MIN_SECRET_LENGTH
         ]
+        keys = self.beneficiary_enc_keys
+        if not keys or ZERO_ENCRYPTION_KEY.rstrip("=") in {k.rstrip("=") for k in keys.values()}:
+            problems.append("BENEFICIARY_ENC_KEYS must hold your own 32-byte key, not the zero key")
+        elif not all(_is_32_byte_key(key) for key in keys.values()):
+            problems.append("Every BENEFICIARY_ENC_KEYS value must be a base64 32-byte key")
+        if self.beneficiary_enc_active_key_id not in self.beneficiary_enc_keys:
+            problems.append("BENEFICIARY_ENC_ACTIVE_KEY_ID must name a key in BENEFICIARY_ENC_KEYS")
         if problems:
             raise ValueError(
                 f"Unsafe secrets for ENVIRONMENT={self.environment}: " + "; ".join(problems)
@@ -210,7 +247,27 @@ class Settings(BaseSettings):
             if self.paystack_preferred_bank != "test-bank":
                 raise ValueError("PAYSTACK_MODE=test requires PAYSTACK_PREFERRED_BANK=test-bank")
         if self.payments_provider == "paystack" and self.paystack_mode == "live":
-            raise ValueError("Live Paystack DVAs need BVN customer validation, not built yet")
+            # Live accounts ask each customer for their BVN and bank account (see the Paystack
+            # adapter's LIVE_PROVISIONING_FIELDS); here only the keys and bank are checked.
+            if not self.paystack_secret_key.startswith("sk_live_"):
+                raise ValueError(
+                    "PAYSTACK_MODE=live requires a PAYSTACK_SECRET_KEY beginning sk_live_"
+                )
+            if self.paystack_preferred_bank in {"", "test-bank"}:
+                raise ValueError(
+                    "PAYSTACK_MODE=live requires PAYSTACK_PREFERRED_BANK set to a live bank, "
+                    "e.g. wema-bank or titan-paystack"
+                )
+        return self
+
+    @model_validator(mode="after")
+    def validate_payouts_mode(self) -> "Settings":
+        if (
+            self.payouts_mode == "provider"
+            and self.payments_provider != "paystack"
+            and self.environment.lower() not in DEVELOPMENT_ENVIRONMENTS
+        ):
+            raise ValueError("PAYOUTS_MODE=provider requires PAYMENTS_PROVIDER=paystack")
         return self
 
     @property

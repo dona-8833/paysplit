@@ -1,5 +1,7 @@
 """Access-token (JWT) issuing and checking, and the startup guard on signing secrets."""
 
+import base64
+import json
 import time
 import warnings
 from uuid import uuid4
@@ -15,6 +17,25 @@ from app.core.security import (
     create_access_token,
     decode_access_token,
 )
+
+#: Test-only stand-ins for the secrets production must set (never real values).
+OWN_ENC_KEY = base64.urlsafe_b64encode(bytes(range(32))).decode()
+GUARDED_ENV = {
+    "ADMIN_JWT_SECRET": "a" * 40,
+    "IDENTITY_HMAC_KEY": "i" * 40,
+    "BENEFICIARY_HMAC_KEY": "b" * 40,
+    "UNSUBSCRIBE_TOKEN_SECRET": "u" * 40,
+    "BENEFICIARY_ENC_KEYS": json.dumps({"k1": OWN_ENC_KEY}),
+    "BENEFICIARY_ENC_ACTIVE_KEY_ID": "k1",
+}
+
+
+def set_guarded(monkeypatch: pytest.MonkeyPatch, **overrides: str | None) -> None:
+    for name, value in {**GUARDED_ENV, **overrides}.items():
+        if value is None:
+            monkeypatch.delenv(name, raising=False)
+        else:
+            monkeypatch.setenv(name, value)
 
 
 def claims(**overrides: object) -> dict[str, object]:
@@ -82,6 +103,7 @@ def test_production_refuses_default_or_short_secrets(monkeypatch: pytest.MonkeyP
     monkeypatch.setenv("PAYMENTS_PROVIDER", "paystack")
     monkeypatch.setenv("PAYSTACK_SECRET_KEY", "sk_test_" + "x" * 24)  # placeholder, not a real key
     monkeypatch.setenv("LIMITS", '{"NG": {"default": {"per_txn_minor": 100000}}}')
+    set_guarded(monkeypatch)
 
     monkeypatch.setenv("JWT_SECRET", DEFAULT_JWT_SECRET)
     with pytest.raises(ValidationError, match="JWT_SECRET"):
@@ -110,4 +132,68 @@ def test_production_may_issue_its_own_salary_accounts(monkeypatch: pytest.Monkey
     monkeypatch.setenv("KYC_PROVIDER", "didit")
     monkeypatch.setenv("LIMITS", '{"NG": {"default": {"per_txn_minor": 100000}}}')
     monkeypatch.setenv("PAYMENTS_PROVIDER", "internal")
+    set_guarded(monkeypatch)
     assert Settings(_env_file=None).payments_provider == "internal"
+
+
+def production_env(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("ENVIRONMENT", "production")
+    monkeypatch.setenv("DATABASE_URL", "sqlite://")
+    monkeypatch.setenv("TOKEN_HMAC_SECRET", "h" * 40)
+    monkeypatch.setenv("JWT_SECRET", "j" * 40)
+    monkeypatch.setenv("KYC_PROVIDER", "didit")
+    monkeypatch.setenv("LIMITS", '{"NG": {"default": {"per_txn_minor": 100000}}}')
+    monkeypatch.setenv("PAYMENTS_PROVIDER", "internal")
+
+
+@pytest.mark.parametrize(
+    "name",
+    ["ADMIN_JWT_SECRET", "IDENTITY_HMAC_KEY", "BENEFICIARY_HMAC_KEY", "UNSUBSCRIBE_TOKEN_SECRET"],
+)
+def test_production_refuses_built_in_or_short_guarded_secrets(
+    monkeypatch: pytest.MonkeyPatch, name: str
+) -> None:
+    production_env(monkeypatch)
+    set_guarded(monkeypatch, **{name: None})  # unset: the in-code default would be used
+    with pytest.raises(ValidationError, match=name):
+        Settings(_env_file=None)
+    set_guarded(monkeypatch, **{name: "short"})
+    with pytest.raises(ValidationError, match=name):
+        Settings(_env_file=None)
+
+
+@pytest.mark.parametrize(
+    ("keys", "active"),
+    [
+        pytest.param(None, None, id="unset: the zero key"),
+        pytest.param(
+            {"default": base64.urlsafe_b64encode(bytes(32)).decode()}, "default", id="zero"
+        ),
+        pytest.param(
+            {"k1": OWN_ENC_KEY, "old": base64.urlsafe_b64encode(bytes(32)).decode()},
+            "k1",
+            id="zero kept as old",
+        ),
+        pytest.param({"k1": "dG9vLXNob3J0"}, "k1", id="not 32 bytes"),
+        pytest.param({"k1": OWN_ENC_KEY}, "k2", id="active id missing"),
+    ],
+)
+def test_production_refuses_unsafe_encryption_keys(
+    monkeypatch: pytest.MonkeyPatch, keys: dict[str, str] | None, active: str | None
+) -> None:
+    production_env(monkeypatch)
+    set_guarded(
+        monkeypatch,
+        BENEFICIARY_ENC_KEYS=None if keys is None else json.dumps(keys),
+        BENEFICIARY_ENC_ACTIVE_KEY_ID=active,
+    )
+    with pytest.raises(ValidationError, match="BENEFICIARY_ENC"):
+        Settings(_env_file=None)
+
+
+def test_production_starts_with_its_own_secrets(monkeypatch: pytest.MonkeyPatch) -> None:
+    production_env(monkeypatch)
+    set_guarded(monkeypatch)
+    settings = Settings(_env_file=None)
+    assert settings.admin_jwt_secret == GUARDED_ENV["ADMIN_JWT_SECRET"]
+    assert settings.beneficiary_enc_keys == {"k1": OWN_ENC_KEY}
