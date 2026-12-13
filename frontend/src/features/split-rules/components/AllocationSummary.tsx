@@ -13,7 +13,8 @@ const SEGMENT_STYLES = [
 ]
 
 type AllocationSummaryProps = {
-  /** The monthly salary baseline (from setup, else the last salary), in kobo; null if neither. */
+  /** The monthly salary baseline (from setup, else the last salary), in kobo; null if neither. A planning
+   * estimate: splits use the confirmed salary. */
   salaryMinor: number | null
   plan: AllocationPlan
 }

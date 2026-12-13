@@ -53,7 +53,8 @@ export type RulesOverview = {
   active_percentage_bp_total: number
   active_fixed_total_minor: number
   last_salary_minor: number | null
-  /** The monthly salary from setup: what percentage rules are a share of. */
+  /** The monthly salary from setup: used for planning estimates only. Splits take percentages of the
+   * confirmed salary that arrives. */
   monthly_salary_minor: number | null
   warnings: Notice[]
 }

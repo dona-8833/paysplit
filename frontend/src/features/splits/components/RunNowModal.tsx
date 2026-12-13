@@ -142,25 +142,18 @@ function PreviewError({ error, onRetry }: { error: unknown; onRetry: () => void 
 
 function Review({ preview, refreshing }: { preview: RunNowPreview; refreshing: boolean }) {
   const unallocated = useSplitsOverview().data?.unallocated_payments ?? []
-  const shortfall = preview.shortfall_minor ?? 0
   const required = preview.required_minor ?? preview.expected_allocated_minor
   return (
     <>
       <h3 className="font-dm-sans text-lg leading-7 font-medium text-ink-900">Review your split</h3>
       <dl className="flex flex-col rounded-[14px] border border-[#eef0f2] px-4">
-        <Row label="Salary account balance" strong>
+        <Row label="New salary to split" strong>
           <MoneyText minor={preview.available_minor} />
         </Row>
-        <Row label="Your rules need">
+        <Row label="Moving to your rules">
           <MoneyText minor={required} />
         </Row>
       </dl>
-      {shortfall > 0 && (
-        <p role="alert" className="rounded-[12px] bg-[#fdecea] px-4 py-3 text-sm leading-5 text-[#a03d3d]">
-          Not enough in your salary account. Add <MoneyText minor={shortfall} /> or lower your rules; nothing moves until the
-          balance covers every rule.
-        </p>
-      )}
       <UnallocatedPayments payments={unallocated} className="flex flex-col gap-2 rounded-[14px] bg-[#f9f9f9] px-4 py-3" />
       <div aria-busy={refreshing}>
         <h4 className="pb-2 text-sm leading-5 font-medium text-ink-700">Your rules, in the order they run</h4>

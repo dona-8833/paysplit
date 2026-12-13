@@ -75,6 +75,17 @@ describe("creating a split rule (FR-14 to FR-16)", () => {
 
     await fillFixedRule(user)
     await user.click(screen.getByRole("button", { name: "Activate Split Rule" }))
+    // A review comes first, and nothing is saved until it's confirmed.
+    const review = await screen.findByRole("region", { name: "Review your rule" })
+    expect(review).toHaveTextContent("Trip savings")
+    expect(review).toHaveTextContent("Dec Trip Fund (wallet)")
+    expect(review).toHaveTextContent("₦25,000.50")
+    expect(review).toHaveTextContent("Priority31 runs first.")
+    expect(callsTo(fetchMock, "POST", "/split-rules")).toHaveLength(0)
+    await user.click(screen.getByRole("button", { name: "Back" }))
+    expect(screen.getByLabelText("Rule Name *")).toHaveValue("Trip savings")
+    await user.click(screen.getByRole("button", { name: "Activate Split Rule" }))
+    await user.click(await screen.findByRole("button", { name: "Confirm and Activate" }))
     await waitFor(() => expect(onClose).toHaveBeenCalled())
     expect(bodyOf(callsTo(fetchMock, "POST", "/split-rules")[0])).toEqual({
       name: "Trip savings",
@@ -84,7 +95,7 @@ describe("creating a split rule (FR-14 to FR-16)", () => {
       value: 2_500_050,
       priority: 3,
     })
-    // Pressing "Activate Split Rule" is the confirmation.
+    // "Confirm and Activate" on the review is the confirmation.
     expect(bodyOf(callsTo(fetchMock, "POST", "/split-rules/new/activate")[0])).toEqual({ confirm: true })
   })
 
@@ -97,9 +108,13 @@ describe("creating a split rule (FR-14 to FR-16)", () => {
     await user.selectOptions(screen.getByLabelText("Select Wallet *"), "w1")
     await user.click(screen.getByRole("radio", { name: "Percentage (%)" }))
     await user.type(screen.getByLabelText("Percentage of salary (%)"), "12.5")
-    expect(screen.getByText("About ₦125,000 from your ₦1,000,000 monthly salary.")).toBeInTheDocument()
+    expect(
+      screen.getByText("About ₦125,000 from your ₦1,000,000 monthly salary. Splits use the salary that arrives."),
+    ).toBeInTheDocument()
 
     await user.click(await activateButton())
+    expect(await screen.findByRole("region", { name: "Review your rule" })).toHaveTextContent("12.5% of each salary")
+    await user.click(screen.getByRole("button", { name: "Confirm and Activate" }))
     await waitFor(() => expect(callsTo(fetchMock, "POST", "/split-rules")).toHaveLength(1))
     expect(bodyOf(callsTo(fetchMock, "POST", "/split-rules")[0])).toMatchObject({ method: "percentage", value: 1250 })
   })
@@ -158,10 +173,13 @@ describe("creating a split rule (FR-14 to FR-16)", () => {
     const user = userEvent.setup()
     await fillFixedRule(user)
     await user.click(await activateButton())
+    await user.click(await screen.findByRole("button", { name: "Confirm and Activate" }))
+    // A save error returns to the fields, next to the field it's about.
     expect(await screen.findByText("This destination already has a split rule.")).toBeInTheDocument()
     expect(screen.getByRole("button", { name: "Reconfigure that rule" })).toBeInTheDocument()
 
     await user.click(screen.getByRole("button", { name: "Activate Split Rule" }))
+    await user.click(await screen.findByRole("button", { name: "Confirm and Activate" }))
     expect(await screen.findByText("That name is taken")).toBeInTheDocument()
   })
 

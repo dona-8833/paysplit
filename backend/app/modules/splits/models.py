@@ -12,7 +12,18 @@ from app.db.base import Base
 
 class SplitExecution(Base):
     __tablename__ = "split_executions"
-    __table_args__ = (Index("ix_split_executions_user_time", "user_id", "executed_at"),)
+    __table_args__ = (
+        Index("ix_split_executions_user_time", "user_id", "executed_at"),
+        # One automatic split per customer per pay cycle, enforced by the database (rule 9.2).
+        Index(
+            "uq_split_executions_auto_cycle",
+            "user_id",
+            "pay_cycle",
+            unique=True,
+            postgresql_where=text("trigger = 'automatic'"),
+            sqlite_where=text("trigger = 'automatic'"),
+        ),
+    )
 
     id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), primary_key=True, default=uuid4)
     user_id: Mapped[UUID] = mapped_column(

@@ -28,6 +28,8 @@ export function makeEmptySummary(overrides: Partial<DashboardSummary> = {}): Das
       moved_back_from_wallets_minor: 0,
       returned_to_salary_minor: 0,
       fees_charged_minor: 0,
+      kept_in_wallets_minor: 0,
+      salary_remaining_minor: 0,
     },
     salary_in_confirmation: { count: 0, amount_minor: 0 },
     schedule: makeSchedule({ expected_salary_day: null, next_expected_salary_date: null, next_expected_split_date: null, cycle_status: null }),
@@ -70,6 +72,9 @@ export function makeSummary(overrides: Partial<DashboardSummary> = {}): Dashboar
       moved_back_from_wallets_minor: 10_000_00,
       returned_to_salary_minor: 5_000_00,
       fees_charged_minor: 0,
+      // 400,000 to wallets - 10,000 moved back; 850,000 - 390,000 - 100,000.
+      kept_in_wallets_minor: 390_000_00,
+      salary_remaining_minor: 360_000_00,
     },
     salary_in_confirmation: { count: 1, amount_minor: 50_000_00 },
     schedule: makeSchedule({ cycle_status: "awaited", next_expected_salary_date: "2026-12-28" }),

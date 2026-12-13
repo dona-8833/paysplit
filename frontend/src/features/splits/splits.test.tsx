@@ -78,18 +78,26 @@ describe("Run Now (FR-18)", () => {
     expect(callsTo(fetchMock, "POST", "/splits/run-now")).toHaveLength(1)
   })
 
-  it("shows the balance against what the rules need, and blocks a split the balance can't cover", async () => {
+  it("shows the new salary, what moves and what stays; a rule that doesn't fit is skipped, not a blocker", async () => {
     serveApi({
       "GET /me/onboarding": ok(makeOnboarding()),
       "GET /splits/run-now/preview": ok(
-        makePreview({ available_minor: 5_000_000, required_minor: 15_625_000, shortfall_minor: 10_625_000, expected_allocated_minor: 0 }),
+        makePreview({
+          available_minor: 5_000_000,
+          required_minor: 1_000_000,
+          shortfall_minor: 0,
+          expected_allocated_minor: 1_000_000,
+          expected_remaining_minor: 4_000_000,
+        }),
       ),
     })
     renderRoute("/", <RunNowModal open onClose={vi.fn()} />)
-    expect(await screen.findByText("Salary account balance")).toBeInTheDocument()
-    expect(screen.getByText("₦156,250.00")).toBeInTheDocument()
-    expect(screen.getByRole("alert")).toHaveTextContent("Not enough in your salary account. Add ₦106,250.00")
-    expect(screen.getByRole("button", { name: "Confirm and split" })).toBeDisabled()
+    expect(await screen.findByText("New salary to split")).toBeInTheDocument()
+    expect(screen.getByText("Moving to your rules")).toBeInTheDocument()
+    expect(screen.getByText("Stays in your salary account")).toBeInTheDocument()
+    expect(screen.getByText("₦40,000.00")).toBeInTheDocument()
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument()
+    expect(screen.getByRole("button", { name: "Confirm and split" })).toBeEnabled()
   })
 
   it("says when there's nothing to split", async () => {

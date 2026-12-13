@@ -1,12 +1,16 @@
 """The split engine (FR-18, FR-19): plans and runs the active rules over unsplit salary.
 
-Rules:
-- A percentage is of the monthly salary baseline the customer gave us (falling back to the salary
-  being split, then the last salary), never of what earlier rules left.
-- What can move is the salary account's ledger balance, whether or not new salary arrived.
-- The split is all or nothing: if the balance is less than the rules ask for in total, nothing
-  moves (INSUFFICIENT_FUNDS). What no rule takes stays in the salary account.
-- Rules run in priority order, then creation order.
+Rules (business rules 9.2 and 9.4):
+- A percentage is of the confirmed salary being split, never of a salary the customer typed in
+  and never of what earlier rules left.
+- Only confirmed salary that hasn't been split yet can move (never more than the salary account
+  holds). Money already split, its remainder, or money moved back from a wallet is not split
+  again; with no new salary there is nothing to split (NO_UNALLOCATED_FUNDS).
+- Rules run in priority order, then creation order. Each rule is checked against what is left:
+  a rule that doesn't fit is skipped whole (INSUFFICIENT_FUNDS, with what it asked for and what
+  was available), never paid in part, and lower-priority rules still run.
+- A split where every rule moved money is "successful"; one where some rule was skipped is
+  "partially_completed". What no rule takes stays in the salary account.
 - Each allocation to a wallet is one balanced ledger journal from the salary account. Bank
   transfers to beneficiaries need a payment gateway, so those rules are skipped with a reason.
 """
@@ -39,6 +43,7 @@ from app.modules.users.models import User
 from app.modules.wallets.models import Wallet
 
 SPLIT_KIND = "split"
+INSUFFICIENT_FUNDS = "INSUFFICIENT_FUNDS"
 
 
 def now() -> datetime:
@@ -66,17 +71,22 @@ class Plan:
 
     @property
     def required_minor(self) -> int:
-        """What the rules that can run ask for in total."""
+        """What the rules that fit ask for in total (never more than is available)."""
         return sum(a.requested_minor for a in self.allocations if a.outcome != "skip")
 
     @property
-    def shortfall_minor(self) -> int:
-        """How much more the salary account needs before this split may run; 0 when it can."""
-        return max(0, self.required_minor - self.available_minor)
+    def received_minor(self) -> int:
+        """The confirmed salary this split uses."""
+        return sum(p.amount_minor for p in self.payments)
+
+    @property
+    def short_rules(self) -> list[PlannedAllocation]:
+        """Rules skipped because what was left couldn't cover them."""
+        return [a for a in self.allocations if a.reason_code == INSUFFICIENT_FUNDS]
 
     @property
     def allocated_minor(self) -> int:
-        return 0 if self.shortfall_minor else self.required_minor
+        return self.required_minor
 
     @property
     def remaining_minor(self) -> int:
@@ -100,8 +110,13 @@ def active_salary_account(session: Session, user: User) -> SalaryAccount | None:
 def salary_ledger(session: Session, account: SalaryAccount, lock: bool = False) -> LedgerAccount:
     ledger = salary_service.ledger_for(session, account)
     if lock:
+        session.flush()  # sessions don't autoflush; the re-read below must not discard changes
         locked = session.scalar(
-            select(LedgerAccount).where(LedgerAccount.id == ledger.id).with_for_update()
+            select(LedgerAccount)
+            .where(LedgerAccount.id == ledger.id)
+            .with_for_update()
+            # Re-read after locking: the row may already be in the session with an older balance.
+            .execution_options(populate_existing=True)
         )
         assert locked is not None
         return locked
@@ -131,10 +146,9 @@ def last_salary_minor(session: Session, user_id: UUID) -> int | None:
 
 
 def percentage_base(session: Session, user: User, payments: list[SalaryPayment]) -> int:
-    """What percentage rules are a share of: the monthly salary baseline when the customer gave
-    one, else the salary being split, else the last salary received."""
-    if user.monthly_salary_minor:
-        return int(user.monthly_salary_minor)
+    """What percentage rules are a share of: the confirmed salary being split. With nothing to
+    split (a preview with no new salary) the last confirmed salary stands in; the monthly salary
+    the customer typed in is never used."""
     if payments:
         return sum(p.amount_minor for p in payments)
     return last_salary_minor(session, user.id) or 0
@@ -147,8 +161,11 @@ def make_plan(
     active: list[SplitRule],
     balance_minor: int,
 ) -> Plan:
+    """What a split would do now. Only the unsplit salary can move, and never more than the
+    salary account holds (`balance_minor`)."""
     base = percentage_base(session, user, payments)
-    plan = Plan(payments, base, max(0, balance_minor))
+    unsplit = sum(p.amount_minor for p in payments)
+    plan = Plan(payments, base, max(0, min(balance_minor, unsplit)))
     left = plan.available_minor
     for position, rule in enumerate(active, start=1):
         destination = rules.resolve_destination(
@@ -162,6 +179,12 @@ def make_plan(
         elif requested <= 0:
             entry.reason_code = "AMOUNT_TOO_SMALL"
             entry.reason_message = "This share of the salary rounds down to nothing."
+        elif requested > left:
+            # Skipped whole, never paid in part; later rules may still fit.
+            entry.reason_code = INSUFFICIENT_FUNDS
+            entry.reason_message = (
+                f"Needed {naira(requested)}, but only {naira(max(0, left))} was left."
+            )
         else:
             entry.outcome = "allocate" if destination.type == "wallet" else "transfer"
             left -= requested
@@ -169,16 +192,22 @@ def make_plan(
     return plan
 
 
+def no_new_salary() -> AppError:
+    return AppError("NO_UNALLOCATED_FUNDS", "There's no new salary to split.", 409)
+
+
 def insufficient_funds(plan: Plan) -> AppError:
+    """No rule fits in the new salary, so nothing moves."""
+    smallest = min(a.requested_minor for a in plan.short_rules)
     return AppError(
-        "INSUFFICIENT_FUNDS",
-        f"Your salary balance is {naira(plan.available_minor)}, but your rules need "
-        f"{naira(plan.required_minor)}. Nothing was moved.",
+        INSUFFICIENT_FUNDS,
+        f"Your new salary of {naira(plan.available_minor)} doesn't cover any of your rules "
+        f"(the smallest needs {naira(smallest)}). Nothing was moved.",
         409,
         details={
             "salary_balance_minor": plan.available_minor,
-            "required_minor": plan.required_minor,
-            "shortfall_minor": plan.shortfall_minor,
+            "required_minor": smallest,
+            "shortfall_minor": smallest - plan.available_minor,
         },
     )
 
@@ -245,12 +274,24 @@ def read_token(user: User, token: str) -> PreviewToken:
 
 
 def _status(allocations: list[SplitAllocation]) -> str:
+    """successful when every rule moved its money; partially_completed when some rule was
+    skipped or failed while others moved money; failed when none did."""
     statuses = {a.status for a in allocations}
-    if statuses & {"pending"}:
+    if "pending" in statuses:
         return "pending"
-    if "failed" in statuses:
+    if statuses - {"successful"}:
         return "partially_completed" if "successful" in statuses else "failed"
     return "successful"
+
+
+def _check_allowed(session: Session, user: User, trigger: str) -> None:
+    """The engine checks eligibility (KYC approved, salary account active, not closing) itself,
+    so no caller, now or later, can move money for a user who may not split."""
+    from app.modules.users.eligibility import Action
+    from app.modules.users.policy import assert_allowed, check_financial_action
+
+    action = Action.run_split_now if trigger == "manual" else Action.execute_split
+    assert_allowed(check_financial_action(session, user, action))
 
 
 def execute(
@@ -262,6 +303,7 @@ def execute(
     preview: PreviewToken | None = None,
 ) -> SplitExecution:
     """Runs the active rules over the unsplit salary. The caller commits."""
+    _check_allowed(session, user, trigger)
     account = active_salary_account(session, user)
     if account is None:
         raise AppError("ACTION_RESTRICTED", "Your salary account isn't active.", 403)
@@ -277,9 +319,11 @@ def execute(
     plan = make_plan(session, user, payments, active, salary.balance_minor)
     if preview is not None and plan.fingerprint() != preview.fingerprint:
         raise AppError("PREVIEW_STALE", "Something changed. Please review again.", 409)
-    if plan.shortfall_minor:
-        raise insufficient_funds(plan)
-    if plan.required_minor == 0 and not payments:
+    if not payments:
+        raise no_new_salary()
+    if plan.required_minor == 0:
+        if plan.short_rules:
+            raise insufficient_funds(plan)
         raise AppError(
             "NOTHING_TO_SPLIT", "None of your active rules can move money right now.", 409
         )
@@ -295,7 +339,8 @@ def execute(
         idempotency_key=idempotency_key,
         status="processing",
         pay_cycle=latest.strftime("%Y-%m"),
-        salary_amount_minor=plan.base_minor,
+        # The confirmed salary received; allocated and remaining are kept apart below.
+        salary_amount_minor=plan.received_minor,
         available_minor=plan.available_minor,
         allocated_wallets_minor=0,
         transferred_beneficiaries_minor=0,
@@ -333,7 +378,15 @@ def execute(
             reason_message=planned.reason_message,
         )
         if planned.outcome == "allocate":
-            target = session.get(LedgerAccount, destination.ledger_account_id)
+            # Locked (after the salary ledger, the same order as every other journal) so a
+            # wallet move running at the same time can't overwrite this credit.
+            session.flush()
+            target = session.scalar(
+                select(LedgerAccount)
+                .where(LedgerAccount.id == destination.ledger_account_id)
+                .with_for_update()
+                .execution_options(populate_existing=True)
+            )
             if target is None:
                 raise AppError("LEDGER_MISSING", "Wallet ledger account is missing.", 500)
             balance_before = target.balance_minor

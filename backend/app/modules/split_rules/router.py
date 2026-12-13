@@ -131,8 +131,9 @@ def _overview(session: Session, user: User) -> RulesSummaryOut:
     bp_total = sum(r.percentage_bp or 0 for r in active if r.method == "percentage")
     fixed_total = sum(r.fixed_amount_minor or 0 for r in active if r.method == "fixed")
     last_salary = _last_salary(session, user)
-    # Percentages are of the monthly baseline when there is one (see splits.engine).
-    base = user.monthly_salary_minor or last_salary
+    # Splits take percentages of the confirmed salary (see splits.engine); until one arrives, the
+    # monthly salary from setup stands in for this estimate only.
+    base = last_salary or user.monthly_salary_minor
     warnings: list[Notice] = []
     if bp_total > service.MAX_BP:
         warnings.append(
@@ -152,7 +153,7 @@ def _overview(session: Session, user: User) -> RulesSummaryOut:
                     code="RULES_EXCEED_SALARY",
                     message=f"Your active rules ask for {_naira(wanted)}, "
                     f"more than your monthly salary of {_naira(base)}. "
-                    "A split only runs when your salary balance covers every rule.",
+                    "Lower-priority rules that don't fit will be skipped.",
                 )
             )
     return RulesSummaryOut(

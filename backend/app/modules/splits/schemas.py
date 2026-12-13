@@ -81,7 +81,8 @@ class PreviewOut(BaseModel):
     base_minor: int
     available_minor: int
     allocations: list[PreviewAllocationOut]
-    # The rules' total; when the salary balance is short by shortfall_minor, nothing moves.
+    # What the rules that fit ask for. shortfall_minor is always 0 now: a rule that doesn't fit
+    # is skipped (INSUFFICIENT_FUNDS on its allocation) and the others still run. Kept for clients.
     required_minor: int = 0
     shortfall_minor: int = 0
     expected_allocated_minor: int

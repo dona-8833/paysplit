@@ -1,7 +1,16 @@
 from datetime import datetime
 from uuid import UUID, uuid4
 
-from sqlalchemy import BigInteger, DateTime, ForeignKey, Integer, String, Text, text
+from sqlalchemy import (
+    BigInteger,
+    CheckConstraint,
+    DateTime,
+    ForeignKey,
+    Integer,
+    String,
+    Text,
+    text,
+)
 from sqlalchemy.dialects.postgresql import UUID as PGUUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -10,6 +19,13 @@ from app.db.base import Base
 
 class LedgerAccount(Base):
     __tablename__ = "ledger_accounts"
+    __table_args__ = (
+        # A customer's salary or wallet balance never goes below zero; provider clearing
+        # ("external") accounts mirror outside money and may (migration 0022).
+        CheckConstraint(
+            "kind = 'external' OR balance_minor >= 0", name="ck_ledger_accounts_non_negative"
+        ),
+    )
     id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), primary_key=True, default=uuid4)
     code: Mapped[str] = mapped_column(String, unique=True, nullable=False)
     kind: Mapped[str] = mapped_column(String, nullable=False)

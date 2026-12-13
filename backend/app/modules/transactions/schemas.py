@@ -82,6 +82,11 @@ class PeriodTotals(BaseModel):
     moved_back_from_wallets_minor: int = 0
     returned_to_salary_minor: int = 0
     fees_charged_minor: int = 0
+    # What the wallets still hold of this period's allocations (money moved back counts as salary
+    # again), and the period's salary that went to no wallet or beneficiary. Computed here so the
+    # dashboard never works money out itself.
+    kept_in_wallets_minor: int = 0
+    salary_remaining_minor: int = 0
 
 
 class SalaryInConfirmation(BaseModel):

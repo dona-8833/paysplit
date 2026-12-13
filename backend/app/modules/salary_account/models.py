@@ -1,7 +1,7 @@
 from datetime import datetime
 from uuid import UUID, uuid4
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String, Text, text
+from sqlalchemy import BigInteger, Boolean, DateTime, ForeignKey, Integer, String, Text, text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.dialects.postgresql import UUID as PGUUID
 from sqlalchemy.orm import Mapped, mapped_column
@@ -55,7 +55,7 @@ class SalaryPayment(Base):
     )
     provider: Mapped[str] = mapped_column(String, nullable=False)
     provider_reference: Mapped[str] = mapped_column(String, nullable=False, unique=True)
-    amount_minor: Mapped[int] = mapped_column(Integer, nullable=False)
+    amount_minor: Mapped[int] = mapped_column(BigInteger, nullable=False)
     currency: Mapped[str] = mapped_column(String(3), server_default="NGN", nullable=False)
     sender_name: Mapped[str | None] = mapped_column(String)
     sender_account_masked: Mapped[str | None] = mapped_column(String)
@@ -87,7 +87,7 @@ class UnmatchedCredit(Base):
     provider: Mapped[str] = mapped_column(String, nullable=False)
     provider_reference: Mapped[str] = mapped_column(String, unique=True, nullable=False)
     receiver_account_number: Mapped[str] = mapped_column(String, nullable=False)
-    amount_minor: Mapped[int] = mapped_column(Integer, nullable=False)
+    amount_minor: Mapped[int] = mapped_column(BigInteger, nullable=False)
     payload_redacted: Mapped[dict[str, object]] = mapped_column(JSONB, nullable=False)
     status: Mapped[str] = mapped_column(String, nullable=False, server_default="open")
     ledger_journal_id: Mapped[UUID | None] = mapped_column(PGUUID(as_uuid=True))

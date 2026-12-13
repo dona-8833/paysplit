@@ -19,6 +19,27 @@ def create_account(
     return account
 
 
+#: Provider clearing accounts: they mirror money outside PaySplit and may go below zero. Every
+#: other account (salary, wallet) holds a customer's money and never does.
+EXTERNAL_KIND = "external"
+
+
+def lock_accounts(session: Session, accounts: list[LedgerAccount]) -> None:
+    """Locks the accounts' rows (in id order, so two journals can't deadlock on the same pair) and
+    re-reads their balances. Without this, two journals on one account each read the old balance
+    and the later write erases the earlier one (business rule 9.2: no lost money)."""
+    ids = sorted({account.id for account in accounts})
+    # Sessions don't autoflush: write pending changes first, or the re-read would discard them.
+    session.flush()
+    session.scalars(
+        select(LedgerAccount)
+        .where(LedgerAccount.id.in_(ids))
+        .order_by(LedgerAccount.id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    ).all()
+
+
 def post_journal(
     session: Session,
     kind: str,
@@ -35,6 +56,23 @@ def post_journal(
         amount <= 0 for _, _, amount in lines
     ):
         raise AppError("LEDGER_UNBALANCED", "Ledger journal is not balanced.", 500)
+    lock_accounts(session, [account for account, _, _ in lines])
+    change: dict[UUID, int] = {}
+    for account, side, amount in lines:
+        change[account.id] = change.get(account.id, 0) + (amount if side == "C" else -amount)
+    for account, _, _ in lines:
+        taken = change[account.id] < 0
+        if (
+            taken
+            and account.kind != EXTERNAL_KIND
+            and account.balance_minor + change[account.id] < 0
+        ):
+            raise AppError(
+                "INSUFFICIENT_FUNDS",
+                "There are not enough available funds.",
+                409,
+                details={"available_minor": account.balance_minor},
+            )
     journal = LedgerJournal(kind=kind, idempotency_key=idempotency_key, description=description)
     session.add(journal)
     session.flush()

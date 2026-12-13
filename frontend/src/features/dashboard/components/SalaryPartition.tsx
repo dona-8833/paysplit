@@ -39,7 +39,8 @@ function Share({ label, minor, color, to }: { label: string; minor: number; colo
       <span className="flex min-w-0 items-stretch gap-3">
         <span aria-hidden="true" className="w-[3px] shrink-0 rounded-full" style={{ background: color }} />
         <span className="flex min-w-0 flex-col">
-          <span className="truncate text-lg leading-[22px] font-medium text-[#171918]">{formatNairaWhole(minor)}</span>
+          {/* Never truncated: an amount is shown whole, wrapping only as a last resort. */}
+          <span className="text-lg leading-[22px] font-medium tabular-nums [overflow-wrap:anywhere] @[22rem]:text-base text-[#171918]">{formatNairaWhole(minor)}</span>
           <span className="text-xs leading-4 text-[#555653]">{label}</span>
         </span>
       </span>
@@ -53,11 +54,11 @@ function Share({ label, minor, color, to }: { label: string; minor: number; colo
  * beneficiaries clockwise, and the grey track is what stayed in (or came back to) the salary account.
  */
 export function SalaryPartition({ totals }: { totals: PeriodTotals }) {
+  // Every amount comes from the server; only the ring's proportions are worked out here.
   const salary = totals.salary_received_minor
-  // What the wallets still hold from this period: money moved back counts as salary again.
-  const wallets = Math.max(0, totals.allocated_to_wallets_minor - (totals.moved_back_from_wallets_minor ?? 0))
+  const wallets = totals.kept_in_wallets_minor
   const beneficiaries = totals.transferred_to_beneficiaries_minor
-  const remaining = Math.max(0, salary - wallets - beneficiaries)
+  const remaining = totals.salary_remaining_minor
   const left = salary > 0 ? Math.round((remaining / salary) * 100) : null
   const fraction = (value: number) => (salary > 0 ? Math.min(1, value / salary) : 0)
 
@@ -86,9 +87,12 @@ export function SalaryPartition({ totals }: { totals: PeriodTotals }) {
             <span className="text-xs leading-4 text-[#0f9d2d]">{left === null ? "-" : left}% Left</span>
           </p>
         </div>
-        <div className="flex gap-6">
-          <Share label="Wallets" minor={wallets} color={WALLETS} to="/wallet" />
-          <Share label="Beneficiaries" minor={beneficiaries} color={BENEFICIARIES} to="/wallet?tab=beneficiaries" />
+        {/* Side by side when the card has room for two amounts, one per row when it's narrow (phones). */}
+        <div className="@container">
+          <div className="flex flex-col gap-3 @[22rem]:flex-row @[22rem]:gap-6">
+            <Share label="Wallets" minor={wallets} color={WALLETS} to="/wallet" />
+            <Share label="Beneficiaries" minor={beneficiaries} color={BENEFICIARIES} to="/wallet?tab=beneficiaries" />
+          </div>
         </div>
       </div>
     </section>

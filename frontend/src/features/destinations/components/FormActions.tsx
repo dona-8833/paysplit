@@ -34,7 +34,7 @@ export function FormActions({ editing, pending, onCancel }: FormActionsProps) {
         className="sm:flex-1"
         disabled={pending}
       >
-        Create Rule
+        Save and Create Rule
       </Button>
     </>
   )

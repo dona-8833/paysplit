@@ -12,7 +12,7 @@ from app.core.exceptions import AppError
 from app.db.session import get_db
 from app.modules.audit.service import record
 from app.modules.ledger.models import LedgerEntry, LedgerJournal
-from app.modules.ledger.service import create_account, post_journal
+from app.modules.ledger.service import create_account, lock_accounts, post_journal
 from app.modules.notifications import money as money_emails
 from app.modules.salary_account import service as salary_service
 from app.modules.split_rules.service import delete_rules_for, linked_rule_for
@@ -271,12 +271,17 @@ def move_to_salary(
 
     if wallet.archived_at is not None:
         raise AppError("WALLET_ARCHIVED", "This wallet has been removed.", 409)
+    account = service.salary_account(session, user)
+    active = account is not None and account.status == "active"
+    # Salary ledger first, then the wallet: the split engine locks in the same order, so a move
+    # and a split for the same customer wait for each other instead of deadlocking.
+    destination = salary_service.ledger_for(session, account) if account and active else None
+    if destination is not None:
+        lock_accounts(session, [destination])
     source = service.ledger_account(session, wallet, lock=True)
     assert_allowed(service.check_move(session, user, wallet, data.amount_minor, source))
-    account = service.salary_account(session, user)
-    if account is None or account.status != "active":
+    if account is None or destination is None:
         raise AppError("ACTION_RESTRICTED", "Your salary account isn't active.", 403)
-    destination = salary_service.ledger_for(session, account)
     journal = post_journal(
         session,
         service.MOVE_KIND,

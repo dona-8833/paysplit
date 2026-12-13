@@ -5,6 +5,7 @@ from datetime import datetime
 from uuid import UUID
 
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.exceptions import AppError
@@ -143,7 +144,8 @@ def current_plan(session: Session, user: User) -> engine.Plan | None:
 def run_now_allowance(
     session: Session, user: User, plan: engine.Plan | None = None
 ) -> RunNowAllowance:
-    """Run Now splits what's in the salary account, new salary or not, when it covers the rules."""
+    """Run Now splits new, confirmed salary that hasn't been split yet. Rules that don't fit are
+    skipped, so it can run as long as at least one rule fits."""
     decision = check_financial_action(session, user, Action.run_split_now)
     if not decision.allowed:
         reason = (decision.details or {}).get("reason_code") or decision.code
@@ -159,18 +161,23 @@ def run_now_allowance(
             reason_code="ACTION_RESTRICTED",
             message="Your salary account isn't active",
         )
+    if not plan.payments:
+        return RunNowAllowance(
+            allowed=False, reason_code="NO_UNALLOCATED_FUNDS", message="No new salary to split"
+        )
+    if plan.required_minor == 0 and plan.short_rules:
+        smallest = min(a.requested_minor for a in plan.short_rules)
+        return RunNowAllowance(
+            allowed=False,
+            reason_code="INSUFFICIENT_FUNDS",
+            message=f"Your new salary of {engine.naira(plan.available_minor)} doesn't cover any "
+            f"of your rules (the smallest needs {engine.naira(smallest)})",
+        )
     if plan.required_minor == 0:
         return RunNowAllowance(
             allowed=False,
             reason_code="NOTHING_TO_SPLIT",
             message="None of your active rules can move money right now",
-        )
-    if plan.shortfall_minor:
-        return RunNowAllowance(
-            allowed=False,
-            reason_code="INSUFFICIENT_FUNDS",
-            message=f"Your salary balance is {engine.naira(plan.available_minor)}; your rules "
-            f"need {engine.naira(plan.required_minor)}",
         )
     return RunNowAllowance(allowed=True)
 
@@ -250,7 +257,10 @@ def overview(session: Session, user: User) -> OverviewOut:
     plan = current_plan(session, user)
     allowance = run_now_allowance(session, user, plan)
     return OverviewOut(
-        salary_balance_minor=plan.available_minor if plan else 0,
+        salary_balance_minor=salary_service.balance_minor(
+            session, engine.active_salary_account(session, user)
+        )
+        or 0,
         required_minor=plan.required_minor if plan else 0,
         unallocated_minor=sum(p.amount_minor for p in payments),
         unallocated_payment_count=len(payments),
@@ -290,7 +300,8 @@ def preview(session: Session, user: User) -> PreviewOut:
             for a in plan.allocations
         ],
         required_minor=plan.required_minor,
-        shortfall_minor=plan.shortfall_minor,
+        # Rules that don't fit are skipped, never waited on: nothing is ever short.
+        shortfall_minor=0,
         expected_allocated_minor=plan.allocated_minor,
         expected_remaining_minor=plan.remaining_minor,
         preview_token=token,
@@ -395,10 +406,13 @@ def on_salary_confirmed(
     try:
         with session.begin_nested():
             return engine.execute(session, user, trigger=trigger)
-    except AppError as error:
-        logger.info("Automatic split skipped for a user: %s", error.code)
+    except (AppError, IntegrityError) as error:
+        # IntegrityError: another delivery split this pay cycle at the same moment
+        # (uq_split_executions_auto_cycle); this one waits for Run Now like any later credit.
+        code = error.code if isinstance(error, AppError) else "CYCLE_ALREADY_SPLIT"
+        logger.info("Automatic split skipped for a user: %s", code)
         if payment is not None:
-            payment.auto_split_skipped_reason = error.code
+            payment.auto_split_skipped_reason = code
         return None
 
 

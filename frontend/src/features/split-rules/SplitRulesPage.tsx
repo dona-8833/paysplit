@@ -75,7 +75,8 @@ export function SplitRulesPage() {
   const openRuleId = editingId ?? editParam
   const creating = createParam !== null && !existingRuleId && destinationsReady && !openRuleId
 
-  // Percentages are of the monthly baseline from setup; the last salary stands in without one.
+  // A planning estimate against the monthly baseline from setup (the last salary without one). Real
+  // splits take percentages of the salary that actually arrives.
   const salaryMinor = summary.data?.monthly_salary_minor ?? summary.data?.last_salary_minor ?? null
   const plan = useMemo(() => planAllocation(active.data ?? [], salaryMinor ?? 0), [active.data, salaryMinor])
   const filtered = useMemo(() => {

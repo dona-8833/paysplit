@@ -67,7 +67,8 @@ export type RunNowPreview = {
   base_minor: number
   available_minor: number
   allocations: PreviewAllocation[]
-  /** The rules' total; when the balance is short by `shortfall_minor`, nothing moves. */
+  /** What the rules that fit will move. A rule that doesn't fit is skipped (INSUFFICIENT_FUNDS on its
+   * allocation) and the others still run, so `shortfall_minor` is always 0. */
   required_minor?: number
   shortfall_minor?: number
   expected_allocated_minor: number

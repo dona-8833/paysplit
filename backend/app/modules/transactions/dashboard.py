@@ -135,6 +135,15 @@ def period_totals(session: Session, user: User, start: date, end: date) -> Perio
     totals.total_allocated_minor = (
         totals.allocated_to_wallets_minor + totals.transferred_to_beneficiaries_minor
     )
+    totals.kept_in_wallets_minor = max(
+        0, totals.allocated_to_wallets_minor - totals.moved_back_from_wallets_minor
+    )
+    totals.salary_remaining_minor = max(
+        0,
+        totals.salary_received_minor
+        - totals.kept_in_wallets_minor
+        - totals.transferred_to_beneficiaries_minor,
+    )
     return totals
 
 

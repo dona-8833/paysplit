@@ -22,7 +22,7 @@ import { toast } from "@/lib/toast"
 
 import { requestedMinor } from "../format"
 import { useActivateRule, useCreateRule, useRulesSummary, useSplitRule, useUpdateRule } from "../hooks"
-import { emptyRuleValues, FIELD_MAP, ruleSchema, ruleToValues, valuesToInput, type RuleFormValues } from "../schemas"
+import { emptyRuleValues, FIELD_MAP, ruleSchema, ruleToValues, valueToMinorOrBp, valuesToInput, type RuleFormValues } from "../schemas"
 import { PRIORITIES, type DestinationType, type Notice, type RuleDetail, type RuleMethod } from "../types"
 
 export type RulePreselect = { type: DestinationType; id: string }
@@ -41,7 +41,8 @@ type RuleFormModalProps = {
 const PRIORITY_HELP = "1 runs first. Equal priorities run in the order they were created."
 const DESCRIPTION = "Configure automatic distribution of incoming funds according to your rules."
 
-/** "Create Split Rule" and "Edit Split Rule" (FR-14 to FR-16), one step (Figma "Create Split Rule"). */
+/** "Create Split Rule" and "Edit Split Rule" (FR-14 to FR-16). Activating a rule goes through a review
+ * step first: nothing is saved until "Confirm and Activate". */
 export function RuleFormModal({ open, ...props }: RuleFormModalProps) {
   return open ? <RuleFormLoader {...props} /> : null
 }
@@ -111,16 +112,64 @@ function Notices({ notices }: { notices: Notice[] }) {
   )
 }
 
-/** "About ₦106,250 from your ₦850,000 monthly salary", for percentage rules. */
+/** "About ₦106,250 from your ₦850,000 monthly salary", for percentage rules. An estimate: a split takes
+ * the percentage of the salary that actually arrives. */
 function percentHelp(value: string, salaryMinor: number | null) {
   const bp = Math.round(Number(value) * 100)
   if (salaryMinor === null) return "A share of your monthly salary."
   if (!value || !Number.isFinite(bp) || bp <= 0) return `A share of your ${formatNairaWhole(salaryMinor)} monthly salary.`
   const amount = requestedMinor({ method: "percentage", fixed_amount_minor: null, percentage_bp: bp }, salaryMinor)
-  return `About ${formatNairaWhole(amount)} from your ${formatNairaWhole(salaryMinor)} monthly salary.`
+  return `About ${formatNairaWhole(amount)} from your ${formatNairaWhole(salaryMinor)} monthly salary. Splits use the salary that arrives.`
 }
 
 const DESTINATION_ICON = "size-5 text-[#121212]"
+
+type ReviewProps = {
+  values: RuleFormValues
+  destination: string
+  salaryMinor: number | null
+}
+
+/** What the rule will do, checked before it's activated and starts moving money. */
+function RuleReview({ values, destination, salaryMinor }: ReviewProps) {
+  const amount =
+    values.method === "fixed"
+      ? formatMinorNaira(valueToMinorOrBp("fixed", values.value))
+      : `${values.value.trim().replace(/%$/, "")}% of each salary`
+  const rows: [string, string, string?][] = [
+    ["Rule name", values.name.trim()],
+    ["Destination", destination],
+    ["Amount", amount],
+    ["Priority", values.priority, PRIORITY_HELP],
+  ]
+  return (
+    <section aria-labelledby="rule-review-title" className="flex flex-col gap-3">
+      <h3 id="rule-review-title" className="font-dm-sans text-lg leading-7 font-medium text-ink-900">
+        Review your rule
+      </h3>
+      <dl className="flex flex-col rounded-[14px] border border-[#eef0f2] px-4">
+        {/* Label above its value on phones; side by side from sm up. */}
+        {rows.map(([label, value, hint]) => (
+          <div
+            key={label}
+            className="flex flex-col gap-1 border-t border-[#eef0f2] py-3 first:border-t-0 sm:flex-row sm:items-baseline sm:justify-between sm:gap-4"
+          >
+            <dt className="shrink-0 text-sm leading-5 text-ink-600">{label}</dt>
+            <dd className="min-w-0 text-sm leading-5 [overflow-wrap:anywhere] text-ink-900 sm:text-right">
+              <span className="font-medium">{value}</span>
+              {hint && <span className="block text-xs leading-4 text-ink-600">{hint}</span>}
+            </dd>
+          </div>
+        ))}
+      </dl>
+      {values.method === "percentage" && <p className="text-sm leading-5 text-ink-600">{percentHelp(values.value, salaryMinor)}</p>}
+      <p className="rounded-[12px] bg-[#eaf3fc] px-4 py-3 text-sm leading-5 text-[#1d5f8b]">
+        Once active, this rule moves money each time your salary arrives, and when you use Run Now. If there isn&apos;t
+        enough left for it, it&apos;s skipped for that split.
+      </p>
+    </section>
+  )
+}
 
 function RuleForm({ onClose, rule, preselect, onReconfigure }: Omit<RuleFormModalProps, "open" | "ruleId"> & { rule: RuleDetail | null }) {
   const navigate = useNavigate()
@@ -135,6 +184,8 @@ function RuleForm({ onClose, rule, preselect, onReconfigure }: Omit<RuleFormModa
   const [conflictId, setConflictId] = useState<string | null>(null)
   /** Set once a new rule is saved, so a failed activation doesn't create it twice. */
   const [savedRule, setSavedRule] = useState<RuleDetail | null>(rule)
+  /** Showing the review step before activation. */
+  const [reviewing, setReviewing] = useState(false)
   const ids = { percentHelp: useId(), priorityHelp: useId() }
 
   const form = useForm<RuleFormValues>({
@@ -224,12 +275,20 @@ function RuleForm({ onClose, rule, preselect, onReconfigure }: Omit<RuleFormModa
     }
   }
 
-  /** "Activate Split Rule" is the confirmation: save, then activate. */
+  /** "Activate Split Rule" opens the review; nothing is saved yet. */
+  async function review() {
+    setReviewing(true)
+  }
+
+  /** "Confirm and Activate" on the review: save, then activate. */
   async function activateRule() {
+    setFormError(null)
     let saved: RuleDetail
     try {
       saved = await persist()
     } catch (error) {
+      // Back to the fields, so a field error shows next to its field.
+      setReviewing(false)
       handleError(error)
       return
     }
@@ -253,11 +312,26 @@ function RuleForm({ onClose, rule, preselect, onReconfigure }: Omit<RuleFormModa
         noValidate
         onSubmit={(event) => {
           event.preventDefault()
-          submit(status === "draft" ? (draftOnly ? saveDraft : activateRule) : saveChanges)
+          if (reviewing) void activateRule()
+          else submit(status === "draft" ? (draftOnly ? saveDraft : review) : saveChanges)
         }}
         className="flex w-full flex-col"
       >
-        <div className="flex w-full flex-col gap-5 px-6 pt-5">
+        {reviewing && (
+          <div className="flex w-full flex-col gap-5 px-6 pt-5">
+            <RuleReview
+              values={values}
+              destination={chosen ? `${chosen.name} (${values.destinationType === "wallet" ? "wallet" : chosen.detail})` : ""}
+              salaryMinor={salaryMinor}
+            />
+            <FormError error={formError} />
+            {formError && savedRule && savedRule.status === "draft" && !rule ? (
+              <p className="text-sm leading-5 text-ink-600">Your rule was saved as a draft. No money moves until it&apos;s activated.</p>
+            ) : null}
+          </div>
+        )}
+        {/* Hidden, not removed, during the review: the fields keep their values and errors. */}
+        <div className={`flex w-full flex-col gap-5 px-6 pt-5${reviewing ? " hidden" : ""}`}>
           {rule?.status === "active" && (
             <p className="rounded-[12px] bg-[#eaf3fc] px-4 py-3 text-sm leading-5 text-[#1d5f8b]">Changes apply from your next split.</p>
           )}
@@ -411,7 +485,26 @@ function RuleForm({ onClose, rule, preselect, onReconfigure }: Omit<RuleFormModa
           ) : null}
         </div>
         <ModalActions divider="medium" className="flex-col gap-3">
-          {status !== "draft" ? (
+          {reviewing ? (
+            <>
+              <Button type="submit" variant="brand" size="xl" className="w-full" disabled={pending}>
+                {pending ? "Activating…" : "Confirm and Activate"}
+              </Button>
+              <Button
+                type="button"
+                variant="light-outline"
+                size="xl"
+                className="w-full"
+                disabled={pending}
+                onClick={() => {
+                  setFormError(null)
+                  setReviewing(false)
+                }}
+              >
+                Back
+              </Button>
+            </>
+          ) : status !== "draft" ? (
             <Button type="submit" variant="brand" size="xl" className="w-full" disabled={pending}>
               {pending ? "Saving…" : "Save Changes"}
             </Button>

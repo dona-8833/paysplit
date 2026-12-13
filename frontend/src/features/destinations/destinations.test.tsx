@@ -133,7 +133,7 @@ describe("wallet form (FR-09)", () => {
     await user.click(screen.getByRole("button", { name: "Save" }))
     expect(await screen.findByText("You already have a wallet with this name")).toBeInTheDocument()
 
-    await user.click(screen.getByRole("button", { name: "Create Rule" }))
+    await user.click(screen.getByRole("button", { name: "Save and Create Rule" }))
     await waitFor(() => expect(router.state.location.pathname).toBe("/split-rules"))
     expect(router.state.location.search).toBe("?create=wallet:w9")
     const posts = callsTo(fetchMock, "POST", "/wallets")
@@ -178,6 +178,32 @@ describe("wallet form (FR-09)", () => {
     expect(body).toMatchObject({ target_amount_minor: null })
     // Still on its category's colour: no accent is saved until one is picked.
     expect(body).not.toHaveProperty("accent_color")
+  })
+
+  it("saves an optional description, and clears it when emptied", async () => {
+    const fetchMock = serveApi({
+      "GET /me/onboarding": onboarding,
+      "POST /wallets": ok(makeWalletDetail({ id: "w9" }), 201),
+      "PATCH /wallets/w1": ok(makeWalletDetail({ description: null })),
+    })
+    const user = userEvent.setup()
+    const created = renderRoutes([{ path: "/", element: <WalletFormModal open onClose={vi.fn()} /> }], "/")
+    await user.type(screen.getByLabelText("Wallet Name *"), "Trip")
+    await user.selectOptions(screen.getByLabelText("Select Category"), "education")
+    await user.click(screen.getByLabelText("No Targeted Amount"))
+    await user.type(screen.getByLabelText("Description (optional)"), "  Lagos to Accra  ")
+    await user.click(screen.getByRole("button", { name: "Save" }))
+    await waitFor(() => expect(callsTo(fetchMock, "POST", "/wallets")).toHaveLength(1))
+    expect(bodyOf(callsTo(fetchMock, "POST", "/wallets")[0])).toMatchObject({ description: "Lagos to Accra" })
+    created.unmount()
+
+    const onClose = vi.fn()
+    renderRoutes([{ path: "/", element: <WalletFormModal open wallet={makeWalletDetail()} onClose={onClose} /> }], "/")
+    expect(screen.getByLabelText("Description (optional)")).toHaveValue("Lagos to Accra in December")
+    await user.clear(screen.getByLabelText("Description (optional)"))
+    await user.click(screen.getByRole("button", { name: "Save Changes" }))
+    await waitFor(() => expect(onClose).toHaveBeenCalled())
+    expect(bodyOf(callsTo(fetchMock, "PATCH", "/wallets/w1")[0])).toMatchObject({ description: null })
   })
 })
 
@@ -352,7 +378,7 @@ describe("beneficiary form (FR-12)", () => {
     // The confirmed name is what's saved, so there's no name to type.
     expect(screen.queryByLabelText("Beneficiary Name *")).not.toBeInTheDocument()
     await user.selectOptions(screen.getByLabelText("Select Category"), "family")
-    await user.click(screen.getByRole("button", { name: "Create Rule" }))
+    await user.click(screen.getByRole("button", { name: "Save and Create Rule" }))
     await waitFor(() => expect(router.state.location.search).toBe("?create=beneficiary:b7"))
     expect(bodyOf(callsTo(fetchMock, "POST", "/beneficiaries")[0])).toEqual({
       name: "FUNKE ADEBAYO",

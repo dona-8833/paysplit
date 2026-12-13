@@ -41,7 +41,12 @@ def get_owned(session: Session, user: User, wallet_id: UUID) -> Wallet:
 
 def ledger_account(session: Session, wallet: Wallet, lock: bool = False) -> LedgerAccount:
     query = select(LedgerAccount).where(LedgerAccount.id == wallet.ledger_account_id)
-    account = session.scalar(query.with_for_update() if lock else query)
+    if lock:
+        # Re-read after locking: the row may already be in the session with an older balance.
+        # Sessions don't autoflush, so write pending changes first or the re-read drops them.
+        session.flush()
+        query = query.with_for_update().execution_options(populate_existing=True)
+    account = session.scalar(query)
     if account is None:
         raise AppError("LEDGER_MISSING", "Wallet ledger account is missing.", 500)
     return account

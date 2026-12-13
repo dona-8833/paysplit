@@ -123,6 +123,8 @@ def test_totals_count_successful_money_only(
     assert totals["transferred_to_beneficiaries_minor"] == 100_000_00
     assert totals["total_allocated_minor"] == 100_000_00
     assert totals["fees_charged_minor"] == 10_00
+    # Worked out on the server, never in the dashboard: 850,000 - 0 in wallets - 100,000 sent.
+    assert (totals["kept_in_wallets_minor"], totals["salary_remaining_minor"]) == (0, 750_000_00)
     # The pending transfer is on its way (with its fee), not in any success figure.
     assert body["balances"]["pending_outgoing_minor"] == 25_010_00
     failed = next(
@@ -174,11 +176,14 @@ def test_unsplit_salary_and_a_real_split(api: TestClient, db_session: Session, u
     assert after["last_execution"]["id"] == ran.json()["id"]
     assert after["recent_splits"][0]["id"] == ran.json()["id"]
     assert after["period_totals"]["allocated_to_wallets_minor"] == 100_000_00
+    assert after["period_totals"]["kept_in_wallets_minor"] == 100_000_00
     assert after["balances"]["unallocated_salary_minor"] == 0
     assert after["balances"]["wallets_total_minor"] == 100_000_00
     assert after["wallets"][0]["progress_percent"] == 25.0
-    # ₦200,000 is still in the salary account, which covers the ₦100,000 rule again.
-    assert after["run_now"]["allowed"] is True
+    # ₦200,000 stays in the salary account, but it was already split: Run Now only takes new
+    # salary (business rule 9.4).
+    assert after["run_now"]["allowed"] is False
+    assert after["run_now"]["reason_code"] == "NO_UNALLOCATED_FUNDS"
     assert after["run_now"]["unallocated_minor"] == 0
     assert "UNALLOCATED_SALARY" not in codes(after)
     assert after["monthly_flow"][-1]["to_wallets_minor"] == 100_000_00

@@ -43,9 +43,21 @@ def test_review_waits_and_missing_checks_are_not_started() -> None:
     )
     assert decision.identity_status_raw == "pending_review"
     assert decision.liveness_status_raw == "not_started"
-    # Didit's approval is final; a check its workflow doesn't run isn't required.
-    approved = map_provider_status("Approved", "passed", "not_started")
-    assert (approved.overall_status, approved.liveness_status) == ("approved", "not_required")
+    # Rule 9.5: identity and liveness must both pass. A liveness check that never ran holds the
+    # approval for review instead of approving it.
+    held = map_provider_status("Approved", "passed", "not_started")
+    assert (held.overall_status, held.liveness_status) == ("pending_review", "not_started")
+
+
+def test_an_approval_with_a_failed_check_is_not_approved() -> None:
+    for identity, liveness in (
+        ("passed", "failed"),
+        ("failed", "passed"),
+        ("not_started", "passed"),
+    ):
+        result = map_provider_status("Approved", identity, liveness)
+        assert result.overall_status == "pending_review", (identity, liveness)
+        assert (result.identity_status, result.liveness_status) == (identity, liveness)
 
 
 def test_a_reviewer_approval_in_the_didit_console_approves() -> None:

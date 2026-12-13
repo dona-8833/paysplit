@@ -1,4 +1,4 @@
-import { useState, type BaseSyntheticEvent } from "react"
+import { useId, useState, type BaseSyntheticEvent } from "react"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { Controller, useForm, useWatch } from "react-hook-form"
 import { useNavigate } from "react-router"
@@ -32,6 +32,7 @@ function initialValues(wallet?: WalletDetail): WalletFormValues {
     category: wallet?.category ?? "",
     target: wallet?.target_amount_minor ? koboToInput(wallet.target_amount_minor) : "",
     noTarget: Boolean(wallet) && !wallet?.target_amount_minor,
+    description: wallet?.description ?? "",
     accent: wallet ? walletAccent(wallet) : "green",
   }
 }
@@ -41,7 +42,8 @@ function Swatch({ accent }: { accent: AccentColor }) {
   return <span aria-hidden="true" className="block size-[30px] shrink-0 rounded-full" style={{ backgroundColor: ACCENTS[accent].tile }} />
 }
 
-/** "Create New Wallet" (and Edit Wallet): name, category, target (or none) and accent colour. */
+/** "Create New Wallet" (and Edit Wallet): name, category, target (or none), accent colour and an
+ * optional description. */
 export function WalletFormModal({ open, ...props }: WalletFormModalProps) {
   return open ? <WalletForm {...props} /> : null
 }
@@ -56,6 +58,7 @@ function WalletForm({ onClose, wallet, onSaved }: Omit<WalletFormModalProps, "op
   const { errors } = form.formState
   const noTarget = useWatch({ control: form.control, name: "noTarget" })
   const accent = useWatch({ control: form.control, name: "accent" })
+  const descriptionId = useId()
 
   async function onSubmit(values: WalletFormValues, event?: BaseSyntheticEvent) {
     const createRule = wantsRule(event)
@@ -67,6 +70,9 @@ function WalletForm({ onClose, wallet, onSaved }: Omit<WalletFormModalProps, "op
       target_amount_minor: target?.ok ? target.minor : null,
     }
     if (!wallet && body.target_amount_minor === null) delete body.target_amount_minor
+    // Sent only when there is one (new wallet) or it changed (edit); blank clears it.
+    const description = values.description.trim()
+    if (wallet ? description !== (wallet.description ?? "") : description) body.description = description || null
     // A wallet still on its category's colour keeps following its category until a colour is picked.
     if (!wallet || wallet.accent_color || values.accent !== walletAccent(wallet)) body.accent_color = values.accent
     try {
@@ -84,6 +90,7 @@ function WalletForm({ onClose, wallet, onSaved }: Omit<WalletFormModalProps, "op
         name: "name",
         category: "category",
         target_amount_minor: "target",
+        description: "description",
         accent_color: "accent",
       }
       const mapped = Object.entries(fields ?? {}).filter(([key]) => map[key])
@@ -146,6 +153,26 @@ function WalletForm({ onClose, wallet, onSaved }: Omit<WalletFormModalProps, "op
                 <SelectField label="Accent Color" options={ACCENT_COLORS} leading={<Swatch accent={accent} />} error={errors.accent?.message} {...field} />
               )}
             />
+          </div>
+          <div className="flex w-full min-w-0 flex-col gap-1.5 font-inter">
+            <label htmlFor={descriptionId} className="text-sm leading-5 font-medium text-ink-700">
+              Description (optional)
+            </label>
+            <textarea
+              id={descriptionId}
+              rows={3}
+              maxLength={200}
+              placeholder="e.g What this wallet is for"
+              aria-invalid={errors.description ? true : undefined}
+              aria-describedby={errors.description ? `${descriptionId}-error` : undefined}
+              className="w-full resize-y rounded-[12px] border border-ink-300 bg-[#fff] px-[14px] py-3 text-base leading-6 text-ink-900 shadow-ui-xs outline-none placeholder:text-ink-500 focus:border-blue-500 focus:ring-3 focus:ring-blue-500/20 aria-invalid:border-destructive"
+              {...form.register("description")}
+            />
+            {errors.description?.message && (
+              <p id={`${descriptionId}-error`} className="text-sm leading-5 text-destructive">
+                {errors.description.message}
+              </p>
+            )}
           </div>
           <FormError error={formError} />
         </div>

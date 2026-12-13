@@ -21,6 +21,8 @@ export const walletSchema = z
     target: optionalAmount,
     /** "No Targeted Amount": the wallet has no goal. */
     noTarget: z.boolean(),
+    /** Optional; matches the API's 200-character limit. */
+    description: z.string().trim().max(200, "Use 200 characters or fewer"),
     accent: z.enum(["green", "orange", "purple", "blue"]),
   })
   .superRefine((values, ctx) => {

@@ -312,13 +312,13 @@ def test_overview_explains_each_unsplit_payment(
     assert [p["reason_code"] for p in waiting] == ["AWAITING_SPLIT"]
 
     split_once(api)
-    second = pay_salary(db_session, user.id, 50_000_00)
+    second = pay_salary(db_session, user.id, 150_000_00)
     overview = api.get("/api/v1/splits/overview").json()
     assert overview["unallocated_payment_count"] == 1
     [item] = overview["unallocated_payments"]
     assert item["id"] == str(second.id)
     assert item["reason_code"] == "CYCLE_ALREADY_SPLIT"
-    assert item["amount_minor"] == 50_000_00
+    assert item["amount_minor"] == 150_000_00
     assert "already split" in item["message"]
 
 

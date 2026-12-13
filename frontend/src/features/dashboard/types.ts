@@ -40,6 +40,10 @@ export type PeriodTotals = {
   moved_back_from_wallets_minor: number
   returned_to_salary_minor: number
   fees_charged_minor: number
+  /** What the wallets still hold of this period's allocations (moved-back money counts as salary). */
+  kept_in_wallets_minor: number
+  /** The period's salary that went to no wallet or beneficiary. */
+  salary_remaining_minor: number
 }
 
 export type DashboardRunNow = {
