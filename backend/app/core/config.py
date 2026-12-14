@@ -85,7 +85,7 @@ class Settings(BaseSettings):
     kyc_max_sessions_per_day: int = 3
     # internal: PaySplit issues the account number itself and keeps the balance in its ledger; no
     # payment gateway is called. fake: tests only. paystack: Paystack dedicated virtual accounts.
-    payments_provider: Literal["internal", "fake", "paystack", "flutterwave"] = "paystack"
+    payments_provider: Literal["internal", "fake", "paystack"] = "paystack"
     paystack_secret_key: str = ""
     paystack_webhook_secret: str = Field(
         default="", validation_alias="PAYSTACK_WEBHOOK_SIGNING_SECRET"

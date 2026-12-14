@@ -80,7 +80,6 @@ PaySplit is a React single-page app that talks to a FastAPI REST API over `/api/
        - **Paystack:** [`paystack.py`](backend/app/integrations/payments/paystack.py). Webhooks are verified with HMAC-SHA512 using `PAYSTACK_WEBHOOK_SIGNING_SECRET`, plus an optional `PAYSTACK_WEBHOOK_IP_ALLOWLIST`, and every inbound credit is re-verified with Paystack before it is booked.
        - **Fake:** [`fake.py`](backend/app/integrations/payments/fake.py).
        - **Selection:** `PAYMENTS_PROVIDER` (`paystack` | `fake` | `internal`) and `PAYSTACK_MODE` (`test` | `live`; live asks customers for their BVN and bank account). If `paystack` is set with no key in a development environment, the API falls back to the fake.
-       - **Placeholders:** [`flutterwave.py`](backend/app/integrations/payments/flutterwave.py) and [`mono.py`](backend/app/integrations/payments/mono.py) are not implemented.
      - **KYC and liveness:**
        - **Didit:** [`didit.py`](backend/app/integrations/kyc/didit.py). Webhooks are checked with HMAC-SHA256 and a freshness check in [`didit_webhook.py`](backend/app/integrations/kyc/didit_webhook.py).
        - **Fake:** [`kyc/fake.py`](backend/app/integrations/kyc/fake.py).
@@ -99,7 +98,7 @@ PaySplit is a React single-page app that talks to a FastAPI REST API over `/api/
        - test pay-ins (preview, run, check, cancel, split);
        - resetting the test account (Settings).
 
-       _TODO: manual KYC review and a reconciliation job are not implemented. [`reconcile.py`](backend/app/jobs/reconcile.py) is a placeholder._
+       _TODO: manual KYC review and a reconciliation job are not implemented._
 
 ---
 
@@ -124,7 +123,7 @@ PaySplit is a React single-page app that talks to a FastAPI REST API over `/api/
 │   │   ├── db/                    # engine and session
 │   │   ├── integrations/          # payments/ (paystack, fake), kyc/ (didit, fake), email/ (brevo)
 │   │   ├── modules/               # one package per domain (auth, kyc, ledger, splits, admin, …)
-│   │   ├── jobs/                  # retry_pending_transfers (real); monthly_split, reconcile (placeholders)
+│   │   ├── jobs/                  # retry_pending_transfers (payout retry cron)
 │   │   ├── templates/             # email templates, receipt and statement HTML
 │   │   └── utils/                 # idempotency and money helpers
 │   └── tests/
@@ -338,8 +337,6 @@ Manifest: [`frontend/package.json`](frontend/package.json). Versions are from `p
   **Why:** the dashboard cash-flow chart ([`CashFlowChart.tsx`](frontend/src/features/dashboard/components/CashFlowChart.tsx)).
 - **libphonenumber-js** `(1.13.18)`
   **Why:** phone number validation in the onboarding profile and settings forms.
-- **qrcode** `(1.5.4)`
-  _TODO: declared in `package.json`, but no file under `src/` imports it. Remove it or document its use._
 - **vite** `(8.4.2)`, **typescript** `(6.0.3)`, **vitest** `(4.1.12)` and **eslint** `(10.16.0)`
   **Why:** the build, type-check, test and lint toolchain.
 
