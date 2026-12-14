@@ -1,8 +1,9 @@
-import { useMemo, useState, type ReactNode } from "react"
+import { useEffect, useMemo, useState, type ReactNode } from "react"
 import { cn } from "cn"
 import { Link, NavLink, Outlet, useLocation } from "react-router"
 import { ArrowLeftRight, LayoutDashboard, Settings, Split, Wallet, type LucideIcon } from "lucide-react"
 
+import { prefetchPages } from "@/app/pages"
 import { useFirstName } from "@/features/auth/hooks"
 import { NotificationBell } from "@/features/inbox/components/NotificationBell"
 import { UnreadBanner } from "@/features/inbox/components/UnreadBanner"
@@ -177,6 +178,8 @@ export function PageHeader({ title, breadcrumbs = [], actions, description }: Pa
 /** Signed-in application layout: light surface, sticky top navigation, routed page content. */
 export function AppShell() {
   const [notificationsOpen, setNotificationsOpen] = useState(false)
+  // Signed in: load the other pages in the background so moving between them is instant.
+  useEffect(() => prefetchPages(), [])
   const notificationsPanel = useMemo(
     () => ({ open: notificationsOpen, setOpen: setNotificationsOpen }),
     [notificationsOpen],

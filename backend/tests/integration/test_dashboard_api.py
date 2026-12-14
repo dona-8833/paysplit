@@ -180,10 +180,8 @@ def test_unsplit_salary_and_a_real_split(api: TestClient, db_session: Session, u
     assert after["balances"]["unallocated_salary_minor"] == 0
     assert after["balances"]["wallets_total_minor"] == 100_000_00
     assert after["wallets"][0]["progress_percent"] == 25.0
-    # ₦200,000 stays in the salary account, but it was already split: Run Now only takes new
-    # salary (business rule 9.4).
-    assert after["run_now"]["allowed"] is False
-    assert after["run_now"]["reason_code"] == "NO_UNALLOCATED_FUNDS"
+    # ₦200,000 stays in the salary account; Run Now can split it again if a rule fits.
+    assert after["run_now"]["allowed"] is True
     assert after["run_now"]["unallocated_minor"] == 0
     assert "UNALLOCATED_SALARY" not in codes(after)
     assert after["monthly_flow"][-1]["to_wallets_minor"] == 100_000_00

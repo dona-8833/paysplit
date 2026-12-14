@@ -3,9 +3,11 @@
 Rules (business rules 9.2 and 9.4):
 - A percentage is of the confirmed salary being split, never of a salary the customer typed in
   and never of what earlier rules left.
-- Only confirmed salary that hasn't been split yet can move (never more than the salary account
-  holds). Money already split, its remainder, or money moved back from a wallet is not split
-  again; with no new salary there is nothing to split (NO_UNALLOCATED_FUNDS).
+- An automatic split (salary day, admin pay-in) moves only the confirmed salary that hasn't been
+  split yet (never more than the salary account holds).
+- Run Now splits whatever the salary account holds: new salary, a remainder, money moved back
+  from a wallet or any other credit. Each rule is checked against that balance; with nothing in
+  the account there is nothing to split (NO_UNALLOCATED_FUNDS).
 - Rules run in priority order, then creation order. Each rule is checked against what is left:
   a rule that doesn't fit is skipped whole (INSUFFICIENT_FUNDS, with what it asked for and what
   was available), never paid in part, and lower-priority rules still run.
@@ -163,12 +165,16 @@ def make_plan(
     payments: list[SalaryPayment],
     active: list[SplitRule],
     balance_minor: int,
+    *,
+    whole_balance: bool = False,
 ) -> Plan:
-    """What a split would do now. Only the unsplit salary can move, and never more than the
-    salary account holds (`balance_minor`)."""
+    """What a split would do now. `whole_balance` (Run Now): everything the salary account holds
+    can move. Otherwise (automatic splits) only the unsplit salary, and never more than the
+    account holds (`balance_minor`)."""
     base = percentage_base(session, user, payments)
     unsplit = sum(p.amount_minor for p in payments)
-    plan = Plan(payments, base, max(0, min(balance_minor, unsplit)))
+    available = balance_minor if whole_balance else min(balance_minor, unsplit)
+    plan = Plan(payments, base, max(0, available))
     left = plan.available_minor
     for position, rule in enumerate(active, start=1):
         destination = rules.resolve_destination(
@@ -196,7 +202,9 @@ def make_plan(
 
 
 def no_new_salary() -> AppError:
-    return AppError("NO_UNALLOCATED_FUNDS", "There's no new salary to split.", 409)
+    return AppError(
+        "NO_UNALLOCATED_FUNDS", "There's no money in your salary account to split.", 409
+    )
 
 
 def insufficient_funds(plan: Plan) -> AppError:
@@ -319,10 +327,11 @@ def execute(
     active = rules.active_rules(session, user.id)
     if not active:
         raise AppError("NO_ACTIVE_RULES", "Activate a split rule first.", 409)
-    plan = make_plan(session, user, payments, active, salary.balance_minor)
+    manual = trigger == "manual"
+    plan = make_plan(session, user, payments, active, salary.balance_minor, whole_balance=manual)
     if preview is not None and plan.fingerprint() != preview.fingerprint:
         raise AppError("PREVIEW_STALE", "Something changed. Please review again.", 409)
-    if not payments:
+    if plan.available_minor <= 0 or (not manual and not payments):
         raise no_new_salary()
     if plan.required_minor == 0:
         if plan.short_rules:

@@ -126,8 +126,8 @@ function PreviewError({ error, onRetry }: { error: unknown; onRetry: () => void 
   if (isApiError(error) && error.code === "NO_UNALLOCATED_FUNDS") {
     return (
       <div className="flex flex-col gap-1">
-        <p className="text-base leading-6 font-medium text-ink-900">No new salary to split</p>
-        <p className="text-sm leading-5 text-ink-600">Your salary has already been split. New salary payments will show here.</p>
+        <p className="text-base leading-6 font-medium text-ink-900">Nothing to split</p>
+        <p className="text-sm leading-5 text-ink-600">Your salary account is empty. Money that arrives will show here.</p>
       </div>
     )
   }

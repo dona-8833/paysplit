@@ -1,4 +1,5 @@
 import base64
+import os
 from pathlib import Path
 from typing import Literal
 
@@ -289,7 +290,33 @@ class Settings(BaseSettings):
     )
 
 
+#: The last settings built, and what they were built from (the environment and the .env file).
+_cached: tuple[object, Settings] | None = None
+
+
+def _source_key() -> object:
+    """Changes whenever an environment variable or the .env file changes."""
+    try:
+        mtime = os.stat(BACKEND_DIR / ".env").st_mtime_ns
+    except OSError:
+        mtime = None
+    return (hash(frozenset(os.environ.items())), mtime)
+
+
 def get_settings() -> Settings:
+    """The settings, built once and reused (building them reads and validates the .env file,
+    about 10 ms, and this is called many times per request). Rebuilt when the environment or the
+    .env file changes, so a changed variable is always seen."""
+    global _cached
+    key = _source_key()
+    if _cached is not None and _cached[0] == key:
+        return _cached[1]
+    settings = _build_settings()
+    _cached = (key, settings)
+    return settings
+
+
+def _build_settings() -> Settings:
     try:
         return Settings()
     except ValidationError as error:

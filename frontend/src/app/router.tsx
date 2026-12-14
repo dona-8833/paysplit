@@ -4,31 +4,10 @@ import { createBrowserRouter, Navigate } from "react-router"
 import { RequireAuth } from "@/app/guards/RequireAuth"
 import { RequireKyc } from "@/app/guards/RequireKyc"
 import { RequireVerifiedEmail } from "@/app/guards/RequireVerifiedEmail"
+import { pages } from "@/app/pages"
 import { RootLayout } from "@/app/RootLayout"
 
 import { AppShell } from "@/components/layout/AppShell"
-import { BeneficiaryDetailPage } from "@/features/destinations/BeneficiaryDetailPage"
-import { DestinationsPage } from "@/features/destinations/DestinationsPage"
-import { WalletDetailPage } from "@/features/destinations/WalletDetailPage"
-import { DashboardPage } from "@/features/dashboard/DashboardPage"
-import { AccountClosedPage } from "@/features/settings/pages/AccountClosedPage"
-import {
-  CloseAccountPage,
-  NotificationSettingsPage,
-  ProfileSettingsPage,
-  SalaryAccountSettingsPage,
-  SecuritySettingsPage,
-  VerificationSettingsPage,
-} from "@/features/settings/pages/SectionPages"
-import { SettingsIndexPage, SettingsLayout } from "@/features/settings/pages/SettingsLayout"
-import { UnsubscribePage } from "@/features/settings/pages/UnsubscribePage"
-import { RuleDetailPage } from "@/features/split-rules/RuleDetailPage"
-import { SplitRulesPage } from "@/features/split-rules/SplitRulesPage"
-import { ExecutionDetailPage } from "@/features/splits/ExecutionDetailPage"
-import { SplitHistoryPage } from "@/features/splits/SplitHistoryPage"
-import { ReceiptPage } from "@/features/transactions/pages/ReceiptPage"
-import { TransactionDetailPage } from "@/features/transactions/pages/TransactionDetailPage"
-import { TransactionsPage } from "@/features/transactions/pages/TransactionsPage"
 import { ForgotPasswordModal } from "@/features/auth/pages/ForgotPasswordModal"
 import { LoginModal } from "@/features/auth/pages/LoginModal"
 import { ResetPasswordModal } from "@/features/auth/pages/ResetPasswordModal"
@@ -36,15 +15,9 @@ import { SignupModal } from "@/features/auth/pages/SignupModal"
 import { VerifyEmailModal } from "@/features/auth/pages/VerifyEmailModal"
 import { WelcomeModal } from "@/features/auth/pages/WelcomeModal"
 import { LandingPage } from "@/features/landing/LandingPage"
-import { KycIndexRedirect, KycLayout } from "@/features/onboarding/components/KycLayout"
-import { IdentityStep } from "@/features/onboarding/pages/IdentityStep"
-import { LivenessStep } from "@/features/onboarding/pages/LivenessStep"
+import { NotFoundPage } from "@/features/system/NotFoundPage"
 import { OnboardingRedirect } from "@/features/onboarding/components/OnboardingRedirect"
 import { KYC_RETURN_PATH, LEGACY_KYC_RETURN_PATH } from "@/features/onboarding/didit"
-import { KycReturnPage } from "@/features/onboarding/pages/KycReturnPage"
-import { ProfileBasicsStep } from "@/features/onboarding/pages/ProfileBasicsStep"
-import { SetupWizard } from "@/features/onboarding/setup/SetupWizard"
-import { SalaryAccountPage } from "@/features/salary-account/pages/SalaryAccountPage"
 
 /**
  * Admin console code is only ever loaded through these dynamic imports (FR-29), so the customer
@@ -108,8 +81,8 @@ export const router = createBrowserRouter([
         ],
       },
       // Public: opened from an email (never posts by itself) and after an account closes.
-      { path: "/notifications/unsubscribe", element: <UnsubscribePage /> },
-      { path: "/account-closed", element: <AccountClosedPage /> },
+      { path: "/notifications/unsubscribe", element: pages.unsubscribe },
+      { path: "/account-closed", element: pages.accountClosed },
       // Admin console (FR-29 to FR-33): its own sign-in, session and shell, all lazy-loaded.
       { path: "/admin/login", element: <Navigate to="/admin/sign-in" replace /> },
       { path: "/admin/sign-in", element: admin.signIn },
@@ -147,24 +120,24 @@ export const router = createBrowserRouter([
             children: [
               {
                 path: "/kyc",
-                element: <KycLayout />,
+                element: pages.kycLayout,
                 children: [
-                  { index: true, element: <KycIndexRedirect /> },
-                  { path: "profile", element: <ProfileBasicsStep /> },
-                  { path: "identity", element: <IdentityStep /> },
-                  { path: "liveness", element: <LivenessStep /> },
+                  { index: true, element: pages.kycIndex },
+                  { path: "profile", element: pages.profileStep },
+                  { path: "identity", element: pages.identityStep },
+                  { path: "liveness", element: pages.livenessStep },
                 ],
               },
               {
                 // Didit sends people back here; the page syncs with the server and shows the status.
                 path: KYC_RETURN_PATH,
-                element: <KycLayout />,
-                children: [{ index: true, element: <KycReturnPage /> }],
+                element: pages.kycLayout,
+                children: [{ index: true, element: pages.kycReturn }],
               },
               {
                 path: LEGACY_KYC_RETURN_PATH,
-                element: <KycLayout />,
-                children: [{ index: true, element: <KycReturnPage /> }],
+                element: pages.kycLayout,
+                children: [{ index: true, element: pages.kycReturn }],
               },
               // /onboarding resumes at the server's next step.
               { path: "/onboarding", element: <OnboardingRedirect /> },
@@ -174,33 +147,33 @@ export const router = createBrowserRouter([
                 path: "/setup",
                 element: (
                   <>
-                    <DashboardPage />
-                    <SetupWizard />
+                    {pages.dashboard}
+                    {pages.setupWizard}
                   </>
                 ),
               },
-              { path: "/dashboard", element: <DashboardPage /> },
-              { path: "/transactions", element: <TransactionsPage /> },
-              { path: "/transactions/:transactionId", element: <TransactionDetailPage /> },
-              { path: "/transactions/:transactionId/receipt", element: <ReceiptPage /> },
-              { path: "/wallet", element: <DestinationsPage /> },
-              { path: "/wallet/:walletId", element: <WalletDetailPage /> },
-              { path: "/wallet/beneficiaries/:beneficiaryId", element: <BeneficiaryDetailPage /> },
-              { path: "/split-rules", element: <SplitRulesPage /> },
-              { path: "/split-rules/:ruleId", element: <RuleDetailPage /> },
-              { path: "/splits", element: <SplitHistoryPage /> },
-              { path: "/splits/executions/:executionId", element: <ExecutionDetailPage /> },
+              { path: "/dashboard", element: pages.dashboard },
+              { path: "/transactions", element: pages.transactions },
+              { path: "/transactions/:transactionId", element: pages.transactionDetail },
+              { path: "/transactions/:transactionId/receipt", element: pages.receipt },
+              { path: "/wallet", element: pages.destinations },
+              { path: "/wallet/:walletId", element: pages.walletDetail },
+              { path: "/wallet/beneficiaries/:beneficiaryId", element: pages.beneficiaryDetail },
+              { path: "/split-rules", element: pages.splitRules },
+              { path: "/split-rules/:ruleId", element: pages.ruleDetail },
+              { path: "/splits", element: pages.splitHistory },
+              { path: "/splits/executions/:executionId", element: pages.executionDetail },
               {
                 path: "/settings",
-                element: <SettingsLayout />,
+                element: pages.settingsLayout,
                 children: [
-                  { index: true, element: <SettingsIndexPage /> },
-                  { path: "profile", element: <ProfileSettingsPage /> },
-                  { path: "verification", element: <VerificationSettingsPage /> },
-                  { path: "salary-account", element: <SalaryAccountSettingsPage /> },
-                  { path: "notifications", element: <NotificationSettingsPage /> },
-                  { path: "security", element: <SecuritySettingsPage /> },
-                  { path: "close-account", element: <CloseAccountPage /> },
+                  { index: true, element: pages.settingsIndex },
+                  { path: "profile", element: pages.profileSettings },
+                  { path: "verification", element: pages.verificationSettings },
+                  { path: "salary-account", element: pages.salaryAccountSettings },
+                  { path: "notifications", element: pages.notificationSettings },
+                  { path: "security", element: pages.securitySettings },
+                  { path: "close-account", element: pages.closeAccount },
                 ],
               },
               {
@@ -208,7 +181,7 @@ export const router = createBrowserRouter([
                 element: (
                   // Open once the user may request an account, so they can request it here.
                   <RequireKyc action="request_salary_account">
-                    <SalaryAccountPage />
+                    {pages.salaryAccount}
                   </RequireKyc>
                 ),
               },
@@ -216,6 +189,8 @@ export const router = createBrowserRouter([
           },
         ],
       },
+      // Any other address.
+      { path: "*", element: <NotFoundPage /> },
     ],
   },
 ])

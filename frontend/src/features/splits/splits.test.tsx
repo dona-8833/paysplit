@@ -103,7 +103,7 @@ describe("Run Now (FR-18)", () => {
   it("says when there's nothing to split", async () => {
     serveApi({ "GET /me/onboarding": ok(makeOnboarding()), "GET /splits/run-now/preview": fail(409, "NO_UNALLOCATED_FUNDS") })
     renderRoute("/", <RunNowModal open onClose={vi.fn()} />)
-    expect(await screen.findByText("No new salary to split")).toBeInTheDocument()
+    expect(await screen.findByText("Nothing to split")).toBeInTheDocument()
     expect(screen.queryByRole("button", { name: "Confirm and split" })).not.toBeInTheDocument()
   })
 

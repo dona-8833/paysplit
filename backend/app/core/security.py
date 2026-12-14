@@ -13,7 +13,10 @@ from argon2.exceptions import VerificationError
 
 from app.core.config import get_settings
 
-_hasher = PasswordHasher()
+# Argon2id with OWASP's recommended parameters (19 MiB, 2 passes, 1 lane). The library default
+# (64 MiB, 3 passes, 4 lanes) costs most of a second on a small server for every sign-up and
+# sign-in. Hashes made with other parameters still verify: each hash records its own.
+_hasher = PasswordHasher(time_cost=2, memory_cost=19456, parallelism=1)
 
 
 def hash_password(password: str) -> str:

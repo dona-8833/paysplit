@@ -138,14 +138,16 @@ def current_plan(session: Session, user: User) -> engine.Plan | None:
         return None
     balance = engine.salary_ledger(session, account).balance_minor
     payments = engine.unsplit_payments(session, user.id)
-    return engine.make_plan(session, user, payments, rules.active_rules(session, user.id), balance)
+    return engine.make_plan(
+        session, user, payments, rules.active_rules(session, user.id), balance, whole_balance=True
+    )
 
 
 def run_now_allowance(
     session: Session, user: User, plan: engine.Plan | None = None
 ) -> RunNowAllowance:
-    """Run Now splits new, confirmed salary that hasn't been split yet. Rules that don't fit are
-    skipped, so it can run as long as at least one rule fits."""
+    """Run Now splits whatever the salary account holds. Rules that don't fit are skipped, so it
+    can run as long as at least one rule fits that balance."""
     decision = check_financial_action(session, user, Action.run_split_now)
     if not decision.allowed:
         reason = (decision.details or {}).get("reason_code") or decision.code
@@ -161,16 +163,18 @@ def run_now_allowance(
             reason_code="ACTION_RESTRICTED",
             message="Your salary account isn't active",
         )
-    if not plan.payments:
+    if plan.available_minor <= 0:
         return RunNowAllowance(
-            allowed=False, reason_code="NO_UNALLOCATED_FUNDS", message="No new salary to split"
+            allowed=False,
+            reason_code="NO_UNALLOCATED_FUNDS",
+            message="No money in your salary account to split",
         )
     if plan.required_minor == 0 and plan.short_rules:
         smallest = min(a.requested_minor for a in plan.short_rules)
         return RunNowAllowance(
             allowed=False,
             reason_code="INSUFFICIENT_FUNDS",
-            message=f"Your new salary of {engine.naira(plan.available_minor)} doesn't cover any "
+            message=f"Your balance of {engine.naira(plan.available_minor)} doesn't cover any "
             f"of your rules (the smallest needs {engine.naira(smallest)})",
         )
     if plan.required_minor == 0:
@@ -278,7 +282,9 @@ def preview(session: Session, user: User) -> PreviewOut:
         raise AppError("ACTION_RESTRICTED", "Your salary account isn't active.", 403)
     payments = engine.unsplit_payments(session, user.id)
     balance = engine.salary_ledger(session, account).balance_minor
-    plan = engine.make_plan(session, user, payments, rules.active_rules(session, user.id), balance)
+    plan = engine.make_plan(
+        session, user, payments, rules.active_rules(session, user.id), balance, whole_balance=True
+    )
     token, expires = engine.issue_token(user, plan)
     return PreviewOut(
         source_payments=_payments_out(payments),

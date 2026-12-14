@@ -105,13 +105,13 @@ def test_overview_says_why_run_now_is_unavailable(
     assert overview["last_execution"] is None
     assert overview["next_expected_split_date"]
 
-    # A rule, but no new salary: there is nothing to split.
+    # A rule, but an empty salary account: there is nothing to split.
     activate(api, new_rule(api, new_wallet(api)["id"])["id"])
     overview = api.get("/api/v1/splits/overview").json()
     assert overview["run_now"] == {
         "allowed": False,
         "reason_code": "NO_UNALLOCATED_FUNDS",
-        "message": "No new salary to split",
+        "message": "No money in your salary account to split",
     }
     assert (overview["salary_balance_minor"], overview["required_minor"]) == (0, 0)
 
@@ -196,11 +196,12 @@ def test_run_now_moves_money_once_per_key(api: TestClient, db_session: Session, 
     assert salary_balance(db_session, user) == 93_750_00
     # A new key can't split the same salary twice.
     assert error(run(api, token, "key-2"))["code"] == "FUNDS_ALREADY_ALLOCATED"
-    # What's left (₦93,750) was already split: it stays in the salary account.
+    # Run Now splits whatever the account holds: of the ₦93,750 left, only Mum's ₦50,000 fits.
     again = api.get("/api/v1/splits/run-now/preview").json()
-    assert (again["available_minor"], again["expected_allocated_minor"]) == (0, 0)
-    assert error(run(api, again["preview_token"], "key-3"))["code"] == "NO_UNALLOCATED_FUNDS"
-    assert salary_balance(db_session, user) == 93_750_00
+    assert (again["source_payments"], again["available_minor"]) == ([], 93_750_00)
+    assert again["expected_allocated_minor"] == 50_000_00
+    assert run(api, again["preview_token"], "key-3").status_code == 200
+    assert salary_balance(db_session, user) == 43_750_00
     db_session.expire_all()
     assert db_session.get(SalaryPayment, payment.id).split_status == "split"  # type: ignore[union-attr]
 
@@ -329,11 +330,11 @@ def test_a_run_now_split_does_not_stop_the_salary_splitting(
     assert salary_balance(db_session, user) == 450_000_00
 
 
-def test_run_now_never_splits_money_that_was_already_split(
+def test_run_now_splits_the_available_balance_not_only_new_salary(
     db_session: Session, user: User, api: TestClient
 ) -> None:
-    """Rule 9.4: Run Now only takes new, unsplit salary. A remainder, or money moved back from a
-    wallet, stays in the salary account."""
+    """Run Now checks the salary account balance against what the rules ask for, whether or not
+    any new salary came in (a remainder, money moved back from a wallet, any other credit)."""
     activate(api, new_rule(api, new_wallet(api)["id"], value=100_000_00)["id"])
     payment = pay_salary(db_session, user.id, 300_000_00)
     db_session.expire_all()
@@ -342,11 +343,23 @@ def test_run_now_never_splits_money_that_was_already_split(
 
     overview = api.get("/api/v1/splits/overview").json()
     assert overview["salary_balance_minor"] == 300_000_00
-    assert overview["run_now"]["reason_code"] == "NO_UNALLOCATED_FUNDS"
+    assert overview["run_now"]["allowed"] is True
     preview = api.get("/api/v1/splits/run-now/preview").json()
-    assert (preview["source_payments"], preview["available_minor"]) == ([], 0)
-    assert error(run(api, preview["preview_token"]))["code"] == "NO_UNALLOCATED_FUNDS"
-    assert salary_balance(db_session, user) == 300_000_00
+    assert (preview["source_payments"], preview["available_minor"]) == ([], 300_000_00)
+    ran = run(api, preview["preview_token"])
+    assert ran.status_code == 200, ran.text
+    assert salary_balance(db_session, user) == 200_000_00
+
+    # Not enough for the rule: nothing moves, and it says why.
+    db_session.expire_all()
+    account = db_session.scalar(select(SalaryAccount).where(SalaryAccount.user_id == user.id))
+    ledger = db_session.get(LedgerAccount, account.ledger_account_id)  # type: ignore[union-attr]
+    ledger.balance_minor = 50_000_00  # type: ignore[union-attr]
+    db_session.commit()
+    overview = api.get("/api/v1/splits/overview").json()
+    assert overview["run_now"]["reason_code"] == "INSUFFICIENT_FUNDS"
+    preview = api.get("/api/v1/splits/run-now/preview").json()
+    assert error(run(api, preview["preview_token"], "key-2"))["code"] == "INSUFFICIENT_FUNDS"
 
 
 def test_percentages_are_of_the_confirmed_salary_not_the_stated_one(

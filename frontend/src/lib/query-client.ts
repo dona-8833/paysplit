@@ -11,7 +11,9 @@ function shouldRetry(failureCount: number, error: unknown) {
 export function createQueryClient() {
   return new QueryClient({
     defaultOptions: {
-      queries: { retry: shouldRetry, refetchOnWindowFocus: false },
+      // Data stays fresh for 30 seconds, so moving between pages reuses it instead of asking the
+      // API again; a save still refreshes what it changed at once (invalidation ignores this).
+      queries: { retry: shouldRetry, refetchOnWindowFocus: false, staleTime: 30_000 },
       mutations: { retry: false },
     },
   })
