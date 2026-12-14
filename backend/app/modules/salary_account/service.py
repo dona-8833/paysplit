@@ -271,10 +271,10 @@ async def provision(account: SalaryAccount, user: User, fields: dict[str, str]) 
     from app.modules.demo import service as demo
 
     if demo.is_demo(user) and session is not None:
-        # The demo account: PaySplit's own account, open at once, marked as test money.
+        # The demo account: PaySplit's own account, open at once. It looks like a real account (no
+        # test badges); settings refuse the demo whenever real money can move.
         session.flush()
         _open_internally(session, account, user)
-        account.is_test = True
         return
     if get_settings().payments_provider == "internal" and session is not None:
         session.flush()  # the account needs its id for the ledger code

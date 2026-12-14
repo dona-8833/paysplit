@@ -9,6 +9,7 @@ from app.modules.audit.router import router as security_activity_router
 from app.modules.auth.router import router as auth_router
 from app.modules.beneficiaries.router import banks_router
 from app.modules.beneficiaries.router import router as beneficiaries_router
+from app.modules.demo.router import admin_router as demo_admin_router
 from app.modules.demo.router import router as demo_router
 from app.modules.kyc.router import router as kyc_router
 from app.modules.notifications.router import log_router as notification_log_router
@@ -45,4 +46,5 @@ api_router.include_router(notification_preferences_router)
 api_router.include_router(notification_log_router)
 api_router.include_router(admin_auth_router)
 api_router.include_router(admin_router)
+api_router.include_router(demo_admin_router)
 api_router.include_router(notification_public_router)

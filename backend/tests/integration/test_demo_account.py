@@ -48,7 +48,7 @@ def test_the_demo_journey_from_sign_in_to_a_split(client: TestClient, db_session
     status = client.post(f"/api/v1/kyc/sessions/{started.json()['verification_id']}/sync")
     assert status.json()["overall_status"] == "approved"
     account = client.get("/api/v1/salary-account").json()
-    assert (account["status"], account["is_test"]) == ("active", True), account
+    assert (account["status"], account["is_test"]) == ("active", False), account
 
     # A wallet rule, a test salary, and Run Now splits it.
     wallet = client.post("/api/v1/wallets", json={"name": "Savings", "category": "savings"}).json()
@@ -67,7 +67,8 @@ def test_the_demo_journey_from_sign_in_to_a_split(client: TestClient, db_session
     paid = client.post("/api/v1/demo/pay-salary", json={"amount_minor": 200_000_00})
     assert paid.status_code == 201, paid.text
     payment = db_session.get(SalaryPayment, UUID(paid.json()["payment_id"]))
-    assert payment is not None and payment.is_test and payment.sender_name == "Demo Employer Ltd"
+    assert payment is not None and not payment.is_test
+    assert payment.sender_name == "Demo Employer Ltd"
     if paid.json()["split_execution_id"] is None:  # before the salary day: split by hand
         token = client.get("/api/v1/splits/run-now/preview").json()["preview_token"]
         ran = client.post(
@@ -106,3 +107,60 @@ def test_off_by_default_and_never_with_real_money(
     assert db_session.scalar(select(User.id).where(User.email == EMAIL)) is None
     with pytest.raises(ValueError, match="PAYOUTS_MODE=provider"):
         Settings(demo_account_enabled=True, payouts_mode="provider")
+
+
+def test_the_demo_password_works_on_an_existing_account(
+    client: TestClient, db_session: Session
+) -> None:
+    from app.core.security import hash_password
+
+    db_session.add(
+        User(email=EMAIL, first_name="A", last_name="B", password_hash=hash_password("other-pass1"))
+    )
+    db_session.commit()
+    # The account exists with another password: the demo password still signs in.
+    reply = login(client)
+    assert reply.status_code == 403 and reply.json()["error"]["code"] == "EMAIL_NOT_VERIFIED"
+
+
+def test_an_admin_can_start_the_demo_over(
+    client: TestClient, db_session: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("ADMIN_BOOTSTRAP_EMAIL", "ops@example.com")
+    monkeypatch.setenv("ADMIN_BOOTSTRAP_PASSWORD", "Bootstrap-pass-2026")
+    monkeypatch.setenv("ADMIN_IP_ALLOWLIST", "")
+    signed_in = client.post(
+        "/api/v1/admin/auth/sign-in",
+        json={"email": "ops@example.com", "password": "Bootstrap-pass-2026"},
+    )
+    assert signed_in.status_code == 200, signed_in.text
+    admin = {"Authorization": f"Bearer {signed_in.json()['access_token']}"}
+    assert client.get("/api/v1/admin/demo-account").status_code == 401
+
+    before = client.get("/api/v1/admin/demo-account", headers=admin).json()
+    assert before == {"enabled": True, "email": EMAIL, "account": None}
+
+    # The demo signs in and verifies its email: the account exists and a session is live.
+    login(client)
+    client.post("/api/v1/auth/verify-email/resend", json={"email": EMAIL})
+    verified = client.post("/api/v1/auth/verify-email", json={"email": EMAIL, "code": "000000"})
+    token = verified.json()["access_token"]
+    state = client.get("/api/v1/admin/demo-account", headers=admin).json()["account"]
+    assert state["email_verified"] is True and state["kyc_status"] == "not_started"
+    old_id = db_session.scalar(select(User.id).where(User.email == EMAIL))
+
+    reset = client.post("/api/v1/admin/demo-account/reset", headers=admin)
+    assert reset.status_code == 200, reset.text
+    assert reset.json()["account"] is None
+    # The old session ends, and the next sign-in starts a brand-new account at the email code.
+    me = client.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {token}"})
+    assert me.status_code == 401
+    again = login(client)
+    assert again.json()["error"]["code"] == "EMAIL_NOT_VERIFIED"
+    db_session.expire_all()
+    retired = db_session.get(User, old_id)
+    assert retired is not None and retired.status == "closed" and retired.email != EMAIL
+    assert db_session.scalar(select(User.id).where(User.email == EMAIL)) not in (None, old_id)
+
+    activity = client.get("/api/v1/admin/me/activity", headers=admin).json()
+    assert any(item["label"] == "Reset the demo account" for item in activity["items"])

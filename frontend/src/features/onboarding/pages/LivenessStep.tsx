@@ -91,6 +91,7 @@ export function LivenessStep() {
   if (isDemo && !demoPassed && !me.isLoading) {
     return (
       <DemoLivenessCheck
+        method={method}
         onPassed={() => {
           setDemoPassed(true)
           void open()
@@ -102,7 +103,7 @@ export function LivenessStep() {
 
   const cameraProblem =
     camera.state !== "idle" && camera.state !== "checking" && camera.state !== "granted" ? CAMERA_HELP[camera.state] : null
-  if (!cameraProblem && !start.isError) return <Opening message={isDemo ? "Confirming your liveness check…" : undefined} />
+  if (!cameraProblem && !start.isError) return <Opening message={isDemo ? "Submitting your verification…" : undefined} />
 
   return (
     <div className="flex w-full flex-col items-start gap-4 rounded-[20px] border border-[#e4e4e4] bg-[#fff] p-6 font-inter md:p-[70px]">

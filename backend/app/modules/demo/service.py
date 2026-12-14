@@ -22,7 +22,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.core.exceptions import AppError
-from app.core.security import hash_password
+from app.core.security import hash_password, verify_password
 from app.integrations.kyc.base import NormalizedDecision
 from app.modules.users.models import User
 
@@ -54,12 +54,19 @@ def code_for(user: User) -> str | None:
 
 def ensure_account(session: Session, email: str, password: str) -> None:
     """Creates the demo account on its first sign-in with the demo email and password. It starts
-    with its email unverified, so the sign-in continues at the email-code step (000000)."""
+    with its email unverified, so the sign-in continues at the email-code step (000000). An
+    existing account at the demo email takes the demo password."""
     settings = get_settings()
     if not is_demo_email(email) or password != settings.demo_account_password:
         return
     address = settings.demo_account_email.strip().lower()
-    if session.scalar(select(User.id).where(User.email == address)) is not None:
+    existing = session.scalar(select(User).where(User.email == address))
+    if existing is not None:
+        # The demo email belongs to the demo: if it was registered some other way, or the demo
+        # password was changed, the configured password is the one that works.
+        if not verify_password(password, existing.password_hash):
+            existing.password_hash = hash_password(password)
+            session.flush()
         return
     session.add(
         User(
@@ -110,3 +117,61 @@ def pay_salary(session: Session, user: User, amount_minor: int):  # type: ignore
         ),
     )
     return payment
+
+
+def _current(session: Session) -> User | None:
+    address = get_settings().demo_account_email.strip().lower()
+    return session.scalar(select(User).where(User.email == address))
+
+
+def status(session: Session) -> dict[str, object]:
+    """What the admin Settings page shows about the demo account. No account numbers."""
+    from app.modules.salary_account.service import get_account
+
+    settings = get_settings()
+    user = _current(session) if enabled() else None
+    account = get_account(session, user) if user is not None else None
+    return {
+        "enabled": enabled(),
+        "email": settings.demo_account_email.strip().lower(),
+        "account": None
+        if user is None
+        else {
+            "created_at": user.created_at,
+            "email_verified": user.email_verified_at is not None,
+            "kyc_status": user.kyc_status,
+            "salary_account_status": account.status if account else None,
+        },
+    }
+
+
+def reset(session: Session) -> bool:
+    """Starts the demo over: the current demo user is retired (closed, signed out everywhere, its
+    salary account closed and rules paused, and its email freed), so the next sign-in with the demo
+    email and password creates a brand-new account at the start of onboarding. Its records stay,
+    under the retired address, because ledger and audit history is never deleted. The caller
+    commits. False when there was no demo account to reset."""
+    from sqlalchemy import update
+
+    from app.modules.auth.service import sign_out_other_devices
+    from app.modules.salary_account.models import SalaryAccount
+    from app.modules.split_rules.models import SplitRule
+
+    if not enabled():
+        raise AppError("DEMO_DISABLED", "The demo account is turned off on this server.", 409)
+    user = _current(session)
+    if user is None:
+        return False
+    user.email = f"demo-reset-{uuid4().hex[:12]}@example.com"
+    user.status = "closed"
+    sign_out_other_devices(session, user, None)
+    session.execute(
+        update(SalaryAccount).where(SalaryAccount.user_id == user.id).values(status="closed")
+    )
+    session.execute(
+        update(SplitRule)
+        .where(SplitRule.user_id == user.id, SplitRule.status == "active")
+        .values(status="paused")
+    )
+    session.flush()
+    return True

@@ -14,6 +14,7 @@ import { errorMessage } from "@/lib/errors"
 
 import { changeAdminPassword, updateAdminMe } from "../api"
 import { checkPasswordPair, serverFields } from "../../auth/errors"
+import { DemoAccountSection } from "../components/DemoAccountSection"
 import { useAdminActivity, useAdminMe } from "../hooks"
 import type { AdminMe } from "../../auth/schemas"
 import { LoadMore, MutedTag, QueryBoundary } from "../../components/AdminUi"
@@ -56,6 +57,7 @@ function Settings() {
           <SettingsPanel className="lg:col-start-2 lg:row-span-2 lg:row-start-1">
             <PersonalDetails me={me} />
             <Security me={me} />
+            {me.permissions.includes("demo_manage") && <DemoAccountSection />}
           </SettingsPanel>
           <ActivityPanel />
         </div>

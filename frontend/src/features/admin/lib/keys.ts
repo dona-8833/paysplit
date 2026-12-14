@@ -8,6 +8,7 @@ export const adminKeys = {
   all: [ADMIN_KEY] as const,
   me: [ADMIN_KEY, "me"] as const,
   activity: [ADMIN_KEY, "me", "activity"] as const,
+  demoAccount: [ADMIN_KEY, "demo-account"] as const,
   overview: [ADMIN_KEY, "overview"] as const,
   users: (params: object) => [ADMIN_KEY, "users", "list", params] as const,
   user: (id: string) => [ADMIN_KEY, "users", id] as const,

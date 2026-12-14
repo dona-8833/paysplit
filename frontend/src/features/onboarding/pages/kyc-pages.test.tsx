@@ -346,7 +346,7 @@ describe("demo account liveness", () => {
 
   afterEach(() => vi.useRealTimers())
 
-  it("shows a live camera preview with prompts, releases the camera, then starts the approved session", async () => {
+  it("takes a selfie after the liveness prompts, then releases the camera and starts the approved session", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
     const stop = vi.fn()
     stubCamera(() => Promise.resolve({ getTracks: () => [{ stop }] } as unknown as MediaStream))
@@ -359,23 +359,43 @@ describe("demo account liveness", () => {
     renderAt("/kyc/liveness?method=bvn", <LivenessStep />)
 
     expect(await screen.findByLabelText("Camera preview")).toBeInTheDocument()
+    expect(screen.getByText("Step 1 of 1")).toBeInTheDocument()
     expect(await screen.findByText("Position your face inside the oval")).toBeInTheDocument()
-    expect(calls(fetchMock, "POST", "/kyc/sessions")).toHaveLength(0)
-
-    await vi.advanceTimersByTimeAsync(1400)
-    expect(await screen.findByText("Blink slowly")).toBeInTheDocument()
-
-    for (const next of ["Turn your head slightly to the left", "Now slightly to the right", "Hold still…"]) {
+    for (const next of ["Blink slowly", "Turn your head slightly to the left", "Now slightly to the right", "Hold still…"]) {
       await vi.advanceTimersByTimeAsync(1400)
       expect(await screen.findByText(next)).toBeInTheDocument()
     }
     await vi.advanceTimersByTimeAsync(1400)
-    expect(await screen.findByText("Liveness check complete")).toBeInTheDocument()
+    expect(await screen.findByText("Check your photo")).toBeInTheDocument()
+    expect(calls(fetchMock, "POST", "/kyc/sessions")).toHaveLength(0)
+
+    // Retake goes back to the prompts; nothing is sent until the photo is used.
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+    await user.click(screen.getByRole("button", { name: "Retake" }))
+    expect(await screen.findByText("Position your face inside the oval")).toBeInTheDocument()
+    for (let step = 0; step < 5; step++) await vi.advanceTimersByTimeAsync(1400)
+    await user.click(await screen.findByRole("button", { name: "Use photo and submit" }))
+    expect(await screen.findByText("Verification photos complete")).toBeInTheDocument()
     expect(stop).toHaveBeenCalled()
 
     await vi.advanceTimersByTimeAsync(700)
     await waitFor(() => expect(calls(fetchMock, "POST", "/kyc/sessions")).toHaveLength(1))
     expect(screen.queryByTitle("Identity verification with Didit")).not.toBeInTheDocument()
+  })
+
+  it("photographs a passport's photo page before the selfie", async () => {
+    stubCamera(() => Promise.resolve(fakeStream()))
+    stubScreen(false)
+    serve({ ...baseRoutes, "GET /auth/me": demoMe })
+    renderAt("/kyc/liveness?method=passport", <LivenessStep />)
+
+    expect(await screen.findByRole("heading", { name: "Photo page of your passport" })).toBeInTheDocument()
+    expect(screen.getByText("Step 1 of 2")).toBeInTheDocument()
+    const user = userEvent.setup()
+    await user.click(await screen.findByRole("button", { name: "Take photo" }))
+    await user.click(screen.getByRole("button", { name: "Use photo" }))
+    expect(await screen.findByRole("heading", { name: "Selfie and liveness check" })).toBeInTheDocument()
+    expect(screen.getByText("Step 2 of 2")).toBeInTheDocument()
   })
 
   it("explains a camera problem and can carry on without the camera", async () => {

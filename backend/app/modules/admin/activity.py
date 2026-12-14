@@ -36,6 +36,7 @@ LABELS: dict[str, tuple[str, str]] = {
     "admin.payin_cancelled": ("Cancelled a test salary pay-in", "success"),
     "admin.payin_checked": ("Checked a pay-in with the provider", "success"),
     "admin.payin_split": ("Split a test salary pay-in", "success"),
+    "admin.demo_account_reset": ("Reset the demo account", "success"),
 }
 
 

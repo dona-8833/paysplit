@@ -14,6 +14,7 @@ export const PERMISSIONS = [
   "payins_manage",
   "users_kyc_recheck",
   "self_manage",
+  "demo_manage",
 ] as const
 
 export type Permission = (typeof PERMISSIONS)[number]

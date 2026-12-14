@@ -31,6 +31,7 @@ Permission = Literal[
     "payins_create",
     "payins_manage",
     "self_manage",
+    "demo_manage",
 ]
 
 READ_PERMISSIONS: tuple[Permission, ...] = (
@@ -46,7 +47,7 @@ READ_PERMISSIONS: tuple[Permission, ...] = (
     "users_kyc_recheck",
 )
 ROLE_PERMISSIONS: dict[str, tuple[Permission, ...]] = {
-    "admin": (*READ_PERMISSIONS, "payins_create", "payins_manage"),
+    "admin": (*READ_PERMISSIONS, "payins_create", "payins_manage", "demo_manage"),
     "support": READ_PERMISSIONS,
 }
 ROLE_LABELS = {"admin": "Administrator", "support": "Support"}

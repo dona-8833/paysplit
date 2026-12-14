@@ -25,12 +25,20 @@ const me = {
   session: { idle_timeout_seconds: 1800, absolute_expires_at: "2030-01-01T00:00:00Z" },
 }
 
-function serve() {
+const demoAccount = {
+  enabled: true,
+  email: "test@gmail.com",
+  account: { created_at: "2026-12-01T10:00:00Z", email_verified: true, kyc_status: "approved", salary_account_status: "active" },
+}
+
+function serve(admin: typeof me = me) {
   const fetchMock = mockFetch()
   fetchMock.mockImplementation(async (input, init) => {
     const url = new URL(String(input))
     const method = init?.method ?? "GET"
-    if (url.pathname.endsWith("/admin/me") && method === "GET") return jsonResponse(200, me)
+    if (url.pathname.endsWith("/admin/me") && method === "GET") return jsonResponse(200, admin)
+    if (url.pathname.endsWith("/admin/demo-account") && method === "GET") return jsonResponse(200, demoAccount)
+    if (url.pathname.endsWith("/admin/demo-account/reset") && method === "POST") return jsonResponse(200, { ...demoAccount, account: null })
     if (url.pathname.endsWith("/admin/me") && method === "PATCH") return jsonResponse(200, { ...me, ...JSON.parse(String(init?.body)) })
     if (url.pathname.endsWith("/activity")) return jsonResponse(200, { items: [], next_cursor: null })
     if (url.pathname.endsWith("/sign-out")) return new Response(null, { status: 204 })
@@ -92,5 +100,30 @@ describe("admin settings (Figma admin Setting)", () => {
     await userEvent.click(screen.getByRole("button", { name: "Change password" }))
     expect(await screen.findByText(/match/i)).toBeInTheDocument()
     expect(fetchMock.mock.calls.some(([input]) => String(input).includes("/password"))).toBe(false)
+  })
+
+  it("hides the demo account from admins who can't manage it", async () => {
+    serve()
+    renderRoutes(routes, "/admin/settings")
+    await screen.findByRole("heading", { level: 1, name: "Setting" })
+    expect(screen.queryByText("Demo account")).toBeNull()
+  })
+
+  it("resets the demo account after confirming", async () => {
+    const fetchMock = serve({ ...me, permissions: ["self_manage", "demo_manage"] })
+    renderRoutes(routes, "/admin/settings")
+
+    expect(await screen.findByText("Demo account")).toBeInTheDocument()
+    expect(await screen.findByText("Approved")).toBeInTheDocument()
+    expect(screen.getByText("Open")).toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole("button", { name: "Reset demo account" }))
+    const dialog = await screen.findByRole("dialog")
+    await userEvent.click(within(dialog).getByRole("button", { name: "Reset demo account" }))
+
+    expect(await screen.findByText("Demo account reset. The next sign-in starts from the beginning.")).toBeInTheDocument()
+    expect(screen.getByText("Fresh: created at the next sign-in")).toBeInTheDocument()
+    const resets = fetchMock.mock.calls.filter(([input]) => String(input).endsWith("/admin/demo-account/reset"))
+    expect(resets).toHaveLength(1)
   })
 })
