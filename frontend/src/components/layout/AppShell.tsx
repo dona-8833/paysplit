@@ -10,6 +10,7 @@ import { UnreadBanner } from "@/features/inbox/components/UnreadBanner"
 import { NotificationsPanelContext } from "@/features/inbox/hooks"
 import { ClosureBanner } from "@/features/settings/components/ClosureBanner"
 import { SystemStatusBanner } from "@/features/system/SystemStatusBanner"
+import { TestAccountBanner } from "@/features/demo/TestAccountBanner"
 import { Avatar } from "@/components/common/Avatar"
 import { ProfileMenu } from "./ProfileMenu"
 
@@ -188,6 +189,7 @@ export function AppShell() {
     <NotificationsPanelContext.Provider value={notificationsPanel}>
       <div className="flex min-h-screen flex-col bg-[#fbfdff] font-inter text-[#171918] [color-scheme:light]">
         <TopBar />
+        <TestAccountBanner />
         <ClosureBanner />
         <SystemStatusBanner />
         <UnreadBanner />

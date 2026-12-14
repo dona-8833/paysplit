@@ -1,4 +1,4 @@
-import { screen, waitFor } from "@testing-library/react"
+import { screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
 
@@ -7,7 +7,7 @@ import { ALLOWED, makeOnboarding } from "@/test/fixtures/onboarding"
 import { makeSalaryAccount } from "@/test/fixtures/salary-account"
 import { jsonResponse, renderRoute, serveApi } from "@/test/render"
 
-import { PaySalaryCard } from "./PaySalaryCard"
+import { TestAccountBanner } from "./TestAccountBanner"
 
 const ok = (body: unknown, status = 200) => jsonResponse(status, body)
 const me = (isDemo: boolean) =>
@@ -17,8 +17,8 @@ const onboarding = ok(makeOnboarding({ capabilities: { request_salary_account: A
 beforeEach(() => setAccessToken("jwt"))
 afterEach(() => clearAccessToken())
 
-describe("Pay salary (demo account)", () => {
-  it("pays a test salary into the salary account", async () => {
+describe("test account banner", () => {
+  it("marks the test account and pays a test salary from a dialog", async () => {
     const user = userEvent.setup()
     const fetchMock = serveApi({
       "GET /auth/me": me(true),
@@ -26,23 +26,38 @@ describe("Pay salary (demo account)", () => {
       "GET /salary-account": ok(makeSalaryAccount({ status: "active" })),
       "POST /demo/pay-salary": ok({ payment_id: "p1", amount_minor: 500_000_00, split_execution_id: null }, 201),
     })
-    renderRoute("/", <PaySalaryCard />)
-    await user.type(await screen.findByLabelText("Amount (₦)"), "500,000")
-    await user.click(screen.getByRole("button", { name: "Pay salary" }))
+    renderRoute("/", <TestAccountBanner />)
+    const banner = await screen.findByRole("region", { name: "Test account" })
+    await user.click(await within(banner).findByRole("button", { name: "Pay salary" }))
+
+    const dialog = await screen.findByRole("dialog")
+    await user.type(within(dialog).getByLabelText("Amount (₦)"), "500,000")
+    await user.click(within(dialog).getByRole("button", { name: "Pay salary" }))
     await waitFor(() => {
       const call = fetchMock.mock.calls.find(([url, init]) => String(url).endsWith("/demo/pay-salary") && init?.method === "POST")
       expect(call && JSON.parse(String((call[1] as RequestInit).body))).toEqual({ amount_minor: 500_000_00 })
     })
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
   })
 
-  it("is not shown to other accounts", async () => {
+  it("asks for the salary account first, before it's open", async () => {
     serveApi({
-      "GET /auth/me": me(false),
+      "GET /auth/me": me(true),
       "GET /me/onboarding": onboarding,
-      "GET /salary-account": ok(makeSalaryAccount({ status: "active" })),
+      "GET /salary-account": ok(makeSalaryAccount({ status: "pending" })),
     })
-    const { container } = renderRoute("/", <PaySalaryCard />)
+    renderRoute("/", <TestAccountBanner />)
+    expect(await screen.findByText(/Open your salary account to pay yourself a salary/)).toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: "Pay salary" })).toBeNull()
+  })
+
+  it("is not shown to real accounts", async () => {
+    const fetchMock = serveApi({ "GET /auth/me": me(false), "GET /me/onboarding": onboarding })
+    const { container } = renderRoute("/", <TestAccountBanner />)
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled())
     await new Promise((resolve) => setTimeout(resolve, 50))
     expect(container).toBeEmptyDOMElement()
+    // A real account doesn't even load the salary account for it.
+    expect(fetchMock.mock.calls.some(([url]) => String(url).endsWith("/salary-account"))).toBe(false)
   })
 })

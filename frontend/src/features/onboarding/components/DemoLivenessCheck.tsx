@@ -73,6 +73,13 @@ export function DemoLivenessCheck({ method, onPassed }: { method: string; onPass
   useEffect(() => {
     passedRef.current = onPassed
   })
+  // Reported once, whether by the timer, "I've finished" or "Continue without camera".
+  const reported = useRef(false)
+  const finish = () => {
+    if (reported.current) return
+    reported.current = true
+    passedRef.current()
+  }
 
   const shot = shots[index]
   const selfie = shot.kind === "selfie"
@@ -159,7 +166,7 @@ export function DemoLivenessCheck({ method, onPassed }: { method: string; onPass
   // Let the green tick show for a moment before moving on.
   useEffect(() => {
     if (stage !== "done") return
-    const timer = window.setTimeout(() => passedRef.current(), STEP_MS / 2)
+    const timer = window.setTimeout(finish, STEP_MS / 2)
     return () => window.clearTimeout(timer)
   }, [stage])
 
@@ -186,7 +193,7 @@ export function DemoLivenessCheck({ method, onPassed }: { method: string; onPass
           >
             Try again
           </Button>
-          <Button type="button" variant="light-outline" onClick={() => passedRef.current()}>
+          <Button type="button" variant="light-outline" onClick={finish}>
             Continue without camera (demo)
           </Button>
         </div>
@@ -206,89 +213,101 @@ export function DemoLivenessCheck({ method, onPassed }: { method: string; onPass
             : "Place it inside the frame, in good light, then take the photo"
   const progress = Math.round(((index + (stage === "review" || stage === "done" ? 1 : 0)) / shots.length) * 100)
 
+  // The same frame and footer as Didit's window (DiditLauncher), so the step looks like the real one.
   return (
-    <div className="flex w-full flex-col items-center gap-5 rounded-[20px] border border-[#e4e4e4] bg-[#fff] p-6 font-inter md:p-10">
-      <div className="flex flex-col items-center gap-1 text-center">
-        <p className="text-xs leading-4 font-medium text-[#727272]">
-          Step {index + 1} of {shots.length}
-        </p>
-        <h2 className="text-lg leading-7 font-semibold text-ink-900">{stage === "done" ? "All done" : shot.title}</h2>
-      </div>
-
+    <div className="flex w-full flex-col gap-3">
       <div
-        className={`relative w-full overflow-hidden rounded-[20px] bg-[#111] ${selfie ? "aspect-[3/4] max-w-[320px]" : "aspect-[4/3] max-w-[360px]"}`}
+        role="group"
+        aria-label="Identity verification"
+        className="flex h-[min(760px,80dvh)] w-full flex-col items-center justify-center gap-5 overflow-y-auto rounded-[20px] border border-[#e4e4e4] bg-[#fff] p-6 font-inter md:p-10"
       >
-        <video
-          ref={videoRef}
-          autoPlay
-          playsInline
-          muted
-          aria-label="Camera preview"
-          className={`size-full object-cover ${selfie ? "-scale-x-100" : ""}`}
-        />
-        {stage === "review" &&
-          (photo ? (
-            <img src={photo} alt="Your photo" className="absolute inset-0 size-full object-cover" />
-          ) : (
-            <div className="absolute inset-0 flex items-center justify-center bg-[#222] text-sm text-white">Photo taken</div>
-          ))}
-        {stage === "aim" &&
-          (selfie ? (
-            // Oval face guide; everything outside it is dimmed.
-            <div
-              aria-hidden="true"
-              className="absolute top-1/2 left-1/2 h-[62%] w-[66%] -translate-x-1/2 -translate-y-1/2 rounded-[50%] border-[3px] border-white shadow-[0_0_0_9999px_rgba(0,0,0,0.45)]"
-            />
-          ) : (
-            // ID card frame.
-            <div
-              aria-hidden="true"
-              className="absolute top-1/2 left-1/2 aspect-[1.586] w-[82%] -translate-x-1/2 -translate-y-1/2 rounded-[14px] border-[3px] border-white shadow-[0_0_0_9999px_rgba(0,0,0,0.45)]"
-            />
-          ))}
-        {stage === "done" && (
-          <div className="absolute inset-0 flex items-center justify-center bg-[#111]/80">
-            <CheckCircle2 aria-hidden="true" className="size-14 text-[#0f9d3a]" />
+        <div className="flex flex-col items-center gap-1 text-center">
+          <p className="text-xs leading-4 font-medium text-[#727272]">
+            Step {index + 1} of {shots.length}
+          </p>
+          <h2 className="text-lg leading-7 font-semibold text-ink-900">{stage === "done" ? "All done" : shot.title}</h2>
+        </div>
+
+        <div
+          className={`relative w-full overflow-hidden rounded-[20px] bg-[#111] ${selfie ? "aspect-[3/4] max-w-[320px]" : "aspect-[4/3] max-w-[360px]"}`}
+        >
+          <video
+            ref={videoRef}
+            autoPlay
+            playsInline
+            muted
+            aria-label="Camera preview"
+            className={`size-full object-cover ${selfie ? "-scale-x-100" : ""}`}
+          />
+          {stage === "review" &&
+            (photo ? (
+              <img src={photo} alt="Your photo" className="absolute inset-0 size-full object-cover" />
+            ) : (
+              <div className="absolute inset-0 flex items-center justify-center bg-[#222] text-sm text-white">Photo taken</div>
+            ))}
+          {stage === "aim" &&
+            (selfie ? (
+              // Oval face guide; everything outside it is dimmed.
+              <div
+                aria-hidden="true"
+                className="absolute top-1/2 left-1/2 h-[62%] w-[66%] -translate-x-1/2 -translate-y-1/2 rounded-[50%] border-[3px] border-white shadow-[0_0_0_9999px_rgba(0,0,0,0.45)]"
+              />
+            ) : (
+              // ID card frame.
+              <div
+                aria-hidden="true"
+                className="absolute top-1/2 left-1/2 aspect-[1.586] w-[82%] -translate-x-1/2 -translate-y-1/2 rounded-[14px] border-[3px] border-white shadow-[0_0_0_9999px_rgba(0,0,0,0.45)]"
+              />
+            ))}
+          {stage === "done" && (
+            <div className="absolute inset-0 flex items-center justify-center bg-[#111]/80">
+              <CheckCircle2 aria-hidden="true" className="size-14 text-[#0f9d3a]" />
+            </div>
+          )}
+          {flash && <div aria-hidden="true" className="absolute inset-0 bg-white" />}
+        </div>
+
+        <p role="status" aria-live="polite" className="min-h-6 text-center text-base leading-6 font-medium text-ink-900">
+          {status}
+        </p>
+
+        {stage === "aim" && !selfie && (
+          <Button type="button" variant="brand" onClick={takePhoto}>
+            <Camera aria-hidden="true" className="size-4" />
+            Take photo
+          </Button>
+        )}
+        {stage === "review" && (
+          <div className="flex flex-wrap items-center justify-center gap-3">
+            <Button type="button" variant="light-outline" onClick={retake}>
+              <RotateCcw aria-hidden="true" className="size-4" />
+              Retake
+            </Button>
+            <Button type="button" variant="brand" onClick={accept}>
+              {index < shots.length - 1 ? "Use photo" : "Use photo and submit"}
+            </Button>
           </div>
         )}
-        {flash && <div aria-hidden="true" className="absolute inset-0 bg-white" />}
-      </div>
 
-      <p role="status" aria-live="polite" className="min-h-6 text-center text-base leading-6 font-medium text-ink-900">
-        {status}
-      </p>
-
-      {stage === "aim" && !selfie && (
-        <Button type="button" variant="brand" onClick={takePhoto}>
-          <Camera aria-hidden="true" className="size-4" />
-          Take photo
-        </Button>
-      )}
-      {stage === "review" && (
-        <div className="flex flex-wrap items-center justify-center gap-3">
-          <Button type="button" variant="light-outline" onClick={retake}>
-            <RotateCcw aria-hidden="true" className="size-4" />
-            Retake
-          </Button>
-          <Button type="button" variant="brand" onClick={accept}>
-            {index < shots.length - 1 ? "Use photo" : "Use photo and submit"}
-          </Button>
+        <div
+          role="progressbar"
+          aria-label="Verification progress"
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={progress}
+          className="h-1.5 w-full max-w-[320px] overflow-hidden rounded-full bg-[#eef0f3]"
+        >
+          <div className="h-full rounded-full bg-blue-500 transition-[width] duration-500" style={{ width: `${progress}%` }} />
         </div>
-      )}
-
-      <div
-        role="progressbar"
-        aria-label="Verification progress"
-        aria-valuemin={0}
-        aria-valuemax={100}
-        aria-valuenow={progress}
-        className="h-1.5 w-full max-w-[320px] overflow-hidden rounded-full bg-[#eef0f3]"
-      >
-        <div className="h-full rounded-full bg-blue-500 transition-[width] duration-500" style={{ width: `${progress}%` }} />
+        <p className="max-w-[360px] text-center text-xs leading-4 text-[#727272]">
+          Photos stay on this device and aren&apos;t uploaded or stored.
+        </p>
       </div>
-      <p className="max-w-[360px] text-center text-xs leading-4 text-[#727272]">
-        Demo account: photos stay on this device and aren&apos;t uploaded or stored.
-      </p>
+      <div className="flex flex-wrap items-center justify-end gap-3 px-1 font-inter text-sm">
+        <Button type="button" variant="light-outline" disabled={stage !== "done"} onClick={finish}>
+          I&apos;ve finished
+        </Button>
+      </div>
     </div>
   )
 }

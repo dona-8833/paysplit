@@ -20,14 +20,14 @@ function startErrorMessage(error: unknown) {
   return error.message
 }
 
-function Opening({ message = "Opening the secure verification window…" }: { message?: string }) {
+function Opening() {
   return (
     <div
       role="status"
       className="flex min-h-[420px] flex-col items-center justify-center gap-3 rounded-[20px] border border-[#e4e4e4] bg-[#fff] p-6 font-inter"
     >
       <span aria-hidden="true" className="size-8 animate-spin rounded-full border-2 border-blue-500 border-t-transparent" />
-      <p className="text-base leading-6 text-ink-900">{message}</p>
+      <p className="text-base leading-6 text-ink-900">Opening the secure verification window…</p>
     </div>
   )
 }
@@ -103,7 +103,7 @@ export function LivenessStep() {
 
   const cameraProblem =
     camera.state !== "idle" && camera.state !== "checking" && camera.state !== "granted" ? CAMERA_HELP[camera.state] : null
-  if (!cameraProblem && !start.isError) return <Opening message={isDemo ? "Submitting your verification…" : undefined} />
+  if (!cameraProblem && !start.isError) return <Opening />
 
   return (
     <div className="flex w-full flex-col items-start gap-4 rounded-[20px] border border-[#e4e4e4] bg-[#fff] p-6 font-inter md:p-[70px]">
