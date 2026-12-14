@@ -86,6 +86,20 @@ def test_activation_needs_confirmation_and_completes_onboarding(api: TestClient)
     assert step(api, "first_rule")["status"] == "complete"
 
 
+def test_deleting_every_rule_keeps_onboarding_done(api: TestClient) -> None:
+    # A draft alone doesn't count: only a rule that was activated.
+    wallet_id = new_wallet(api)["id"]
+    draft = new_rule(api, wallet_id)
+    assert api.delete(f"/api/v1/split-rules/{draft['id']}").status_code == 204
+    assert step(api, "first_rule")["status"] == "action_required"
+
+    rule = new_rule(api, wallet_id)
+    activate(api, rule["id"])
+    assert api.delete(f"/api/v1/split-rules/{rule['id']}").status_code == 204
+    assert api.get("/api/v1/split-rules").json() == []
+    assert step(api, "first_rule")["status"] == "complete"
+
+
 def test_activation_is_restricted_before_kyc_but_drafts_are_allowed(
     client: TestClient, db_session: Session
 ) -> None:

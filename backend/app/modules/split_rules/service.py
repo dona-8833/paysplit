@@ -164,6 +164,20 @@ def has_active_rule(session: Session, user_id: UUID) -> bool:
     return session.scalar(_live(user_id).where(SplitRule.status == "active").limit(1)) is not None
 
 
+def has_activated_rule(session: Session, user_id: UUID) -> bool:
+    """Whether the user has ever activated a split rule, even one since paused or deleted. The
+    first_rule onboarding step stays done once it was done: deleting rules later doesn't send the
+    user back to setup."""
+    return (
+        session.scalar(
+            select(SplitRule.id)
+            .where(SplitRule.user_id == user_id, SplitRule.activated_at.is_not(None))
+            .limit(1)
+        )
+        is not None
+    )
+
+
 # Changes
 
 

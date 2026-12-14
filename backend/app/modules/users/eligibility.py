@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 
 from app.modules.kyc.models import KycVerification
 from app.modules.salary_account.models import SalaryAccount
-from app.modules.split_rules.service import has_active_rule
+from app.modules.split_rules.service import has_activated_rule, has_active_rule
 from app.modules.users.models import AccountClosureRequest, User
 
 
@@ -267,7 +267,8 @@ def build_snapshot(session: Session, user: User) -> EligibilitySnapshot:
         identity_status=verification.identity_status if verification else "not_started",
         liveness_status=verification.liveness_status if verification else "not_started",
         salary_account_status=salary_account.status if salary_account else None,
-        has_active_rule=has_active_rule(session, user.id),
+        # Set up once is enough: deleting every rule later doesn't reopen onboarding.
+        has_active_rule=has_active_rule(session, user.id) or has_activated_rule(session, user.id),
         expected_salary_day=user.expected_salary_day,
         closing=session.scalar(
             select(AccountClosureRequest.id).where(
