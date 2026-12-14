@@ -155,11 +155,12 @@ def record_credit(
 
 
 def ingest(
-    session: Session, account: SalaryAccount, credit: InboundCredit
+    session: Session, account: SalaryAccount, credit: InboundCredit, *, trigger: str | None = None
 ) -> tuple[SalaryPayment, bool]:
     """Records a verified credit, links it to an open admin pay-in, then splits it automatically.
 
-    The caller commits.
+    `trigger` names the split's trigger when the caller knows it ("demo" for the demo account's
+    test salary). The caller commits.
     """
     run = find_open_run(session, account.user_id, credit.amount_minor, credit.narration)
     payment, created = record_credit(session, account, credit, run)
@@ -176,7 +177,10 @@ def ingest(
             payment.confirmed_at or payment.received_at,
         )
         splits_service.on_salary_confirmed(
-            session, user, payment, trigger="admin" if run is not None else "automatic"
+            session,
+            user,
+            payment,
+            trigger=trigger or ("admin" if run is not None else "automatic"),
         )
     if run is not None:
         from app.modules.admin.payins import close_if_finished

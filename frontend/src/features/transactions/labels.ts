@@ -87,6 +87,8 @@ export const TRIGGER_LABELS: Record<string, string> = {
   automatic: "Automatic",
   manual: "Run Now",
   admin: "Started by PaySplit (test)",
+  // The demo account's test salary: split on arrival, like a real automatic split.
+  demo: "Automatic",
 }
 
 export function triggerLabel(trigger: string) {

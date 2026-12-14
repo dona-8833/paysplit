@@ -31,6 +31,8 @@ class PaySalaryResponse(BaseModel):
     payment_id: str
     amount_minor: int
     split_execution_id: str | None
+    # Why it wasn't split on arrival (e.g. NO_ACTIVE_RULES); null when it was.
+    split_skipped_reason: str | None = None
 
 
 @router.post("/pay-salary", response_model=PaySalaryResponse, status_code=201)
@@ -47,6 +49,9 @@ def pay_salary(
         payment_id=str(payment.id),
         amount_minor=payment.amount_minor,
         split_execution_id=str(payment.split_execution_id) if payment.split_execution_id else None,
+        split_skipped_reason=None
+        if payment.split_execution_id
+        else payment.auto_split_skipped_reason,
     )
 
 

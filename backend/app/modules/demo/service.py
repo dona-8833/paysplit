@@ -115,6 +115,8 @@ def pay_salary(session: Session, user: User, amount_minor: int):  # type: ignore
             narration="Salary",
             paid_at=datetime.now(UTC),
         ),
+        # Splits straight away, every time: the point of paying a test salary is to see it split.
+        trigger="demo",
     )
     return payment
 

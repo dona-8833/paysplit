@@ -393,18 +393,23 @@ def on_salary_confirmed(
 
     Once a month: the first credit on or after the customer's salary day splits; credits before
     it (BEFORE_SALARY_DAY) and after the month's split (CYCLE_ALREADY_SPLIT) wait for Run Now.
-    Admin test pay-ins split whatever the date. When `payment` is given, the reason a split
-    didn't run is kept on it. Never raises: what can't be split now stays in the salary account
-    for Run Now. The caller commits.
+    Admin test pay-ins split whatever the date; the demo account's test salary ("demo") splits
+    every time, whatever the date or how often it's paid this month. When `payment` is given, the
+    reason a split didn't run is kept on it. Never raises: what can't be split now stays in the
+    salary account for Run Now. The caller commits.
     """
     reason: str | None = None
     if not can_execute_for(session, user).allowed:
         reason = "NOT_ELIGIBLE"
     elif not rules.active_rules(session, user.id):
         reason = "NO_ACTIVE_RULES"
-    elif payment is not None and trigger != "admin" and before_salary_day(user, payment):
+    elif payment is not None and trigger == "automatic" and before_salary_day(user, payment):
         reason = "BEFORE_SALARY_DAY"
-    elif payment is not None and cycle_already_split(session, user.id, pay_cycle(payment)):
+    elif (
+        payment is not None
+        and trigger != "demo"
+        and cycle_already_split(session, user.id, pay_cycle(payment))
+    ):
         reason = "CYCLE_ALREADY_SPLIT"
     if reason is not None:
         if payment is not None:

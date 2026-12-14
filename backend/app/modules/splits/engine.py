@@ -305,6 +305,10 @@ def _check_allowed(session: Session, user: User, trigger: str) -> None:
     assert_allowed(check_financial_action(session, user, action))
 
 
+def _as_utc(value: datetime) -> datetime:
+    return value if value.tzinfo is not None else value.replace(tzinfo=UTC)
+
+
 def execute(
     session: Session,
     user: User,
@@ -342,7 +346,8 @@ def execute(
 
     execution_id = uuid4()
     executed_at = now()
-    latest = max((p.confirmed_at or p.received_at for p in payments), default=executed_at)
+    # As UTC: SQLite hands back naive datetimes, while payments made in this session are aware.
+    latest = max((_as_utc(p.confirmed_at or p.received_at) for p in payments), default=executed_at)
     execution = SplitExecution(
         id=execution_id,
         user_id=user.id,

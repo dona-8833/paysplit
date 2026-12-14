@@ -13,7 +13,19 @@ import { formatNairaWhole } from "@/lib/format"
 import { parseNairaToKobo } from "@/lib/money"
 import { toast } from "@/lib/toast"
 
-type PaySalaryResult = { payment_id: string; amount_minor: number; split_execution_id: string | null }
+type PaySalaryResult = {
+  payment_id: string
+  amount_minor: number
+  split_execution_id: string | null
+  split_skipped_reason?: string | null
+}
+
+function paidMessage(paid: PaySalaryResult) {
+  const amount = formatNairaWhole(paid.amount_minor)
+  if (paid.split_execution_id) return `${amount} salary received and split by your rules.`
+  if (paid.split_skipped_reason === "NO_ACTIVE_RULES") return `${amount} salary received. Activate a split rule to split your salary.`
+  return `${amount} salary received. Use Run Now to split it.`
+}
 
 function paySalary(amountMinor: number) {
   return api.post<PaySalaryResult>("/demo/pay-salary", { amount_minor: amountMinor })
@@ -38,11 +50,7 @@ function PaySalaryDialog({ onClose }: { onClose: () => void }) {
       const paid = await pay.mutateAsync(parsed.minor)
       // Everything money touches may have changed: balances, history, splits, wallets.
       await queryClient.invalidateQueries()
-      toast({
-        message: paid.split_execution_id
-          ? `${formatNairaWhole(paid.amount_minor)} salary received and split by your rules.`
-          : `${formatNairaWhole(paid.amount_minor)} salary received. Use Run Now to split it.`,
-      })
+      toast({ message: paidMessage(paid) })
       onClose()
     } catch (failure) {
       setError(errorMessage(failure))

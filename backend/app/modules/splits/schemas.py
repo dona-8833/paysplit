@@ -21,7 +21,8 @@ class ExecutionSummaryOut(BaseModel):
     id: UUID
     reference: str
     # "admin": started by an admin test pay-in (FR-32); shown as "Started by PaySplit (test)".
-    trigger: Literal["automatic", "manual", "admin"]
+    # "demo": the demo account's test salary, split on arrival; shown as "Automatic".
+    trigger: Literal["automatic", "manual", "admin", "demo"]
     executed_at: datetime
     pay_cycle: str | None
     salary_amount_minor: int

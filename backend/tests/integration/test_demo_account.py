@@ -50,7 +50,12 @@ def test_the_demo_journey_from_sign_in_to_a_split(client: TestClient, db_session
     account = client.get("/api/v1/salary-account").json()
     assert (account["status"], account["is_test"]) == ("active", False), account
 
-    # A wallet rule, a test salary, and Run Now splits it.
+    # Without an active rule the salary just lands, and says why it wasn't split.
+    unsplit = client.post("/api/v1/demo/pay-salary", json={"amount_minor": 10_000_00})
+    assert unsplit.json()["split_execution_id"] is None
+    assert unsplit.json()["split_skipped_reason"] == "NO_ACTIVE_RULES"
+
+    # With a rule, every test salary splits on arrival: whatever the date, however many this month.
     wallet = client.post("/api/v1/wallets", json={"name": "Savings", "category": "savings"}).json()
     rule = client.post(
         "/api/v1/split-rules",
@@ -64,22 +69,19 @@ def test_the_demo_journey_from_sign_in_to_a_split(client: TestClient, db_session
         },
     ).json()
     client.post(f"/api/v1/split-rules/{rule['id']}/activate", json={"confirm": True})
-    paid = client.post("/api/v1/demo/pay-salary", json={"amount_minor": 200_000_00})
-    assert paid.status_code == 201, paid.text
-    payment = db_session.get(SalaryPayment, UUID(paid.json()["payment_id"]))
-    assert payment is not None and not payment.is_test
-    assert payment.sender_name == "Demo Employer Ltd"
-    if paid.json()["split_execution_id"] is None:  # before the salary day: split by hand
-        token = client.get("/api/v1/splits/run-now/preview").json()["preview_token"]
-        ran = client.post(
-            "/api/v1/splits/run-now",
-            json={"preview_token": token},
-            headers={"Idempotency-Key": "run-1"},
-        )
-        assert ran.status_code == 200, ran.text
-    assert client.get(f"/api/v1/wallets/{wallet['id']}").json()["available_balance_minor"] == (
-        50_000_00
-    )
+    for paid_count in (1, 2):
+        paid = client.post("/api/v1/demo/pay-salary", json={"amount_minor": 200_000_00})
+        assert paid.status_code == 201, paid.text
+        assert paid.json()["split_execution_id"] is not None, paid.json()
+        assert paid.json()["split_skipped_reason"] is None
+        payment = db_session.get(SalaryPayment, UUID(paid.json()["payment_id"]))
+        assert payment is not None and not payment.is_test
+        assert payment.sender_name == "Demo Employer Ltd"
+        balance = client.get(f"/api/v1/wallets/{wallet['id']}").json()["available_balance_minor"]
+        assert balance == 50_000_00 * paid_count
+    history = client.get("/api/v1/splits/executions").json()
+    items = history["items"] if isinstance(history, dict) else history
+    assert {item["trigger"] for item in items} == {"demo"}
 
 
 def test_other_accounts_cannot_pay_themselves(client: TestClient, db_session: Session) -> None:
