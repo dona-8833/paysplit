@@ -232,7 +232,7 @@ export function WalletsTab({ userId }: { userId: string }) {
           ))}
         </section>
       )}
-      <TransactionHistoryPanel title="All Wallet Activity" filters={{}} scopes={WALLET_SCOPES} source={source} emptyMessage="No money has moved in or out of wallets yet." />
+      <TransactionHistoryPanel title="All Wallet Activity" filters={{}} scopes={WALLET_SCOPES} perspective="wallet" source={source} emptyMessage="No money has moved in or out of wallets yet." />
     </Frame>
   )
 }

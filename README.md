@@ -11,7 +11,22 @@ PaySplit is a salary-splitting app for people paid in Nigeria. A customer signs 
 - **Frontend:** https://paysplitv1.vercel.app/
 - **Backend API:** `https://paysplit-ozws.onrender.com` (the API origin allowed in the CSP in [`frontend/vercel.json`](frontend/vercel.json)), with routes under `/api/v1`
 - **Health check:** `https://paysplit-ozws.onrender.com/health/db` (runs `SELECT now(), version()`; see [`health.py`](backend/app/api/health.py))
-- **Demo video:** _TODO: add the demo video link_
+- **Demo video:** [`docs/demo/paysplit-demo.webm`](docs/demo/paysplit-demo.webm), a narrated two-minute walkthrough of the test account. It covers sign-in, the email code, profile, the camera identity check, the setup checklist, paying a salary that splits at once, and the transactions, wallets and split rules pages. It is a WebM file (about 25 MB): on GitHub, open it and choose **View raw** to play or download it in the browser.
+- **Test account:** sign in with `test@gmail.com` / `test` (see [Test (demo) account](#test-demo-account)). It is on only where the backend sets `DEMO_ACCOUNT_ENABLED=true`.
+
+### Test (demo) account
+
+The test account is a real customer account with three shortcuts, so the whole journey can be shown without a bank, an identity provider or real money ([`demo/service.py`](backend/app/modules/demo/service.py)):
+
+- **Email code:** always `000000`. Nothing is ever emailed to the test address.
+- **Identity check:** the same screens as a real customer (profile, region and ID type, then the verification window). The camera opens and takes the ID photo(s) and a selfie with liveness prompts. The photos stay in the browser and are never uploaded, and the check is approved at once.
+- **Pay salary:** a yellow **Test account** banner, the only visible difference from a real account, credits the salary account like an employer would. Each test salary splits straight away by the active rules, whatever the date.
+
+Everything else (salary account, wallets, beneficiaries, split rules, Run Now, transactions, receipts and settings) is the real app.
+
+- **Creating it:** signing in with the test email and password creates the account the first time. It then continues at the email code, like a new signup. It can also be created through **Sign up** with the test email.
+- **Resetting it:** in the admin console, **Settings → Demo account → Reset demo account** (administrators only) closes the current test account and signs it out everywhere. The next sign-in starts from the beginning. Its old records are kept, under a retired address, for the ledger and audit history.
+- **Safety:** the settings refuse `DEMO_ACCOUNT_ENABLED=true` together with `PAYSTACK_MODE=live` or `PAYOUTS_MODE=provider`, so the test account can never touch real money. The address, password and switch are `DEMO_ACCOUNT_EMAIL`, `DEMO_ACCOUNT_PASSWORD` and `DEMO_ACCOUNT_ENABLED`.
 
 ---
 
@@ -37,7 +52,8 @@ PaySplit is a React single-page app that talks to a FastAPI REST API over `/api/
      - `kyc` and `documents`;
      - `salary_account`, `wallets`, `beneficiaries`, `split_rules` and `splits`;
      - `ledger`, `transactions` and `payouts`;
-     - `notifications`, `audit` and `admin`.
+     - `notifications`, `audit` and `admin`;
+     - `demo` (the test account).
 
      Webhooks ([`webhooks.py`](backend/app/api/v1/webhooks.py)) and system status ([`system.py`](backend/app/api/v1/system.py)) live in `app/api/v1`.
    - **Double-entry ledger and idempotency:** [`ledger/service.py`](backend/app/modules/ledger/service.py) `post_journal` rejects unbalanced journals. Customer accounts (salary, wallet) can never go below zero; only `external` clearing accounts can.
@@ -53,7 +69,11 @@ PaySplit is a React single-page app that talks to a FastAPI REST API over `/api/
      - **Percentage base:** a percentage is of the confirmed, unsplit salary being split. It is rounded down, and never based on what earlier rules left or on the monthly salary the customer typed in.
      - **Insufficient funds:** a rule that doesn't fit what's left is skipped whole (`INSUFFICIENT_FUNDS`), never paid in part, and lower-priority rules still run.
      - **Remainder:** stays in the salary account.
-     - **Triggers:** a split runs automatically when a salary credit is confirmed (unless it's before the salary day or that pay cycle was already split), on "Run now" (preview token plus `Idempotency-Key`), or from an admin test pay-in.
+     - **Triggers:**
+       - **Automatically** when a salary credit is confirmed, unless it's before the salary day or that pay cycle was already split. Only unsplit salary is split.
+       - **On "Run now"** (preview token plus `Idempotency-Key`). This splits the whole salary account balance, not only new salary.
+       - **From an admin test pay-in.**
+       - **From the test account's "Pay salary".** This splits on arrival every time, and shows as "Automatic".
      - **Settings** (in [`config.py`](backend/app/core/config.py)): `max_split_rules_per_user` (20), `salary_early_window_days` (10), `PAYOUTS_MODE` and `PAYOUTS_GIVE_UP_HOURS`.
    - **External rails and pluggable providers:**
      - **Payments, virtual accounts and transfers:** the `PaymentsProvider` protocol is in [`payments/base.py`](backend/app/integrations/payments/base.py).
@@ -68,7 +88,7 @@ PaySplit is a React single-page app that talks to a FastAPI REST API over `/api/
      - **Transactional email:** Brevo ([`brevo_client.py`](backend/app/integrations/email/brevo_client.py)), enabled by `BREVO_API_KEY` and `EMAIL_FROM`; with no key, emails are skipped. Money and account emails are sent after the database commit ([`delivery.py`](backend/app/modules/notifications/delivery.py)).
    - **RBAC and auditability:**
      - **Admin guard:** `require_admin` and `require_permission` in [`admin/deps.py`](backend/app/modules/admin/deps.py) check a separate admin JWT (`ADMIN_JWT_SECRET`), the token version, a live session and the optional `ADMIN_IP_ALLOWLIST`.
-     - **Roles:** `admin` and `support`, defined in [`admin/common.py`](backend/app/modules/admin/common.py). Support is read-only plus KYC re-check; admins can also create and manage test pay-ins.
+     - **Roles:** `admin` and `support`, defined in [`admin/common.py`](backend/app/modules/admin/common.py). Support is read-only plus KYC re-check; admins can also create and manage test pay-ins and reset the test account.
      - **Audit log:** an `audit_logs` table ([`audit/models.py`](backend/app/modules/audit/models.py)) with actor, action, target, IP, request id and metadata.
      - **Admin capabilities:**
        - overview;
@@ -76,7 +96,8 @@ PaySplit is a React single-page app that talks to a FastAPI REST API over `/api/
        - a per-transaction ledger trace;
        - salary payments;
        - KYC re-check;
-       - test pay-ins (preview, run, check, cancel, split).
+       - test pay-ins (preview, run, check, cancel, split);
+       - resetting the test account (Settings).
 
        _TODO: manual KYC review and a reconciliation job are not implemented. [`reconcile.py`](backend/app/jobs/reconcile.py) is a placeholder._
 
@@ -87,7 +108,8 @@ PaySplit is a React single-page app that talks to a FastAPI REST API over `/api/
 ```text
 .
 ├── README.md
-├── docs/                          # architecture, ledger design, provider integration, security/ledger audit notes
+├── docs/
+│   └── demo/                      # paysplit-demo.webm: the narrated walkthrough video
 ├── backend/
 │   ├── pyproject.toml             # package metadata, ruff/mypy/pytest config
 │   ├── requirements.txt           # pinned runtime dependencies
@@ -158,6 +180,7 @@ These variables in `backend/.env` matter for local development:
 | `KYC_PROVIDER` | `fake` (the default) or `didit`. |
 | `BREVO_API_KEY` / `EMAIL_FROM` | Optional locally; with no key, emails are skipped. |
 | `ADMIN_BOOTSTRAP_EMAIL` / `ADMIN_BOOTSTRAP_PASSWORD` | The admin console login. |
+| `DEMO_ACCOUNT_ENABLED` | `true` turns on the test account (`test@gmail.com` / `test`, code `000000`). |
 
 > **Development defaults:** [`config.py`](backend/app/core/config.py) has built-in development values for `JWT_SECRET`, `TOKEN_HMAC_SECRET`, `IDENTITY_HMAC_KEY`, the unsubscribe token secret and `ADMIN_JWT_SECRET`, and an all-zero `BENEFICIARY_ENC_KEYS` key. They are for local use only. Outside `ENVIRONMENT=development/test/local` the API refuses to start until each is replaced with a real value (at least 32 characters; a 32-byte base64 key for encryption).
 
@@ -234,6 +257,7 @@ The API is hosted on Render (it is the origin in the frontend CSP, and the `.env
 | `ENVIRONMENT` | `production` turns on the strict secret checks and hides `/docs`. |
 | `DATABASE_URL` | The Neon pooled Postgres URL (host containing `-pooler`). |
 | `JWT_SECRET`, `TOKEN_HMAC_SECRET` | Sign customer access tokens and hash stored tokens. |
+| `UNSUBSCRIBE_TOKEN_SECRET` | Signs the unsubscribe links in emails. |
 | `ADMIN_JWT_SECRET` | Signs admin console tokens. |
 | `IDENTITY_HMAC_KEY` | Fingerprints identity numbers (duplicate-identity checks). |
 | `BENEFICIARY_ENC_KEYS`, `BENEFICIARY_ENC_ACTIVE_KEY_ID` | AES-GCM keys for beneficiary account numbers (`{"k1":"<base64 32 bytes>"}`). |
@@ -246,8 +270,9 @@ The API is hosted on Render (it is the origin in the frontend CSP, and the `.env
 | `PAYOUTS_MODE`, `PAYOUTS_GIVE_UP_HOURS` | `ledger` (default: beneficiary transfers are booked as successful, nothing is sent) or `provider` (they are sent through Paystack). |
 | `ADMIN_BOOTSTRAP_EMAIL`, `ADMIN_BOOTSTRAP_PASSWORD`, `ADMIN_BOOTSTRAP_FIRST_NAME`, `ADMIN_BOOTSTRAP_LAST_NAME`, `ADMIN_BOOTSTRAP_ROLE` | The first admin account. |
 | `ADMIN_IP_ALLOWLIST` | Optional IP/CIDR restriction for the admin console. |
+| `DEMO_ACCOUNT_ENABLED`, `DEMO_ACCOUNT_EMAIL`, `DEMO_ACCOUNT_PASSWORD` | The test account (off by default). Refused with `PAYSTACK_MODE=live` or `PAYOUTS_MODE=provider`. |
 
-> _TODO: [`config.py`](backend/app/core/config.py) also requires an unsubscribe-link signing secret outside development (field `unsubscribe_token_secret`), but its variable is missing from `backend/.env.example`. Add it there._
+> **Each secret** (`JWT_SECRET`, `TOKEN_HMAC_SECRET`, `UNSUBSCRIBE_TOKEN_SECRET`, `ADMIN_JWT_SECRET`, `IDENTITY_HMAC_KEY`, `BENEFICIARY_HMAC_KEY`) must be a value of your own, at least 32 characters, outside `ENVIRONMENT=development/test/local`; the API refuses to start otherwise. Run `alembic upgrade head` on each deploy that adds a migration.
 
 ### Frontend (Vercel)
 
@@ -267,6 +292,8 @@ These are the tools, languages, libraries and services this repository actually 
   **Why:** it creates real test dedicated accounts without moving money. The config refuses an `sk_live_` key in test mode.
 - **Built-in fake providers** (payments, KYC, email)
   **Why:** the whole flow, from signup to split, runs locally and in tests with no provider keys.
+- **Test (demo) account** ([`demo/`](backend/app/modules/demo))
+  **Why:** anyone can try the full customer journey, including a camera identity check and salary splits, with a fixed email code and self-paid test salaries. It is the same app with one banner, and the settings keep it away from real money.
 - **Admin test pay-ins** ([`admin/payins.py`](backend/app/modules/admin/payins.py))
   **Why:** they credit a salary account through the same inbound path as a real credit, to show splits end to end. They are only available when pay-ins are enabled and Paystack is in test mode (or the fake provider is in use).
 - **pytest with per-test SQLite**

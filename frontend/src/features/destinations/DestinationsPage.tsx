@@ -120,6 +120,7 @@ function WalletsTab() {
         className="mt-5"
         filters={{}}
         scopes={WALLET_SCOPES}
+        perspective="wallet"
         emptyMessage="Splits into your wallets and moves back to salary will appear here."
       />
     </>

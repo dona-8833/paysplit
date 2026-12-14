@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button"
 import { useTimeZone } from "@/features/onboarding/hooks"
 import { todayIn } from "@/lib/dates"
 
+import type { Perspective } from "../amount"
 import { saveFile } from "../download"
 import { HISTORY_TABLE_PAGE_SIZE, useTransactionPage, type HistorySource } from "../hooks"
 import { selectedTransactionsCsv } from "../selection-csv"
@@ -28,6 +29,8 @@ type TransactionHistoryPanelProps = {
   className?: string
   /** Someone else's history (the admin console); the signed-in customer's by default. */
   source?: HistorySource
+  /** Whose side the +/- is from: a wallet's when the panel lists wallet activity, else the salary account's. */
+  perspective?: Perspective
 }
 
 /**
@@ -44,7 +47,9 @@ export function TransactionHistoryPanel({
   emptyMessage,
   className,
   source,
+  perspective: perspectiveProp,
 }: TransactionHistoryPanelProps) {
+  const perspective: Perspective = perspectiveProp ?? (fixed.wallet_id ? "wallet" : "salary")
   const titleId = useId()
   const timeZone = useTimeZone() ?? "Africa/Lagos"
   const [scope, setScope] = useState(scopes[0]?.value ?? "")
@@ -151,7 +156,7 @@ export function TransactionHistoryPanel({
             onOpen={setOpen}
             rowAction={rowAction}
             compact={compact}
-            perspective={fixed.wallet_id ? "wallet" : "salary"}
+            perspective={perspective}
           />
         )}
       </TablePanel>
@@ -161,7 +166,7 @@ export function TransactionHistoryPanel({
         timeZone={timeZone}
         onClose={() => setOpen(null)}
         source={source}
-        perspective={fixed.wallet_id ? "wallet" : "salary"}
+        perspective={perspective}
       />
     </>
   )

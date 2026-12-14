@@ -64,6 +64,25 @@ describe("destinations lists (FR-09, FR-12)", () => {
     expect(within(rainy).getByText("No target amount")).toBeInTheDocument()
   })
 
+  it("shows money into a wallet as a green + in All Wallet Activity", async () => {
+    serveApi({
+      "GET /me/onboarding": onboarding,
+      "GET /wallets": ok([makeWallet()]),
+      "GET /transactions": ok({
+        items: [
+          makeTransaction({ id: "in", reference: "PS-TXN-IN", type: "wallet_allocation", direction: "internal", amount_minor: 100_000_00 }),
+          makeTransaction({ id: "out", reference: "PS-TXN-OUT", type: "wallet_to_salary", direction: "internal", amount_minor: 20_000_00 }),
+        ],
+        next_cursor: null,
+        total: 2,
+      }),
+    })
+    renderRoutes(ROUTES, "/wallet")
+    // Phone and desktop layouts each show the amount.
+    for (const moneyIn of await screen.findAllByText("+₦100,000")) expect(moneyIn).toHaveClass("text-[#0f9d3a]")
+    for (const moneyOut of screen.getAllByText("-₦20,000")) expect(moneyOut).toHaveClass("text-[#e5484d]")
+  })
+
   it("shows empty states", async () => {
     serveApi({ "GET /me/onboarding": onboarding, "GET /wallets": ok([]), "GET /beneficiaries": ok([]) })
     const { router } = renderRoutes(ROUTES, "/wallet")
