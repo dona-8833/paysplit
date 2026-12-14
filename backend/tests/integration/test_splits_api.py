@@ -136,12 +136,12 @@ def test_preview_runs_rules_in_order_and_skips_what_cant_run(
     assert outcomes == [
         ("Savings", 106_250_00, "allocate", None),
         ("Rent", 500_000_00, "allocate", None),
-        ("Mum", 50_000_00, "skip", "TRANSFERS_UNAVAILABLE"),
+        ("Mum", 50_000_00, "transfer", None),
         ("Trip", 100_000_00, "allocate", None),
     ]
-    assert (preview["required_minor"], preview["shortfall_minor"]) == (706_250_00, 0)
-    assert preview["expected_allocated_minor"] == 706_250_00
-    assert preview["expected_remaining_minor"] == 143_750_00
+    assert (preview["required_minor"], preview["shortfall_minor"]) == (756_250_00, 0)
+    assert preview["expected_allocated_minor"] == 756_250_00
+    assert preview["expected_remaining_minor"] == 93_750_00
     assert preview["preview_token"] and preview["expires_at"]
 
 
@@ -157,22 +157,23 @@ def test_run_now_moves_money_once_per_key(api: TestClient, db_session: Session, 
     response = run(api, token)
     assert response.status_code == 200, response.text
     execution = response.json()
-    # Mum was skipped (no bank transfers yet), so the split is only partly done.
-    assert execution["status"] == "partially_completed"
+    # Mum's transfer is recorded and waits to be sent, so the split is pending.
+    assert execution["status"] == "pending"
     assert execution["salary_amount_minor"] == 850_000_00
     assert execution["trigger"] == "manual"
-    assert (execution["allocated_wallets_minor"], execution["remaining_minor"]) == (
-        706_250_00,
-        143_750_00,
-    )
+    assert (
+        execution["allocated_wallets_minor"],
+        execution["pending_minor"],
+        execution["remaining_minor"],
+    ) == (706_250_00, 50_000_00, 93_750_00)
     assert [a["status"] for a in execution["allocations"]] == [
         "successful",
         "successful",
-        "skipped",
+        "pending",
         "successful",
     ]
     assert execution["allocations"][0]["transaction"]["status"] == "successful"
-    assert execution["allocations"][2]["transaction"] is None
+    assert execution["allocations"][2]["transaction"]["status"] == "pending"
     assert [p["id"] for p in execution["source_payments"]] == [str(payment.id)]
 
     wallets = setup["wallets"]
@@ -184,7 +185,7 @@ def test_run_now_moves_money_once_per_key(api: TestClient, db_session: Session, 
         api.get(f"/api/v1/wallets/{wallets['trip']['id']}").json()["available_balance_minor"]
         == 100_000_00
     )
-    assert salary_balance(db_session, user) == 143_750_00
+    assert salary_balance(db_session, user) == 93_750_00
     history = api.get("/api/v1/transactions", params={"wallet_id": wallets["savings"]["id"]})
     [allocation] = history.json()["items"]
     assert (allocation["type"], allocation["amount_minor"]) == ("wallet_allocation", 106_250_00)
@@ -192,14 +193,14 @@ def test_run_now_moves_money_once_per_key(api: TestClient, db_session: Session, 
     # The same key again returns the same split and moves nothing.
     replay = run(api, token)
     assert replay.json()["id"] == execution["id"]
-    assert salary_balance(db_session, user) == 143_750_00
+    assert salary_balance(db_session, user) == 93_750_00
     # A new key can't split the same salary twice.
     assert error(run(api, token, "key-2"))["code"] == "FUNDS_ALREADY_ALLOCATED"
-    # What's left (₦143,750) was already split: it stays in the salary account.
+    # What's left (₦93,750) was already split: it stays in the salary account.
     again = api.get("/api/v1/splits/run-now/preview").json()
     assert (again["available_minor"], again["expected_allocated_minor"]) == (0, 0)
     assert error(run(api, again["preview_token"], "key-3"))["code"] == "NO_UNALLOCATED_FUNDS"
-    assert salary_balance(db_session, user) == 143_750_00
+    assert salary_balance(db_session, user) == 93_750_00
     db_session.expire_all()
     assert db_session.get(SalaryPayment, payment.id).split_status == "split"  # type: ignore[union-attr]
 
@@ -257,8 +258,8 @@ def test_history_detail_and_rule_history(api: TestClient, db_session: Session, u
 
     history = api.get(f"/api/v1/split-rules/{setup['mum']['id']}/executions").json()["items"]
     assert [(h["execution_id"], h["status"], h["reason_code"]) for h in history] == [
-        (second["id"], "skipped", "TRANSFERS_UNAVAILABLE"),
-        (first["id"], "skipped", "TRANSFERS_UNAVAILABLE"),
+        (second["id"], "pending", None),
+        (first["id"], "pending", None),
     ]
     rent = api.get("/api/v1/split-rules", params={"status": "active"}).json()
     allocated = {r["name"]: r["allocated_this_month_minor"] for r in rent}

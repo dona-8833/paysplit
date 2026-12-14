@@ -229,15 +229,13 @@ def test_removing_a_wallet_with_its_rule(api: TestClient) -> None:
     assert api.get("/api/v1/split-rules").json() == []
 
 
-def test_beneficiary_rules_say_bank_transfers_are_unavailable(
-    api: TestClient, db_session: Session, user: User
-) -> None:
+def test_beneficiary_rules_can_run(api: TestClient, db_session: Session, user: User) -> None:
     person = add_beneficiary(db_session, user.id)
     rule = new_rule(api, str(person.id), destination_type="beneficiary")
     assert rule["destination"]["masked_account"] == "******4857"
     active = activate(api, rule["id"])
-    assert active["readiness"]["can_execute"] is False
-    assert [r["code"] for r in active["readiness"]["reasons"]] == ["TRANSFERS_UNAVAILABLE"]
+    # Recorded at split time (and sent once payouts are switched on): nothing says unavailable.
+    assert active["readiness"]["reasons"] == []
     assert api.get("/api/v1/beneficiaries").json()[0]["linked_rule"]["id"] == rule["id"]
 
 

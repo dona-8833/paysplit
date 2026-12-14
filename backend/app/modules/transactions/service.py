@@ -2,7 +2,7 @@ import base64
 import hashlib
 import hmac
 import json
-from datetime import date, datetime, time, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
@@ -30,7 +30,24 @@ def reference(transaction_id: UUID) -> str:
     return f"PS-TXN-{transaction_id.hex[:12].upper()}"
 
 
+_LAST_CREATED = "transactions_last_created_at"
+
+
+def _created_at(session: Session) -> datetime:
+    """The moment a transaction is recorded. Not the database's now(), which is the same for every
+    row in one database transaction: a salary credit and the splits it set off would tie and list
+    in random order. Strictly increasing within a session, so they list in the order they happened.
+    """
+    moment = datetime.now(UTC)
+    last = session.info.get(_LAST_CREATED)
+    if isinstance(last, datetime) and moment <= last:
+        moment = last + timedelta(microseconds=1)
+    session.info[_LAST_CREATED] = moment
+    return moment
+
+
 def new_transaction(session: Session, **values: object) -> Transaction:
+    values.setdefault("created_at", _created_at(session))
     row = Transaction(reference="pending", **values)  # type: ignore[arg-type]
     session.add(row)
     session.flush()

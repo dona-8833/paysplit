@@ -12,9 +12,9 @@ Rules (business rules 9.2 and 9.4):
 - A split where every rule moved money is "successful"; one where some rule was skipped is
   "partially_completed". What no rule takes stays in the salary account.
 - Each allocation to a wallet is one balanced ledger journal from the salary account. Bank
-  transfers to beneficiaries need a payment gateway: unless PAYOUTS_MODE=provider, those rules
-  are skipped with a reason. With it, the share leaves the salary account at once and its
-  transfer stays pending until the provider confirms it (app/modules/payouts).
+  transfers to beneficiaries are recorded the same way: the share leaves the salary account at
+  once and its transfer stays pending. With PAYOUTS_MODE=provider it is sent and confirmed through
+  the payments provider (app/modules/payouts); until then it waits, recorded, to be sent.
 """
 
 import base64
@@ -437,7 +437,7 @@ def execute(
             if destination.type == "wallet":
                 filled.append((destination.id, row.id, balance_before, target.balance_minor))
         elif planned.outcome == "transfer":
-            # Only with PAYOUTS_MODE=provider (readiness skips beneficiaries otherwise).
+            # Recorded now; sent through the provider only with PAYOUTS_MODE=provider.
             journal = payouts.book(
                 session,
                 salary,
@@ -469,7 +469,8 @@ def execute(
             )
             journal.transaction_id = transaction.id
             execution.pending_minor += planned.requested_minor
-            payouts.send_after_commit(session, transaction.id)
+            if payouts.enabled():
+                payouts.send_after_commit(session, transaction.id)
         session.add(row)
         rows.append(row)
 

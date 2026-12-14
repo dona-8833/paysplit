@@ -151,10 +151,18 @@ export function TransactionHistoryPanel({
             onOpen={setOpen}
             rowAction={rowAction}
             compact={compact}
+            perspective={fixed.wallet_id ? "wallet" : "salary"}
           />
         )}
       </TablePanel>
-      <TransactionDetailsDrawer transactionId={open?.id ?? null} item={open ?? undefined} timeZone={timeZone} onClose={() => setOpen(null)} source={source} />
+      <TransactionDetailsDrawer
+        transactionId={open?.id ?? null}
+        item={open ?? undefined}
+        timeZone={timeZone}
+        onClose={() => setOpen(null)}
+        source={source}
+        perspective={fixed.wallet_id ? "wallet" : "salary"}
+      />
     </>
   )
 }

@@ -7,7 +7,7 @@ class RegisterRequest(BaseModel):
     first_name: str = Field(min_length=1, max_length=50)
     last_name: str = Field(min_length=1, max_length=50)
     email: EmailStr
-    password: str = Field(min_length=10, max_length=128)
+    password: str = Field(min_length=8, max_length=128)
     confirm_password: str
 
     @field_validator("email", mode="before")
@@ -104,7 +104,7 @@ class StepUpResponse(BaseModel):
 
 class PasswordChangeRequest(BaseModel):
     current_password: str = Field(min_length=1, max_length=128)
-    new_password: str = Field(min_length=10, max_length=128)
+    new_password: str = Field(min_length=8, max_length=128)
     confirm_password: str
 
     @field_validator("current_password", "new_password", "confirm_password", mode="before")
@@ -141,7 +141,7 @@ class ResetCheckResponse(BaseModel):
 
 class ResetPasswordRequest(BaseModel):
     token: str = Field(min_length=20, max_length=200)
-    new_password: str = Field(min_length=10, max_length=128)
+    new_password: str = Field(min_length=8, max_length=128)
     confirm_password: str
 
     @field_validator("new_password", "confirm_password", mode="before")

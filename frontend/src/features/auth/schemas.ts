@@ -12,7 +12,7 @@ export function isEmail(value: string) {
 }
 
 export const NAME_MAX_LENGTH = 50
-export const PASSWORD_MIN_LENGTH = 10
+export const PASSWORD_MIN_LENGTH = 8
 export const PASSWORD_MAX_LENGTH = 128
 
 export type PasswordRule = {
@@ -31,9 +31,9 @@ export type PasswordRule = {
 export const PASSWORD_RULES: readonly PasswordRule[] = [
   {
     id: "length",
-    label: `${PASSWORD_MIN_LENGTH} to ${PASSWORD_MAX_LENGTH} characters`,
-    message: `Password must be ${PASSWORD_MIN_LENGTH} to ${PASSWORD_MAX_LENGTH} characters`,
-    test: (password) => password.length >= PASSWORD_MIN_LENGTH && password.length <= PASSWORD_MAX_LENGTH,
+    label: `${PASSWORD_MIN_LENGTH}+ characters`,
+    message: `Password must be at least ${PASSWORD_MIN_LENGTH} characters`,
+    test: (password) => password.length >= PASSWORD_MIN_LENGTH,
   },
   {
     id: "letter",
@@ -76,6 +76,7 @@ const passwordField = z
   .string()
   .trim()
   .min(1, "Enter a password")
+  .max(PASSWORD_MAX_LENGTH, `Password must be ${PASSWORD_MAX_LENGTH} characters or fewer`)
   .superRefine((password, context) => {
     const failed = OWN_PASSWORD_RULES.find((rule) => !rule.test(password, ""))
     if (failed) context.addIssue({ code: "custom", message: failed.message })

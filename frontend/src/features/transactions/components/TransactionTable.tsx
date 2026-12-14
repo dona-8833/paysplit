@@ -5,6 +5,7 @@ import { CategoryTag } from "@/components/common/CategoryTag"
 import { TableCheckbox } from "@/components/ui/table-checkbox"
 import { formatNairaWhole } from "@/lib/format"
 
+import { isVoided, type Perspective, SIDE_COLOUR, SIDE_SIGN, sideOf } from "../amount"
 import { receiptPdfPath } from "../api"
 import { fetchFile, saveFile } from "../download"
 
@@ -21,12 +22,6 @@ const ICONS: Record<Tone, string> = {
   wallet: "/images/dashboard/money-send.svg",
 }
 
-const AMOUNT_COLOURS: Record<Tone, string> = {
-  in: "text-[#0f9d3a]",
-  out: "text-[#e5484d]",
-  wallet: "text-blue-500",
-}
-
 const WALLET_TYPES = new Set(["wallet_allocation", "wallet_to_salary"])
 
 function toneOf(item: TransactionListItem): Tone {
@@ -36,23 +31,23 @@ function toneOf(item: TransactionListItem): Tone {
 }
 
 /**
- * Money in is green, transfers out red and wallet moves blue. Failed and reversed amounts are
- * struck through and muted, and money in only turns green once it has actually arrived.
+ * Credits "+" in green, debits "-" in red (see `sideOf`). Failed and reversed amounts are struck
+ * through and muted.
  */
-export function RowAmount({ item, className }: { item: TransactionListItem; className?: string }) {
-  const tone = toneOf(item)
-  const voided = !item.is_uncertain && (item.display_status === "failed" || item.display_status === "reversed")
-  const settled = !item.is_uncertain && item.display_status === "successful"
-  const sign = tone === "in" || (item.direction === "internal" && item.type !== "wallet_allocation") ? "" : "-"
+export function RowAmount({
+  item,
+  perspective,
+  className,
+}: {
+  item: TransactionListItem
+  perspective?: Perspective
+  className?: string
+}) {
+  const side = sideOf(item.type, item.direction, perspective)
+  const voided = isVoided(item.display_status, item.is_uncertain)
   return (
-    <span
-      className={cn(
-        "whitespace-nowrap tabular-nums",
-        voided ? "text-ink-500 line-through" : tone === "in" && !settled ? "text-[#171918]" : AMOUNT_COLOURS[tone],
-        className,
-      )}
-    >
-      {sign}
+    <span className={cn("whitespace-nowrap tabular-nums", voided ? "text-ink-500 line-through" : SIDE_COLOUR[side], className)}>
+      {SIDE_SIGN[side]}
       {formatNairaWhole(item.amount_minor)}
     </span>
   )
@@ -76,6 +71,8 @@ type TransactionTableProps = {
   rowAction?: "open" | "receipt"
   /** Narrower columns, for a table beside a sidebar. */
   compact?: boolean
+  /** Whose money the amounts are about (a wallet's own page flips wallet moves). */
+  perspective?: Perspective
 }
 
 /** Downloads one receipt PDF; only offered once the transaction has succeeded. */
@@ -120,6 +117,7 @@ export function TransactionTable({
   onOpen,
   rowAction = "open",
   compact = false,
+  perspective,
 }: TransactionTableProps) {
   const width = (wide: string, narrow = "") => (compact ? narrow : wide)
   const allRef = useRef<HTMLInputElement>(null)
@@ -204,7 +202,7 @@ export function TransactionTable({
                     <TransactionStatus item={item} inLink />
                   </td>
                   <td className="pr-4">
-                    <RowAmount item={item} />
+                    <RowAmount item={item} perspective={perspective} />
                   </td>
                   <td className="pr-4 text-right">
                     {rowAction === "receipt" ? (
@@ -253,7 +251,7 @@ export function TransactionTable({
                     {item.is_test && <TestTag className="shrink-0" />}
                   </span>
                   <span className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-sm leading-5">
-                    <RowAmount item={item} />
+                    <RowAmount item={item} perspective={perspective} />
                     <TransactionStatus item={item} inLink />
                   </span>
                   <span className="flex min-w-0 flex-wrap gap-x-2 text-xs leading-4 text-[#555653]">

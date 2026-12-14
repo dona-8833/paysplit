@@ -153,9 +153,10 @@ class Settings(BaseSettings):
     payouts_status_message: str = ""
     payouts_delay_after_minutes: int = 30
     payouts_delay_min_stuck: int = 3
-    # Bank payouts to beneficiaries. "ledger" (default): beneficiary rules are skipped with
-    # TRANSFERS_UNAVAILABLE. "provider": they are paid with the payments provider's transfers
-    # (app/modules/payouts); run app.jobs.retry_pending_transfers on a schedule alongside it.
+    # Bank payouts to beneficiaries. "ledger" (default): a split records each beneficiary transfer
+    # as pending and sends nothing. "provider": they are paid with the payments provider's
+    # transfers (app/modules/payouts), including any recorded earlier; run
+    # app.jobs.retry_pending_transfers on a schedule alongside it.
     payouts_mode: Literal["ledger", "provider"] = "ledger"
     # A payout the provider has no record of is returned to the salary account after this long.
     payouts_give_up_hours: int = 24

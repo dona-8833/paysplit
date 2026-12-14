@@ -8,7 +8,7 @@ import { clearAccessToken, getAccessToken, setAccessToken } from "@/lib/api-clie
 import { formatDate } from "@/lib/format"
 import { getToasts, resetToasts } from "@/lib/toast"
 import { COUNTRIES, makeKycStatus, makeProfile } from "@/test/fixtures/kyc"
-import { makeOnboarding } from "@/test/fixtures/onboarding"
+import { makeOnboarding, withStep } from "@/test/fixtures/onboarding"
 import { makeSchedule } from "@/test/fixtures/salary-account"
 import { makeClosure, makeNotificationLogItem, makePreferences } from "@/test/fixtures/settings"
 import { jsonResponse, renderRoutes, serveApi } from "@/test/render"
@@ -119,12 +119,16 @@ describe("settings navigation", () => {
 })
 
 describe("profile (FR-25)", () => {
-  it("shows Tier 1 until onboarding is complete, then Tier 2", async () => {
+  it("shows Tier 1 until verified with a salary account, then Tier 2 even with no rules", async () => {
     serve()
     const first = renderRoutes(ROUTES, "/settings/profile")
     expect(await screen.findByText("Tier 1")).toBeInTheDocument()
     first.unmount()
-    serve({ "GET /me/onboarding": ok(makeOnboarding({ is_complete: true })) })
+    const verified = withStep(withStep(makeOnboarding(), "identity", { status: "complete" }), "salary_account", {
+      status: "complete",
+    })
+    // No active rule (first_rule not complete): deleting rules or wallets never drops the tier.
+    serve({ "GET /me/onboarding": ok(withStep(verified, "first_rule", { status: "action_required" })) })
     renderRoutes(ROUTES, "/settings/profile")
     expect(await screen.findByText("Tier 2")).toBeInTheDocument()
   })

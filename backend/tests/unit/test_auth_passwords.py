@@ -18,7 +18,7 @@ def register_payload(password: str, email: str = "ada@example.com") -> dict[str,
 @pytest.mark.parametrize(
     ("password", "email", "field"),
     [
-        ("abc123xyz", "ada@example.com", "password"),
+        ("abc123x", "ada@example.com", "password"),
         ("a1" + "x" * 127, "ada@example.com", "password"),
         ("abcdefghij", "ada@example.com", "password"),
         ("1234567890", "ada@example.com", "password"),

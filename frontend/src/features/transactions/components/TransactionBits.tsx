@@ -4,40 +4,29 @@ import { HintTooltip } from "@/components/common/HintTooltip"
 import { MoneyText } from "@/components/common/MoneyText"
 import { StatusBadge } from "@/components/common/StatusBadge"
 
+import { isVoided, SIDE_COLOUR, SIDE_SIGN, sideOf } from "../amount"
 import { statusPresentation, UNCERTAIN_HINT } from "../labels"
 import type { Direction, DisplayStatus } from "../types"
 
 type AmountProps = {
   minor: number
+  type: string
   direction: Direction
   status: DisplayStatus
   isUncertain?: boolean
   className?: string
 }
 
-/** Whether an amount didn't (or may not) go through: never styled as money received. */
-function isUnsettled(status: DisplayStatus, isUncertain?: boolean) {
-  return isUncertain || status !== "successful"
-}
-
 /**
- * A transaction amount styled by direction: "+₦…" for money in (green only once successful),
- * "−₦…" for money out, no sign for moves between the user's own accounts. Failed and reversed
- * amounts are struck through and muted.
+ * A transaction amount: credits "+₦…" in green, debits "-₦…" in red (see `sideOf`). Failed and
+ * reversed amounts are struck through and muted.
  */
-export function TransactionAmount({ minor, direction, status, isUncertain, className }: AmountProps) {
-  const voided = !isUncertain && (status === "failed" || status === "reversed")
-  const sign = direction === "in" ? "+" : direction === "out" ? "−" : ""
+export function TransactionAmount({ minor, type, direction, status, isUncertain, className }: AmountProps) {
+  const side = sideOf(type, direction)
+  const voided = isVoided(status, isUncertain)
   return (
-    <span
-      className={cn(
-        "whitespace-nowrap tabular-nums",
-        direction === "in" && !isUnsettled(status, isUncertain) ? "text-[#0f7a2a]" : "text-[#171918]",
-        voided && "text-ink-500 line-through",
-        className,
-      )}
-    >
-      {sign}
+    <span className={cn("whitespace-nowrap tabular-nums", voided ? "text-ink-500 line-through" : SIDE_COLOUR[side], className)}>
+      {SIDE_SIGN[side]}
       <MoneyText minor={minor} />
     </span>
   )

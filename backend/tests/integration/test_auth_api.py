@@ -99,7 +99,7 @@ def test_register_puts_password_mismatch_on_confirmation_field(client: TestClien
 @pytest.mark.parametrize(
     ("password", "field"),
     [
-        ("abc123xyz", "password"),
+        ("abc123x", "password"),
         ("a1" + "x" * 127, "password"),
         ("abcdefghij", "password"),
         ("1234567890", "password"),

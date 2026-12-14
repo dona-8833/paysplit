@@ -30,7 +30,7 @@ describe("SignupModal", () => {
     renderRoute("/signup", <SignupModal />)
 
     const rules = screen.getByRole("list", { name: "Password requirements" })
-    expect(rules).toHaveTextContent("10 to 128 characters (not met)")
+    expect(rules).toHaveTextContent("8+ characters (not met)")
 
     await user.type(screen.getByLabelText("Password", { exact: true }), "abc")
     expect(rules).toHaveTextContent("At least one letter (met)")

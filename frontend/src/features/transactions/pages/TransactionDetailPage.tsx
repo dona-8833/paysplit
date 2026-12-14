@@ -122,7 +122,7 @@ export function TransactionDetailPage() {
             {typeLabel(detail.type, detail.type_label)} · {detail.description}
           </p>
           <h2 id="tx-amount" className="flex flex-wrap items-center gap-3 text-[32px] leading-[39px] font-semibold">
-            <TransactionAmount minor={detail.amount_minor} direction={detail.direction} status={detail.display_status} isUncertain={detail.is_uncertain} />
+            <TransactionAmount minor={detail.amount_minor} type={detail.type} direction={detail.direction} status={detail.display_status} isUncertain={detail.is_uncertain} />
             <TransactionStatus item={detail} />
             {detail.is_test && <TestTag />}
           </h2>

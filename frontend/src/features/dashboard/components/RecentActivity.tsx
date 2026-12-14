@@ -4,6 +4,7 @@ import { Link } from "react-router"
 
 import { CategoryTag } from "@/components/common/CategoryTag"
 import { transactionPath } from "@/features/splits/format"
+import { isVoided, SIDE_COLOUR, SIDE_SIGN, sideOf } from "@/features/transactions/amount"
 import { TestTag, TransactionStatus } from "@/features/transactions/components/TransactionBits"
 import { categoryLabel } from "@/features/transactions/labels"
 import type { TransactionListItem } from "@/features/transactions/types"
@@ -33,12 +34,13 @@ function rowName(item: TransactionListItem) {
   return item.destination_label ?? item.description
 }
 
+/** Credits "+" in green, debits "-" in red; failed and reversed struck through and muted. */
 function Amount({ item }: { item: TransactionListItem }) {
-  const voided = !item.is_uncertain && (item.display_status === "failed" || item.display_status === "reversed")
-  const sign = item.direction === "in" ? "+" : item.direction === "out" ? "-" : ""
+  const side = sideOf(item.type, item.direction)
+  const voided = isVoided(item.display_status, item.is_uncertain)
   return (
-    <span className={cn("whitespace-nowrap text-blue-500 tabular-nums", voided && "text-ink-500 line-through")}>
-      {sign}
+    <span className={cn("whitespace-nowrap tabular-nums", voided ? "text-ink-500 line-through" : SIDE_COLOUR[side])}>
+      {SIDE_SIGN[side]}
       {formatNairaWhole(item.amount_minor)}
     </span>
   )

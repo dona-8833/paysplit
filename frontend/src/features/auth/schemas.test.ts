@@ -23,7 +23,7 @@ describe("registerSchema", () => {
   })
 
   it.each([
-    ["short", "abc12", "Password must be 10 to 128 characters"],
+    ["short", "abc12", "Password must be at least 8 characters"],
     ["no number", "abcdefghijk", "Password must contain at least one number"],
     ["no letter", "12345678901", "Password must contain at least one letter"],
   ])("rejects a password with %s", (_, password, message) => {

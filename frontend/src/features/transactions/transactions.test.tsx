@@ -64,7 +64,7 @@ describe("history page (FR-22)", () => {
     expect(screen.getByRole("button", { name: "Clear filters" })).toBeInTheDocument()
   })
 
-  it("shows the design's columns, destinations and amount colours; failed and pending never look like income", async () => {
+  it("shows the design's columns, destinations and amount colours; credits + green, debits - red, failed struck through", async () => {
     renderHistory(
       "/transactions",
       page([
@@ -81,7 +81,7 @@ describe("history page (FR-22)", () => {
     const amount = (reference: string) => row(reference).querySelector(".tabular-nums")!
 
     expect(row("R-IN")).toHaveTextContent("Transfer from Acme Ltd")
-    expect(amount("R-IN").textContent).toBe("₦850,000")
+    expect(amount("R-IN").textContent).toBe("+₦850,000")
     expect(amount("R-IN")).toHaveClass("text-[#0f9d3a]")
 
     expect(row("R-OUT")).toHaveTextContent("Transfer to Funke Adebayo")
@@ -89,8 +89,9 @@ describe("history page (FR-22)", () => {
     expect(amount("R-OUT")).toHaveClass("text-[#e5484d]")
 
     expect(row("R-WAL")).toHaveTextContent("Dec Trip Fund Wallet")
+    // A split into a wallet leaves the salary account: a debit.
     expect(amount("R-WAL").textContent).toBe("-₦850,000")
-    expect(amount("R-WAL")).toHaveClass("text-blue-500")
+    expect(amount("R-WAL")).toHaveClass("text-[#e5484d]")
 
     expect(amount("R-FAIL")).toHaveClass("line-through")
     expect(amount("R-FAIL")).not.toHaveClass("text-[#0f9d3a]")
@@ -180,7 +181,7 @@ describe("history page (FR-22)", () => {
     )
     await userEvent.click(await screen.findByRole("button", { name: /View details of Emergency Buffer Wallet/ }))
     const drawer = await screen.findByRole("dialog", { name: "Transaction Details" })
-    expect(await within(drawer).findByText("₦150,000")).toBeInTheDocument()
+    expect(await within(drawer).findByText("-₦150,000")).toBeInTheDocument()
     expect(within(drawer).getByText("Total Disbursed Amount")).toBeInTheDocument()
     expect(within(drawer).getByText("Emergency Buffer")).toBeInTheDocument()
     // Where the money came from, e.g. the wallet for a move back to the salary account.

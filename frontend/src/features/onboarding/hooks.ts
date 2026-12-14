@@ -41,9 +41,14 @@ export function useOnboarding() {
   })
 }
 
-/** "Tier 2" once onboarding is complete (verified, with a salary account); "Tier 1" until then. */
+/**
+ * "Tier 2" once the customer is verified and has a salary account; "Tier 1" until then. It doesn't
+ * depend on wallets or split rules, so deleting them never takes a customer back to Tier 1.
+ */
 export function useTier() {
-  return useOnboarding().data?.is_complete ? "Tier 2" : "Tier 1"
+  const steps = useOnboarding().data?.steps ?? []
+  const done = (key: string) => steps.some((step) => step.key === key && step.status === "complete")
+  return done("identity") && done("salary_account") ? "Tier 2" : "Tier 1"
 }
 
 export type CapabilityState = {

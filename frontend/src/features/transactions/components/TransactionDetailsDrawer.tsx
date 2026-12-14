@@ -4,6 +4,7 @@ import { Dialog } from "radix-ui"
 
 import { formatNairaWhole } from "@/lib/format"
 
+import { isVoided, type Perspective, SIDE_COLOUR, SIDE_SIGN, sideOf } from "../amount"
 import { receiptPdfPath } from "../api"
 import { fetchFile, saveFile } from "../download"
 import { useTransaction, type HistorySource } from "../hooks"
@@ -55,10 +56,12 @@ type DrawerProps = {
   onClose: () => void
   /** Someone else's transaction (admin): shown from the row, with its trace, and no receipt export. */
   source?: HistorySource
+  /** Whose money the amount is about (a wallet's own page flips wallet moves). */
+  perspective?: Perspective
 }
 
 /** Figma "Transaction Details": a sheet from the right with the amount, parties and receipt export. */
-export function TransactionDetailsDrawer({ transactionId, item, timeZone = "Africa/Lagos", onClose, source }: DrawerProps) {
+export function TransactionDetailsDrawer({ transactionId, item, timeZone = "Africa/Lagos", onClose, source, perspective }: DrawerProps) {
   return (
     <Dialog.Root open={Boolean(transactionId)} onOpenChange={(next) => !next && onClose()}>
       <Dialog.Portal>
@@ -70,18 +73,31 @@ export function TransactionDetailsDrawer({ transactionId, item, timeZone = "Afri
             "data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:slide-in-from-right-8",
           )}
         >
-          {transactionId && <DrawerBody transactionId={transactionId} item={item} timeZone={timeZone} source={source} />}
+          {transactionId && <DrawerBody transactionId={transactionId} item={item} timeZone={timeZone} source={source} perspective={perspective} />}
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>
   )
 }
 
-function DrawerBody({ transactionId, item, timeZone, source }: { transactionId: string; item?: TransactionListItem; timeZone: string; source?: HistorySource }) {
+function DrawerBody({
+  transactionId,
+  item,
+  timeZone,
+  source,
+  perspective,
+}: {
+  transactionId: string
+  item?: TransactionListItem
+  timeZone: string
+  source?: HistorySource
+  perspective?: Perspective
+}) {
   // The customer endpoint only knows the signed-in customer's own transactions.
   const query = useTransaction(source ? undefined : transactionId)
   const data: TransactionDetail | TransactionListItem | undefined = query.data ?? item
   const detail = query.data
+  const side = data ? sideOf(data.type, data.direction, perspective) : "debit"
 
   return (
     <>
@@ -96,8 +112,18 @@ function DrawerBody({ transactionId, item, timeZone, source }: { transactionId: 
         {data ? (
           <div className="border-b border-[#e4e4e4] bg-[#fff]">
             <div className="flex flex-col items-center gap-1 border-b border-[#e4e4e4] px-4 pt-[30px] pb-6 text-center sm:px-6">
-              <p className="text-sm leading-5 text-[#1d2939]">{data.direction === "in" ? "Total Received Amount" : "Total Disbursed Amount"}</p>
-              <p className="text-[34px] leading-[44px] font-bold tracking-[-0.5px] text-[#000] tabular-nums sm:text-[40px] sm:leading-[48px]">
+              <p className="text-sm leading-5 text-[#1d2939]">
+                {side === "credit" ? "Total Received Amount" : "Total Disbursed Amount"}
+              </p>
+              <p
+                className={cn(
+                  "text-[34px] leading-[44px] font-bold tracking-[-0.5px] tabular-nums sm:text-[40px] sm:leading-[48px]",
+                  isVoided(data.display_status, data.is_uncertain)
+                    ? "text-ink-500 line-through"
+                    : SIDE_COLOUR[side],
+                )}
+              >
+                {SIDE_SIGN[side]}
                 {formatNairaWhole(detail ? detail.total_minor : data.amount_minor)}
               </p>
               <span className="flex items-center gap-2">

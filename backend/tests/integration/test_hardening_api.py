@@ -263,8 +263,17 @@ def stuck_transfers(db_session: Session, user_id: UUID, count: int, minutes: int
 
 
 def test_system_status_is_ok_until_enough_transfers_are_stuck(
-    api: TestClient, db_session: Session, user: User
+    api: TestClient, db_session: Session, user: User, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    # Recorded transfers waiting for payouts to be switched on are not a delay.
+    stuck_transfers(db_session, user.id, 5, minutes=45)
+    system.clear_cache()
+    assert api.get("/api/v1/system/status").json()["payouts"]["state"] == "ok"
+    db_session.query(Transaction).delete()
+    db_session.commit()
+
+    monkeypatch.setenv("PAYOUTS_MODE", "provider")
+    system.clear_cache()
     status = api.get("/api/v1/system/status").json()
     assert status == {"payouts": {"state": "ok", "message": None, "since": None}}
 

@@ -59,6 +59,9 @@ def compute(session: Session, now: datetime) -> SystemStatus:
         return SystemStatus(payouts=PayoutsStatus(state="ok", message=None, since=None))
     if override == "delayed":
         return SystemStatus(payouts=PayoutsStatus(state="delayed", message=message, since=None))
+    if settings.payouts_mode != "provider":
+        # Recorded transfers wait on purpose until payouts are switched on: not a delay.
+        return SystemStatus(payouts=PayoutsStatus(state="ok", message=None, since=None))
     cutoff = now - timedelta(minutes=settings.payouts_delay_after_minutes)
     stuck, oldest = session.execute(
         select(func.count(Transaction.id), func.min(Transaction.created_at)).where(
