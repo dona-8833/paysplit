@@ -2,7 +2,7 @@
 
 PaySplit is a salary-splitting app for people paid in Nigeria. A customer signs up, verifies their email and completes identity verification (BVN, NIN or an international ID, plus a liveness check through Didit). They then receive a dedicated salary account (a Paystack dedicated virtual account). They set up to 20 split rules, each a fixed amount or a percentage, with priority 1–10. When a salary credit is confirmed, the split engine runs the rules in priority order and moves each share into **Wallets**, which are balances PaySplit holds in its own double-entry ledger, or to **Beneficiaries** (external bank accounts). Whatever no rule takes stays in the salary account. Integrated providers: **Paystack** (dedicated accounts, inbound credits, bank lookup and transfers), **Didit** (KYC and liveness) and **Brevo** (transactional email). Each one has a built-in fake, used in development and tests.
 
-> By default (`PAYOUTS_MODE=ledger`) a split records each beneficiary transfer: the share leaves the salary account and the transfer shows as pending, but nothing is sent to the bank. Setting `PAYOUTS_MODE=provider` sends those recorded transfers, and every later one, through Paystack. See [Deployment Overview](#deployment-overview).
+> By default (`PAYOUTS_MODE=ledger`) a split books each beneficiary transfer as successful: the share leaves the salary account, but nothing is sent to the bank. Setting `PAYOUTS_MODE=provider` sends transfers made from then on through Paystack. See [Deployment Overview](#deployment-overview).
 
 ---
 
@@ -243,7 +243,7 @@ The API is hosted on Render (it is the origin in the frontend CSP, and the `.env
 | `BREVO_API_KEY`, `EMAIL_FROM` | Transactional email. |
 | `KYC_PROVIDER`, `DIDIT_API_KEY`, `DIDIT_WEBHOOK_SECRET`, `DIDIT_WORKFLOW_ID_*`, `KYC_RETURN_URL` | Didit identity verification. |
 | `PAYMENTS_PROVIDER`, `PAYSTACK_MODE`, `PAYSTACK_SECRET_KEY`, `PAYSTACK_WEBHOOK_SIGNING_SECRET`, `PAYSTACK_PREFERRED_BANK` | Paystack accounts and webhooks. `test` mode needs an `sk_test_` key and `test-bank`; `live` mode needs an `sk_live_` key and a live bank. |
-| `PAYOUTS_MODE`, `PAYOUTS_GIVE_UP_HOURS` | `ledger` (default: beneficiary transfers are recorded as pending, nothing is sent) or `provider` (they are sent through Paystack). |
+| `PAYOUTS_MODE`, `PAYOUTS_GIVE_UP_HOURS` | `ledger` (default: beneficiary transfers are booked as successful, nothing is sent) or `provider` (they are sent through Paystack). |
 | `ADMIN_BOOTSTRAP_EMAIL`, `ADMIN_BOOTSTRAP_PASSWORD`, `ADMIN_BOOTSTRAP_FIRST_NAME`, `ADMIN_BOOTSTRAP_LAST_NAME`, `ADMIN_BOOTSTRAP_ROLE` | The first admin account. |
 | `ADMIN_IP_ALLOWLIST` | Optional IP/CIDR restriction for the admin console. |
 

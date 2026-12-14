@@ -1,7 +1,7 @@
 """Bank payouts to beneficiaries through the payments provider (off unless PAYOUTS_MODE=provider).
 
-In "ledger" mode (the default) a split records each beneficiary transfer as pending and nothing
-is sent; switching to "provider" sends those, and every later one.
+In "ledger" mode (the default) a split books each beneficiary transfer as successful and nothing
+is sent; switching to "provider" sends every transfer made from then on (not earlier ones).
 In "provider" mode a split books each beneficiary share out of the salary account into a payouts
 clearing account and records a pending `beneficiary_transfer`. This module then sends it:
 

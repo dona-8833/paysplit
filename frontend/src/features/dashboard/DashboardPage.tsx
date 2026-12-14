@@ -2,6 +2,7 @@ import { useCallback, useMemo, useState, type ReactNode } from "react"
 import { useSearchParams } from "react-router"
 
 import { useFirstName } from "@/features/auth/hooks"
+import { PaySalaryCard } from "@/features/demo/PaySalaryCard"
 import { KYC_STATUS_TEXT, unlockPhrase } from "@/features/onboarding/copy"
 import { useOnboarding, useTimeZone } from "@/features/onboarding/hooks"
 import { stepPath } from "@/features/onboarding/step-routes"
@@ -139,6 +140,7 @@ export function DashboardPage() {
 
       <div className="flex w-full max-w-[1440px] flex-col gap-5 px-4 pb-10 md:px-9">
         <OnboardingCard />
+        <PaySalaryCard />
 
         <div className="grid grid-cols-[minmax(0,1fr)] gap-5 pt-5 xl:grid-cols-[minmax(0,1fr)_minmax(0,920px)] xl:items-end">
           <SummarySection query={query} what="your salary account" lines={3}>

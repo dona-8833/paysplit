@@ -268,6 +268,14 @@ async def provision(account: SalaryAccount, user: User, fields: dict[str, str]) 
         _fail(account, PROFILE_INCOMPLETE, _profile_message(missing))
         return
     session = object_session(account)
+    from app.modules.demo import service as demo
+
+    if demo.is_demo(user) and session is not None:
+        # The demo account: PaySplit's own account, open at once, marked as test money.
+        session.flush()
+        _open_internally(session, account, user)
+        account.is_test = True
+        return
     if get_settings().payments_provider == "internal" and session is not None:
         session.flush()  # the account needs its id for the ledger code
         _open_internally(session, account, user)

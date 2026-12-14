@@ -60,7 +60,7 @@ def compute(session: Session, now: datetime) -> SystemStatus:
     if override == "delayed":
         return SystemStatus(payouts=PayoutsStatus(state="delayed", message=message, since=None))
     if settings.payouts_mode != "provider":
-        # Recorded transfers wait on purpose until payouts are switched on: not a delay.
+        # Without provider payouts nothing waits on a bank, so nothing can be delayed.
         return SystemStatus(payouts=PayoutsStatus(state="ok", message=None, since=None))
     cutoff = now - timedelta(minutes=settings.payouts_delay_after_minutes)
     stuck, oldest = session.execute(

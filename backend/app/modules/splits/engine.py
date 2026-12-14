@@ -14,9 +14,9 @@ Rules (business rules 9.2 and 9.4):
 - A split where every rule moved money is "successful"; one where some rule was skipped is
   "partially_completed". What no rule takes stays in the salary account.
 - Each allocation to a wallet is one balanced ledger journal from the salary account. Bank
-  transfers to beneficiaries are recorded the same way: the share leaves the salary account at
-  once and its transfer stays pending. With PAYOUTS_MODE=provider it is sent and confirmed through
-  the payments provider (app/modules/payouts); until then it waits, recorded, to be sent.
+  transfers to beneficiaries are booked the same way: the share leaves the salary account at
+  once. By default the transfer is recorded as successful (nothing is sent to a bank). With
+  PAYOUTS_MODE=provider it is pending until the payments provider confirms it (app/modules/payouts).
 """
 
 import base64
@@ -446,7 +446,11 @@ def execute(
             if destination.type == "wallet":
                 filled.append((destination.id, row.id, balance_before, target.balance_minor))
         elif planned.outcome == "transfer":
-            # Recorded now; sent through the provider only with PAYOUTS_MODE=provider.
+            # With PAYOUTS_MODE=provider the transfer is pending until the provider confirms it.
+            # Otherwise (the default) it is booked as done: the share leaves the salary account
+            # and the transfer is recorded as successful, with nothing sent to a bank.
+            via_provider = payouts.enabled()
+            outcome = "pending" if via_provider else "successful"
             journal = payouts.book(
                 session,
                 salary,
@@ -454,15 +458,15 @@ def execute(
                 planned.requested_minor,
                 f"Split from salary: {rule.name}",
             )
-            row.status, row.actual_minor = "pending", planned.requested_minor
-            row.ledger_journal_id, row.transaction_status = journal.id, "pending"
+            row.status, row.actual_minor = outcome, planned.requested_minor
+            row.ledger_journal_id, row.transaction_status = journal.id, outcome
             session.add(row)
             session.flush()
             transaction = new_transaction(
                 session,
                 user_id=user.id,
                 type="beneficiary_transfer",
-                status="pending",
+                status=outcome,
                 direction="out",
                 description=f"Transfer to {destination.name}",
                 source_label="Salary account",
@@ -475,11 +479,14 @@ def execute(
                 split_execution_id=execution.id,
                 split_allocation_id=row.id,
                 split_rule_id=rule.id,
+                completed_at=None if via_provider else journal.posted_at,
             )
             journal.transaction_id = transaction.id
-            execution.pending_minor += planned.requested_minor
-            if payouts.enabled():
+            if via_provider:
+                execution.pending_minor += planned.requested_minor
                 payouts.send_after_commit(session, transaction.id)
+            else:
+                execution.transferred_beneficiaries_minor += planned.requested_minor
         session.add(row)
         rows.append(row)
 

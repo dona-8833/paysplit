@@ -148,6 +148,8 @@ export type UserOut = {
   created_at: string
   /** Onboarding summary (FR-02); the full step list comes from GET /me/onboarding. */
   onboarding: OnboardingSummary
+  /** The demo account (practice and demos): it can pay itself a test salary. */
+  is_demo?: boolean
 }
 
 export type RegisterResponse = { email: string; verification: "sent" }

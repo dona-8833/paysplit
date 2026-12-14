@@ -28,6 +28,7 @@ from app.modules.auth.schemas import (
     StepUpResponse,
     VerifyResponse,
 )
+from app.modules.demo import service as demo
 from app.modules.notifications.service import (
     notify,
     send_account_exists,
@@ -123,6 +124,7 @@ def as_out(session: Session, user: User) -> UserOut:
         email_verified=user.email_verified_at is not None,
         kyc_status=user.kyc_status,
         created_at=user.created_at,
+        is_demo=demo.is_demo(user),
         onboarding=OnboardingSummary(
             next_step=onboarding.next_step, is_complete=onboarding.is_complete
         ),

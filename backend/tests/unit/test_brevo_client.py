@@ -129,3 +129,20 @@ def test_parses_the_sender(value: str, expected: dict[str, str]) -> None:
 def test_rejects_an_invalid_sender() -> None:
     with pytest.raises(EmailDeliveryError, match="EMAIL_FROM"):
         parse_sender("PaySplit")
+
+
+def test_the_demo_account_is_never_emailed(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Its address may belong to a real person: with the demo account on, nothing goes to it."""
+    settings = Settings(
+        DATABASE_URL="sqlite://",
+        brevo_api_key="xkeysib-test",
+        email_from="PaySplit <hello@paysplit.example>",
+        demo_account_enabled=True,
+        demo_account_email="test@gmail.com",
+    )
+    monkeypatch.setattr(brevo_client, "get_settings", lambda: settings)
+    calls = capture_urlopen(monkeypatch, b'{"messageId": "m1"}')
+    message_id = BrevoEmailClient().send("Test@Gmail.com", "Hi", "<p>Hi</p>", "Hi", "key-1")
+    assert message_id.startswith("demo-suppressed") and calls == []
+    BrevoEmailClient().send("someone@example.com", "Hi", "<p>Hi</p>", "Hi", "key-2")
+    assert len(calls) == 1

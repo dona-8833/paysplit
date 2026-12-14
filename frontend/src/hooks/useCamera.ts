@@ -22,24 +22,29 @@ async function permissionState(): Promise<PermissionState | null> {
   }
 }
 
-/** Asks for the front camera and immediately releases it, to find permission problems early. */
-export async function checkCameraAccess(): Promise<CameraAccess> {
-  if (typeof navigator === "undefined" || !navigator.mediaDevices?.getUserMedia) return "unsupported"
+/** Opens the front camera and hands back the stream (the caller stops it), or why it couldn't. */
+export async function openCamera(): Promise<{ stream: MediaStream } | { access: Exclude<CameraAccess, "granted"> }> {
+  if (typeof navigator === "undefined" || !navigator.mediaDevices?.getUserMedia) return { access: "unsupported" }
   const before = await permissionState()
-  if (before === "denied") return "blocked"
+  if (before === "denied") return { access: "blocked" }
   try {
-    const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user" }, audio: false })
-    stream.getTracks().forEach((track) => track.stop())
-    return "granted"
+    return { stream: await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user" }, audio: false }) }
   } catch (error) {
     const name = error instanceof DOMException ? error.name : ""
     if (name === "NotAllowedError" || name === "SecurityError") {
       // Some browsers refuse without prompting when the site is blocked.
-      return (await permissionState()) === "denied" && before !== "prompt" ? "blocked" : "denied"
+      return { access: (await permissionState()) === "denied" && before !== "prompt" ? "blocked" : "denied" }
     }
-    if (name === "NotFoundError" || name === "OverconstrainedError" || name === "NotReadableError") return "no-camera"
-    return "no-camera"
+    return { access: "no-camera" }
   }
+}
+
+/** Asks for the front camera and immediately releases it, to find permission problems early. */
+export async function checkCameraAccess(): Promise<CameraAccess> {
+  const result = await openCamera()
+  if ("access" in result) return result.access
+  result.stream.getTracks().forEach((track) => track.stop())
+  return "granted"
 }
 
 /** Camera pre-check for flows that hand the camera to someone else (the Didit verification). */

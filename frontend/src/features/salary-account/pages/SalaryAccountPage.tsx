@@ -1,4 +1,5 @@
 import { PageHeader } from "@/components/layout/AppShell"
+import { PaySalaryCard } from "@/features/demo/PaySalaryCard"
 import { SalaryScheduleSection } from "../components/SalarySchedule"
 import { SalaryAccountView } from "../components/SalaryAccountView"
 
@@ -10,9 +11,10 @@ export function SalaryAccountPage() {
       <div className="grid items-start gap-4 px-4 md:px-9 xl:grid-cols-[minmax(0,1fr)_420px]">
         <section
           aria-label="Salary account details"
-          className="rounded-[32px] border border-[#e4e4e4] bg-[#fff] p-6"
+          className="flex flex-col gap-6 rounded-[32px] border border-[#e4e4e4] bg-[#fff] p-6"
         >
           <SalaryAccountView />
+          <PaySalaryCard />
         </section>
         <section aria-label="Salary schedule" className="rounded-[32px] border border-[#e4e4e4] bg-[#fff] p-6">
           <SalaryScheduleSection />

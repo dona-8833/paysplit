@@ -1,6 +1,7 @@
 import hashlib
 import hmac
 from datetime import UTC, datetime, timedelta
+from uuid import uuid4
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -12,6 +13,7 @@ from app.integrations.kyc.base import KycProvider, NormalizedDecision, ProviderE
 from app.integrations.kyc.didit import DiditKycProvider
 from app.integrations.kyc.fake import FakeKycProvider
 from app.modules.audit.service import record
+from app.modules.demo import service as demo
 from app.modules.kyc.jurisdictions import enabled_jurisdiction
 from app.modules.kyc.models import KycEvent, KycVerification
 from app.modules.kyc.state import (
@@ -398,6 +400,24 @@ async def create(
     )
     if approved:
         raise AppError("ALREADY_APPROVED", "Your identity is already verified.", 409)
+    if demo.is_demo(user):
+        if open_row:
+            _supersede(session, open_row)
+        row = KycVerification(
+            user_id=user.id,
+            country_code=user.country_code or "",
+            method=method,
+            provider=demo.DEMO_PROVIDER,
+            provider_session_id=f"demo-{uuid4()}",
+            provider_session_url="",
+            workflow_id=workflow,
+            provider_status="Not Started",
+            overall_status="in_progress",
+            next_action_code="CONTINUE_VERIFICATION",
+        )
+        session.add(row)
+        session.flush()
+        return apply_decision(session, row, demo.approved_decision(), "demo")
     if not workflow and get_settings().kyc_provider == "didit":
         raise AppError(
             "KYC_PROVIDER_MISCONFIGURED", "Verification is temporarily unavailable.", 503
@@ -460,6 +480,8 @@ async def create(
 
 
 async def sync(session: Session, verification: KycVerification) -> KycVerification:
+    if verification.provider == demo.DEMO_PROVIDER:
+        return verification  # decided when it was created; no provider knows it
     decision = await provider().get_decision(verification.provider_session_id or "")
     return apply_decision(session, verification, decision, "poll")
 

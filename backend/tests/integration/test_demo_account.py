@@ -1,0 +1,108 @@
+"""The demo account (DEMO_ACCOUNT_ENABLED): the whole customer journey without outside services."""
+
+from uuid import UUID
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.core.config import Settings
+from app.modules.salary_account.models import SalaryPayment
+from app.modules.users.models import User
+
+EMAIL, PASSWORD = "test@gmail.com", "test"
+
+
+@pytest.fixture(autouse=True)
+def settings_env(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("ENVIRONMENT", "test")
+    monkeypatch.setenv("PAYMENTS_PROVIDER", "fake")
+    monkeypatch.setenv("KYC_PROVIDER", "fake")
+    monkeypatch.setenv("LIMITS", "{}")
+    monkeypatch.setenv("DEMO_ACCOUNT_ENABLED", "true")
+
+
+def login(client: TestClient):  # type: ignore[no-untyped-def]
+    return client.post("/api/v1/auth/login", json={"email": EMAIL, "password": PASSWORD})
+
+
+def test_the_demo_journey_from_sign_in_to_a_split(client: TestClient, db_session: Session) -> None:
+    # First sign-in creates the account and asks for the email code, which is always 000000.
+    first = login(client)
+    assert first.status_code == 403 and first.json()["error"]["code"] == "EMAIL_NOT_VERIFIED"
+    assert client.post("/api/v1/auth/verify-email/resend", json={"email": EMAIL}).status_code == 202
+    verified = client.post("/api/v1/auth/verify-email", json={"email": EMAIL, "code": "000000"})
+    assert verified.status_code == 200, verified.text
+    client.headers["Authorization"] = f"Bearer {verified.json()['access_token']}"
+    assert client.get("/api/v1/auth/me").json()["is_demo"] is True
+
+    # Profile, then an ID check that is approved at once and a salary account that opens at once.
+    saved = client.put("/api/v1/me/profile", json={"country_code": "NG", "phone": "08034567890"})
+    assert saved.status_code == 200, saved.text
+    started = client.post(
+        "/api/v1/kyc/sessions", json={"method": "passport"}, headers={"Idempotency-Key": "k1"}
+    )
+    assert started.status_code == 201, started.text
+    assert started.json()["session_url"] == ""
+    status = client.post(f"/api/v1/kyc/sessions/{started.json()['verification_id']}/sync")
+    assert status.json()["overall_status"] == "approved"
+    account = client.get("/api/v1/salary-account").json()
+    assert (account["status"], account["is_test"]) == ("active", True), account
+
+    # A wallet rule, a test salary, and Run Now splits it.
+    wallet = client.post("/api/v1/wallets", json={"name": "Savings", "category": "savings"}).json()
+    rule = client.post(
+        "/api/v1/split-rules",
+        json={
+            "name": "Save",
+            "destination_type": "wallet",
+            "destination_id": wallet["id"],
+            "method": "fixed",
+            "value": 50_000_00,
+            "priority": 1,
+        },
+    ).json()
+    client.post(f"/api/v1/split-rules/{rule['id']}/activate", json={"confirm": True})
+    paid = client.post("/api/v1/demo/pay-salary", json={"amount_minor": 200_000_00})
+    assert paid.status_code == 201, paid.text
+    payment = db_session.get(SalaryPayment, UUID(paid.json()["payment_id"]))
+    assert payment is not None and payment.is_test and payment.sender_name == "Demo Employer Ltd"
+    if paid.json()["split_execution_id"] is None:  # before the salary day: split by hand
+        token = client.get("/api/v1/splits/run-now/preview").json()["preview_token"]
+        ran = client.post(
+            "/api/v1/splits/run-now",
+            json={"preview_token": token},
+            headers={"Idempotency-Key": "run-1"},
+        )
+        assert ran.status_code == 200, ran.text
+    assert client.get(f"/api/v1/wallets/{wallet['id']}").json()["available_balance_minor"] == (
+        50_000_00
+    )
+
+
+def test_other_accounts_cannot_pay_themselves(client: TestClient, db_session: Session) -> None:
+    login(client)  # creates the demo account; a different user is used below
+    other = User(email="someone@example.com", password_hash="x", first_name="A", last_name="B")
+    db_session.add(other)
+    db_session.commit()
+    from app.core.security import create_access_token
+
+    token, _ = create_access_token(other.id, other.token_version)
+    response = client.post(
+        "/api/v1/demo/pay-salary",
+        json={"amount_minor": 1_000_00},
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    assert response.status_code == 404
+    assert db_session.scalar(select(SalaryPayment.id)) is None
+
+
+def test_off_by_default_and_never_with_real_money(
+    client: TestClient, db_session: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("DEMO_ACCOUNT_ENABLED")
+    assert login(client).json()["error"]["code"] == "INVALID_CREDENTIALS"
+    assert db_session.scalar(select(User.id).where(User.email == EMAIL)) is None
+    with pytest.raises(ValueError, match="PAYOUTS_MODE=provider"):
+        Settings(demo_account_enabled=True, payouts_mode="provider")

@@ -341,6 +341,59 @@ describe("Didit window (FR-04)", () => {
   })
 })
 
+describe("demo account liveness", () => {
+  const demoMe = ok({ id: "u1", first_name: "Test", last_name: "User", email: "demo@example.com", created_at: "2026-01-01T00:00:00Z", is_demo: true })
+
+  afterEach(() => vi.useRealTimers())
+
+  it("shows a live camera preview with prompts, releases the camera, then starts the approved session", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    const stop = vi.fn()
+    stubCamera(() => Promise.resolve({ getTracks: () => [{ stop }] } as unknown as MediaStream))
+    stubScreen(false)
+    const fetchMock = serve({
+      ...baseRoutes,
+      "GET /auth/me": demoMe,
+      "POST /kyc/sessions": ok({ verification_id: "v-1", session_url: "" }, 201),
+    })
+    renderAt("/kyc/liveness?method=bvn", <LivenessStep />)
+
+    expect(await screen.findByLabelText("Camera preview")).toBeInTheDocument()
+    expect(await screen.findByText("Position your face inside the oval")).toBeInTheDocument()
+    expect(calls(fetchMock, "POST", "/kyc/sessions")).toHaveLength(0)
+
+    await vi.advanceTimersByTimeAsync(1400)
+    expect(await screen.findByText("Blink slowly")).toBeInTheDocument()
+
+    for (const next of ["Turn your head slightly to the left", "Now slightly to the right", "Hold still…"]) {
+      await vi.advanceTimersByTimeAsync(1400)
+      expect(await screen.findByText(next)).toBeInTheDocument()
+    }
+    await vi.advanceTimersByTimeAsync(1400)
+    expect(await screen.findByText("Liveness check complete")).toBeInTheDocument()
+    expect(stop).toHaveBeenCalled()
+
+    await vi.advanceTimersByTimeAsync(700)
+    await waitFor(() => expect(calls(fetchMock, "POST", "/kyc/sessions")).toHaveLength(1))
+    expect(screen.queryByTitle("Identity verification with Didit")).not.toBeInTheDocument()
+  })
+
+  it("explains a camera problem and can carry on without the camera", async () => {
+    stubCamera(() => Promise.reject(new DOMException("no", "NotFoundError")))
+    stubScreen(false)
+    const fetchMock = serve({
+      ...baseRoutes,
+      "GET /auth/me": demoMe,
+      "POST /kyc/sessions": ok({ verification_id: "v-1", session_url: "" }, 201),
+    })
+    renderAt("/kyc/liveness?method=bvn", <LivenessStep />)
+
+    expect(await screen.findByText("We couldn't find a camera")).toBeInTheDocument()
+    await userEvent.setup().click(screen.getByRole("button", { name: "Continue without camera (demo)" }))
+    await waitFor(() => expect(calls(fetchMock, "POST", "/kyc/sessions")).toHaveLength(1))
+  })
+})
+
 describe("return from Didit (FR-05)", () => {
   it("syncs the verification this tab started, then shows the server's status", async () => {
     rememberVerification("v-9")

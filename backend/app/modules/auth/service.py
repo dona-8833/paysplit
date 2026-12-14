@@ -22,6 +22,7 @@ from app.core.security import (
 from app.modules.audit.service import record
 from app.modules.auth.models import AuthToken, RefreshSession
 from app.modules.auth.schemas import RegisterRequest
+from app.modules.demo import service as demo
 from app.modules.notifications import inbox
 from app.modules.notifications.service import notify, queue_email
 from app.modules.users.models import User
@@ -73,7 +74,7 @@ def register(
         )
         .values(invalidated_at=utc_now())
     )
-    code = generate_code()
+    code = demo.code_for(user) or generate_code()
     token = AuthToken(
         user_id=user.id,
         purpose="verify_email",
@@ -147,7 +148,7 @@ def resend(session: Session, user: User) -> tuple[AuthToken, str]:
         )
         .values(invalidated_at=utc_now())
     )
-    code = generate_code()
+    code = demo.code_for(user) or generate_code()
     token = AuthToken(
         user_id=user.id,
         purpose="verify_email",
@@ -205,6 +206,7 @@ def issue_session(
 def login(
     session: Session, email: str, password: str, ip: str, user_agent: str | None
 ) -> tuple[User, str, int, str]:
+    demo.ensure_account(session, email, password)
     user = get_by_email(session, email.lower())
     if user is None:
         _equalise_timing(password)

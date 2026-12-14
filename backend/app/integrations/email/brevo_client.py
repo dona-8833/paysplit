@@ -43,6 +43,12 @@ class BrevoEmailClient:
         tags: list[dict[str, str]] | None = None,
     ) -> str:
         settings = get_settings()
+        if (
+            settings.demo_account_enabled
+            and to.strip().lower() == settings.demo_account_email.strip().lower()
+        ):
+            # The demo account's address may belong to a real person: it never gets email.
+            return f"demo-suppressed:{idempotency_key}"
         if not settings.brevo_api_key:
             # Local development without a key: nothing is sent; registration still succeeds.
             logger.warning(

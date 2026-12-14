@@ -154,13 +154,20 @@ class Settings(BaseSettings):
     payouts_status_message: str = ""
     payouts_delay_after_minutes: int = 30
     payouts_delay_min_stuck: int = 3
-    # Bank payouts to beneficiaries. "ledger" (default): a split records each beneficiary transfer
-    # as pending and sends nothing. "provider": they are paid with the payments provider's
-    # transfers (app/modules/payouts), including any recorded earlier; run
-    # app.jobs.retry_pending_transfers on a schedule alongside it.
+    # Bank payouts to beneficiaries. "ledger" (default): a split books each beneficiary transfer as
+    # successful (out of the salary account) and sends nothing to a bank. "provider": they are
+    # paid with the payments provider's transfers (app/modules/payouts), pending until confirmed;
+    # run app.jobs.retry_pending_transfers on a schedule alongside it.
     payouts_mode: Literal["ledger", "provider"] = "ledger"
     # A payout the provider has no record of is returned to the salary account after this long.
     payouts_give_up_hours: int = 24
+    # Demo account for practice and demos (off by default; see app/modules/demo). Signing in with
+    # this email and password creates it; its email code is always 000000, its ID check is
+    # approved at once, its salary account opens at once, and it can pay itself a test salary.
+    # Nothing is ever emailed to it. Refused while real money can move (see the validator).
+    demo_account_enabled: bool = False
+    demo_account_email: str = "test@gmail.com"
+    demo_account_password: str = "test"
     run_now_preview_ttl_seconds: int = 600
     beneficiary_lookup_token_ttl_seconds: int = 600
     beneficiary_enc_keys: dict[str, str] = Field(
@@ -260,6 +267,16 @@ class Settings(BaseSettings):
                     "PAYSTACK_MODE=live requires PAYSTACK_PREFERRED_BANK set to a live bank, "
                     "e.g. wema-bank or titan-paystack"
                 )
+        return self
+
+    @model_validator(mode="after")
+    def keep_demo_account_away_from_real_money(self) -> "Settings":
+        if not self.demo_account_enabled:
+            return self
+        if self.payments_provider == "paystack" and self.paystack_mode == "live":
+            raise ValueError("DEMO_ACCOUNT_ENABLED is not allowed with PAYSTACK_MODE=live")
+        if self.payouts_mode == "provider":
+            raise ValueError("DEMO_ACCOUNT_ENABLED is not allowed with PAYOUTS_MODE=provider")
         return self
 
     @model_validator(mode="after")

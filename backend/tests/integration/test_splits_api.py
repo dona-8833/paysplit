@@ -56,7 +56,7 @@ def salary_balance(db_session: Session, user: User) -> int:
 def setup_rules(api: TestClient, db_session: Session, user: User) -> dict[str, dict]:  # type: ignore[type-arg]
     """12.5% to Savings, ₦500,000 to Rent, ₦50,000 to Mum (bank), ₦100,000 to Trip.
 
-    From ₦850,000 the wallet rules need ₦706,250; Mum is skipped (no bank transfers yet).
+    From ₦850,000 the wallet rules take ₦706,250 and Mum's transfer ₦50,000.
     """
     savings = new_wallet(api, "Savings")
     rent = new_wallet(api, "Rent")
@@ -157,23 +157,19 @@ def test_run_now_moves_money_once_per_key(api: TestClient, db_session: Session, 
     response = run(api, token)
     assert response.status_code == 200, response.text
     execution = response.json()
-    # Mum's transfer is recorded and waits to be sent, so the split is pending.
-    assert execution["status"] == "pending"
+    # Every rule moved its money: Mum's transfer is booked as successful (no bank in ledger mode).
+    assert execution["status"] == "successful"
     assert execution["salary_amount_minor"] == 850_000_00
     assert execution["trigger"] == "manual"
     assert (
         execution["allocated_wallets_minor"],
+        execution["transferred_beneficiaries_minor"],
         execution["pending_minor"],
         execution["remaining_minor"],
-    ) == (706_250_00, 50_000_00, 93_750_00)
-    assert [a["status"] for a in execution["allocations"]] == [
-        "successful",
-        "successful",
-        "pending",
-        "successful",
-    ]
+    ) == (706_250_00, 50_000_00, 0, 93_750_00)
+    assert [a["status"] for a in execution["allocations"]] == ["successful"] * 4
     assert execution["allocations"][0]["transaction"]["status"] == "successful"
-    assert execution["allocations"][2]["transaction"]["status"] == "pending"
+    assert execution["allocations"][2]["transaction"]["status"] == "successful"
     assert [p["id"] for p in execution["source_payments"]] == [str(payment.id)]
 
     wallets = setup["wallets"]
@@ -259,12 +255,17 @@ def test_history_detail_and_rule_history(api: TestClient, db_session: Session, u
 
     history = api.get(f"/api/v1/split-rules/{setup['mum']['id']}/executions").json()["items"]
     assert [(h["execution_id"], h["status"], h["reason_code"]) for h in history] == [
-        (second["id"], "pending", None),
-        (first["id"], "pending", None),
+        (second["id"], "successful", None),
+        (first["id"], "successful", None),
     ]
     rent = api.get("/api/v1/split-rules", params={"status": "active"}).json()
     allocated = {r["name"]: r["allocated_this_month_minor"] for r in rent}
-    assert allocated == {"Savings": 212_500_00, "Rent": 1_000_000_00, "Mum": 0, "Trip": 200_000_00}
+    assert allocated == {
+        "Savings": 212_500_00,
+        "Rent": 1_000_000_00,
+        "Mum": 100_000_00,
+        "Trip": 200_000_00,
+    }
 
     api.delete(f"/api/v1/split-rules/{setup['trip']['id']}")
     detail = api.get(f"/api/v1/splits/executions/{first['id']}").json()

@@ -3,33 +3,16 @@ import { CameraOff } from "lucide-react"
 import { Link, Navigate, useNavigate, useSearchParams } from "react-router"
 
 import { Button } from "@/components/ui/button"
-import { useCameraCheck, type CameraAccess } from "@/hooks/useCamera"
+import { useMe } from "@/features/auth/hooks"
+import { useCameraCheck } from "@/hooks/useCamera"
 import { isApiError, NETWORK_ERROR } from "@/lib/api-client"
+import { CAMERA_HELP } from "../camera-help"
+import { DemoLivenessCheck } from "../components/DemoLivenessCheck"
 import { DiditLauncher } from "../components/DiditLauncher"
 import { KycStatusView } from "../components/KycStatusCard"
 import { KYC_RETURN_PATH } from "../didit"
 import { newIdempotencyKey, useKycStatus, useStartKycSession } from "../hooks"
 import { hasOpenSession } from "../kyc-status"
-
-/** What to do about each camera problem, in our own words, before Didit opens. */
-const CAMERA_HELP: Record<Exclude<CameraAccess, "granted">, { title: string; body: string }> = {
-  blocked: {
-    title: "Camera access is blocked",
-    body: "Your browser is set to block the camera for PaySplit. Open the site settings (the icon next to the address bar), allow the camera, then try again.",
-  },
-  denied: {
-    title: "Camera access wasn't allowed",
-    body: "The selfie video needs your camera. Choose Try again and select Allow when your browser asks.",
-  },
-  "no-camera": {
-    title: "We couldn't find a camera",
-    body: "Connect a camera or close other apps using it, then try again. You can also continue on your phone.",
-  },
-  unsupported: {
-    title: "This browser can't use the camera",
-    body: "Open PaySplit in an up-to-date Chrome, Safari, Edge or Firefox, or continue on your phone.",
-  },
-}
 
 function startErrorMessage(error: unknown) {
   if (!isApiError(error)) return "We couldn't start the verification. Please try again."
@@ -37,14 +20,14 @@ function startErrorMessage(error: unknown) {
   return error.message
 }
 
-function Opening() {
+function Opening({ message = "Opening the secure verification window…" }: { message?: string }) {
   return (
     <div
       role="status"
       className="flex min-h-[420px] flex-col items-center justify-center gap-3 rounded-[20px] border border-[#e4e4e4] bg-[#fff] p-6 font-inter"
     >
       <span aria-hidden="true" className="size-8 animate-spin rounded-full border-2 border-blue-500 border-t-transparent" />
-      <p className="text-base leading-6 text-ink-900">Opening the secure verification window…</p>
+      <p className="text-base leading-6 text-ink-900">{message}</p>
     </div>
   )
 }
@@ -61,23 +44,31 @@ export function LivenessStep() {
   const status = useKycStatus({ poll: true })
   const camera = useCameraCheck()
   const start = useStartKycSession()
+  const me = useMe()
+  const isDemo = Boolean(me.data?.is_demo)
   const [sessionUrl, setSessionUrl] = useState<string | null>(null)
   // One key per attempt; kept after a network failure so "Try again" can't open a second session.
   const attemptKey = useRef<string | null>(null)
   const opened = useRef(false)
+  const [demoPassed, setDemoPassed] = useState(false)
 
   const method = params.get("method") ?? (hasOpenSession(status.data) ? status.data?.method : null) ?? null
   const settled = status.data?.overall_status === "pending_review" || status.data?.overall_status === "approved"
 
   async function open() {
     if (!method) return
-    const access = await camera.check()
-    if (access !== "granted") return
+    // The demo account has had its simulated liveness check (DemoLivenessCheck) instead of Didit.
+    if (!isDemo) {
+      const access = await camera.check()
+      if (access !== "granted") return
+    }
     attemptKey.current ??= newIdempotencyKey()
     try {
       const session = await start.mutateAsync({ method, idempotencyKey: attemptKey.current })
       attemptKey.current = null
-      setSessionUrl(session.session_url)
+      // No session link: decided already (the demo account). The return page shows the result.
+      if (!session.session_url) navigate(KYC_RETURN_PATH)
+      else setSessionUrl(session.session_url)
     } catch (error) {
       if (!(isApiError(error) && error.code === NETWORK_ERROR)) attemptKey.current = null
     }
@@ -86,20 +77,32 @@ export function LivenessStep() {
   // Open Didit once on arrival, after the status has loaded (an approved or in-review
   // verification is shown instead).
   useEffect(() => {
-    if (opened.current || !method || !status.data || settled) return
+    // Waits for the user too, so the demo account is known before the camera is asked for.
+    if (opened.current || !method || !status.data || me.isLoading || settled) return
     opened.current = true
-    void open()
+    // The demo account opens its camera in DemoLivenessCheck first; the session starts once it passes.
+    if (!isDemo) void open()
     // Once, on arrival.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [method, status.data, settled])
+  }, [method, status.data, me.isLoading, settled])
 
   if (!method) return <Navigate to="/kyc/identity" replace />
   if (status.data && settled) return <KycStatusView status={status.data} />
+  if (isDemo && !demoPassed && !me.isLoading) {
+    return (
+      <DemoLivenessCheck
+        onPassed={() => {
+          setDemoPassed(true)
+          void open()
+        }}
+      />
+    )
+  }
   if (sessionUrl) return <DiditLauncher sessionUrl={sessionUrl} onFinished={() => navigate(KYC_RETURN_PATH)} />
 
   const cameraProblem =
     camera.state !== "idle" && camera.state !== "checking" && camera.state !== "granted" ? CAMERA_HELP[camera.state] : null
-  if (!cameraProblem && !start.isError) return <Opening />
+  if (!cameraProblem && !start.isError) return <Opening message={isDemo ? "Confirming your liveness check…" : undefined} />
 
   return (
     <div className="flex w-full flex-col items-start gap-4 rounded-[20px] border border-[#e4e4e4] bg-[#fff] p-6 font-inter md:p-[70px]">

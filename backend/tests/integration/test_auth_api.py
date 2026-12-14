@@ -230,6 +230,7 @@ def test_verify_returns_cookie_and_token_works_on_me_then_code_cannot_be_reused(
         "kyc_status",
         "created_at",
         "onboarding",
+        "is_demo",
     }
     cookie = response.headers["set-cookie"].lower()
     assert "ps_refresh=" in cookie

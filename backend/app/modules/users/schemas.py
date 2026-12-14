@@ -47,6 +47,8 @@ class UserOut(BaseModel):
     kyc_status: str
     created_at: datetime
     onboarding: OnboardingSummary
+    #: The demo account (DEMO_ACCOUNT_ENABLED): the app offers "Pay salary" for practice.
+    is_demo: bool = False
 
 
 class ProfileUpdate(BaseModel):
