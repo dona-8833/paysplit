@@ -246,6 +246,7 @@ npm run dev
 
 The API is hosted on Render (it is the origin in the frontend CSP, and the `.env.example` comments name "the API on Render"), with PostgreSQL on Neon.
 
+- **Staging OpenAPI docs:** [Swagger UI](https://paysplit-staging-3zuu.onrender.com/docs) (staging only; production docs are disabled).
 - **Deploy files:** _TODO: there is no `render.yaml` or `Procfile` in the repo; record the Render build and start commands. Locally the start command is `uvicorn app.main:app`, and migrations are `alembic upgrade head`._
 - **Cron:** with `PAYOUTS_MODE=provider`, schedule `python -m app.jobs.retry_pending_transfers` (every 5–15 minutes).
 
