@@ -7,6 +7,14 @@ from starlette.responses import JSONResponse, Response
 
 logger = logging.getLogger(__name__)
 MAX_REQUEST_ID = 128
+DOCS_CSP = (
+    "default-src 'none'; "
+    "script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; "
+    "style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; "
+    "img-src 'self' data: https://fastapi.tiangolo.com; "
+    "connect-src 'self'; "
+    "frame-ancestors 'none'"
+)
 
 
 def _request_id(request: Request) -> str:
@@ -42,7 +50,11 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["Referrer-Policy"] = "no-referrer"
         response.headers["X-Frame-Options"] = "DENY"
-        response.headers["Content-Security-Policy"] = "default-src 'none'; frame-ancestors 'none'"
+        response.headers["Content-Security-Policy"] = (
+            DOCS_CSP
+            if request.url.path in {"/docs", "/redoc", "/docs/oauth2-redirect"}
+            else "default-src 'none'; frame-ancestors 'none'"
+        )
         if request.url.path.startswith("/api/") and request.headers.get("Authorization"):
             response.headers.setdefault("Cache-Control", "no-store")
         return response
